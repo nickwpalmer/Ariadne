@@ -1,10 +1,8 @@
 import { useEffect, useState } from 'preact/hooks'
-import type { Session } from '@supabase/supabase-js'
-import { supabase } from './lib/supabase'
-import { getState, setState, useStore } from './lib/store'
-import { bootstrap, clearData, installRefresh } from './lib/db'
-import { installIdleLock } from './lib/lock'
-import { today } from './lib/dates'
+import { clearGasConfig, isConfigured } from './lib/gas'
+import { setState, useStore, toast } from './lib/store'
+import { bootstrap, installRefresh } from './lib/db'
+import { today, relTime } from './lib/dates'
 import { Icon } from './ui/icons'
 import { Toast, Spinner, haptic } from './ui/kit'
 import { AuthScreen } from './views/Auth'
@@ -27,15 +25,12 @@ import { WeeklyReview } from './views/Review'
 import { AreaView } from './views/Area'
 import { People, GlobalPersonSheet } from './views/People'
 import { Capture } from './views/Capture'
-import { GlobalSubstanceSheet } from './views/Substances'
 import { Health } from './views/Health'
 import { Education } from './views/Education'
-import { Changes } from './views/Changes'
 import { Help } from './views/Help'
 import { usePrefs, logoUrl, applyTheme, applyLogo } from './lib/prefs'
 import { syncAll } from './lib/sync'
 import { MOVED, reviewHub, recordsHub } from './lib/hubs'
-import { relTime } from './lib/dates'
 import { track, setTabs, tabTap, onTabReset, installEdgeSwipe } from './lib/nav'
 import { installHaptics } from './lib/haptics'
 
@@ -43,15 +38,39 @@ import { installHaptics } from './lib/haptics'
 function PullToSync() {
   const [pull, setPull] = useState(0)
   useEffect(() => {
-    let y0: number | null = null, d = 0
-    const start = (e: TouchEvent) => { y0 = window.scrollY <= 0 && !document.querySelector('.sheet, .fan-back') ? e.touches[0].clientY : null; d = 0 }
-    const move = (e: TouchEvent) => { if (y0 === null) return; d = Math.max(0, e.touches[0].clientY - y0); setPull(Math.min(d, 110)) }
-    const end = () => { if (y0 !== null && d > 80) syncAll(); y0 = null; d = 0; setPull(0) }
-    addEventListener('touchstart', start, { passive: true }); addEventListener('touchmove', move, { passive: true }); addEventListener('touchend', end)
-    return () => { removeEventListener('touchstart', start); removeEventListener('touchmove', move); removeEventListener('touchend', end) }
+    let y0: number | null = null
+    let d = 0
+    const start = (e: TouchEvent) => {
+      y0 = window.scrollY <= 0 && !document.querySelector('.sheet, .fan-back') ? e.touches[0].clientY : null
+      d = 0
+    }
+    const move = (e: TouchEvent) => {
+      if (y0 === null) return
+      d = Math.max(0, e.touches[0].clientY - y0)
+      setPull(Math.min(d, 110))
+    }
+    const end = () => {
+      if (y0 !== null && d > 80) syncAll()
+      y0 = null
+      d = 0
+      setPull(0)
+    }
+    addEventListener('touchstart', start, { passive: true })
+    addEventListener('touchmove', move, { passive: true })
+    addEventListener('touchend', end)
+    return () => {
+      removeEventListener('touchstart', start)
+      removeEventListener('touchmove', move)
+      removeEventListener('touchend', end)
+    }
   }, [])
   if (!pull) return null
-  return <div class={`ptr ${pull > 80 ? 'ready' : ''}`} style={`transform:translate(-50%, ${pull * 0.4}px)`}><Icon name="history" size={18} />{pull > 80 ? 'Release to sync' : 'Pull to sync'}</div>
+  return (
+    <div class={`ptr ${pull > 80 ? 'ready' : ''}`} style={`transform:translate(-50%, ${pull * 0.4}px)`}>
+      <Icon name="history" size={18} />
+      {pull > 80 ? 'Release to sync' : 'Pull to sync'}
+    </div>
+  )
 }
 
 /** What a sync touched, one dot per source, filling in as each answers. */
@@ -61,18 +80,26 @@ function SyncPanel() {
   const done = items.every((i) => i.state !== 'wait')
   return (
     <div class="sync-panel" role="status" onClick={() => setState({ sync: null })}>
-      <div class="row between" style="margin-bottom:6px"><b>{done ? 'Synced' : 'Syncing…'}</b><span class="faint tiny">{done ? 'Tap to close' : ''}</span></div>
+      <div class="row between" style="margin-bottom:6px">
+        <b>{done ? 'Synced' : 'Syncing…'}</b>
+        <span class="faint tiny">{done ? 'Tap to close' : ''}</span>
+      </div>
       {items.map((i) => (
-        <div class="sync-row"><i class={`sdot ${i.state}`} /><span class="grow"><span>{i.label}</span><span class="faint tiny">{i.detail}</span></span></div>
+        <div class="sync-row">
+          <i class={`sdot ${i.state}`} />
+          <span class="grow">
+            <span>{i.label}</span>
+            <span class="faint tiny">{i.detail}</span>
+          </span>
+        </div>
       ))}
     </div>
   )
 }
 
-/** The + button. Tap: a fan of what you can log. On a computer, the sidebar button and N open capture directly. */
+/** The + button. Tap: a fan of what you can log. On desktop, the sidebar button and N open capture directly. */
 const FAN: { k: string; icon: string; label: string; c: string; go: () => void }[] = [
   { k: 'feel', icon: 'smile', label: 'Feeling', c: 'var(--pink)', go: () => setState({ feel: true }) },
-  { k: 'sub', icon: 'flask', label: 'Substance', c: 'var(--orange)', go: () => setState({ substance: true }) },
   { k: 'task', icon: 'tasks', label: 'Task', c: 'var(--violet)', go: () => setState({ capture: 'task' }) },
   { k: 'journal', icon: 'book', label: 'Journal', c: 'var(--mint)', go: () => setState({ capture: 'journal' }) },
   { k: 'note', icon: 'note', label: 'Note or idea', c: 'var(--peach)', go: () => setState({ capture: 'note' }) },
@@ -81,24 +108,51 @@ function Fab() {
   const [open, setOpen] = useState(false)
   useEffect(() => {
     if (!open) return
-    const f = (e: KeyboardEvent) => { if (e.key === 'Escape') setOpen(false) }
-    const g = () => setOpen(false) // leaving the page closes the menu
-    addEventListener('keydown', f); addEventListener('hashchange', g)
-    return () => { removeEventListener('keydown', f); removeEventListener('hashchange', g) }
+    const f = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setOpen(false)
+    }
+    const g = () => setOpen(false)
+    addEventListener('keydown', f)
+    addEventListener('hashchange', g)
+    return () => {
+      removeEventListener('keydown', f)
+      removeEventListener('hashchange', g)
+    }
   }, [open])
   return (
     <>
       {open && <div class="fan-back" onClick={() => setOpen(false)} />}
       <div class={`fan ${open ? 'open' : ''}`} aria-hidden={!open}>
         {FAN.map((f, i) => (
-          // A column above the button, nearest first, each label in its own pill to the left.
-          <button class="fan-item" style={`--c:${f.c};--d:${i * 24}ms`} tabIndex={open ? 0 : -1}
-            onClick={() => { haptic(); setOpen(false); f.go() }} aria-label={f.label}>
-            <span class="fan-label">{f.label}</span><span class="fan-ico"><Icon name={f.icon} size={20} /></span>
+          <button
+            class="fan-item"
+            style={`--c:${f.c};--d:${i * 24}ms`}
+            tabIndex={open ? 0 : -1}
+            onClick={() => {
+              haptic()
+              setOpen(false)
+              f.go()
+            }}
+            aria-label={f.label}
+          >
+            <span class="fan-label">{f.label}</span>
+            <span class="fan-ico">
+              <Icon name={f.icon} size={20} />
+            </span>
           </button>
         ))}
       </div>
-      <button class={`fab ${open ? 'open' : ''}`} aria-label={open ? 'Close' : 'Log something'} aria-expanded={open} onClick={() => { haptic(); setOpen(!open) }}><Icon name="plus" size={26} stroke={2.4} /></button>
+      <button
+        class={`fab ${open ? 'open' : ''}`}
+        aria-label={open ? 'Close' : 'Log something'}
+        aria-expanded={open}
+        onClick={() => {
+          haptic()
+          setOpen(!open)
+        }}
+      >
+        <Icon name="plus" size={26} stroke={2.4} />
+      </button>
     </>
   )
 }
@@ -106,15 +160,22 @@ function Fab() {
 function useRoute() {
   const get = () => {
     const r = location.hash.replace(/^#\/?/, '') || 'today'
-    // Pages merged in v0.7 keep their old addresses; send them to the view they became.
     const [p, q] = r.split('?')
-    const to = MOVED[p!] ?? (p!.startsWith('substances') ? 'health/substances' : null)
-    if (to) { history.replaceState(null, '', `${location.pathname}${location.search}#/${to}${q ? `?${q}` : ''}`); return to }
+    const to = MOVED[p!] ?? (p!.startsWith('substances') ? 'health' : null)
+    if (to) {
+      history.replaceState(null, '', `${location.pathname}${location.search}#/${to}${q ? `?${q}` : ''}`)
+      return to
+    }
     return r
   }
   const [route, setRoute] = useState(get())
   useEffect(() => {
-    const f = () => { const r = get(); track(r); setRoute(r); window.scrollTo({ top: 0 }) }
+    const f = () => {
+      const r = get()
+      track(r)
+      setRoute(r)
+      window.scrollTo({ top: 0 })
+    }
     addEventListener('hashchange', f)
     return () => removeEventListener('hashchange', f)
   }, [])
@@ -122,10 +183,8 @@ function useRoute() {
 }
 
 const isDemo = /[?&]demo\b/.test(location.search)
-// Always open on Home. (Demo links keep their page, for checking a screen.)
-if (!isDemo && !/access_token|error_description/.test(location.hash)) history.replaceState(null, '', location.pathname + location.search + '#/today')
+if (!isDemo) history.replaceState(null, '', location.pathname + location.search + '#/today')
 
-// Everything you can go to. The bottom bar shows Home, three of these (you pick in Settings), and Everything.
 export type NavItem = { r: string; icon: string; label: string; c: string; group: 'main' | 'life' | 'plan' | 'ref' | 'system'; sub?: string }
 export const NAV: NavItem[] = [
   { r: 'today', icon: 'home', label: 'Home', c: 'var(--orange)', group: 'main' },
@@ -134,54 +193,104 @@ export const NAV: NavItem[] = [
   { r: 'log', icon: 'sliders', label: 'Daily log', c: 'var(--pink)', group: 'main', sub: 'Today’s numbers' },
   { r: 'journal', icon: 'book', label: 'Journal', c: 'var(--mint)', group: 'main', sub: 'Write it down' },
   { r: 'school', icon: 'school', label: 'Education', c: 'var(--lilac)', group: 'life', sub: 'Classes, degree, history' },
-  { r: 'money', icon: 'money', label: 'Finances', c: 'var(--gold)', group: 'life', sub: 'Accounts, bills, spending' },
-  { r: 'health', icon: 'heart', label: 'Health', c: 'var(--mint)', group: 'life', sub: 'Body, mind, habits, substances' },
+  { r: 'health', icon: 'heart', label: 'Health', c: 'var(--mint)', group: 'life', sub: 'Body, mind, habits' },
   { r: 'reading', icon: 'books', label: 'Reading', c: 'var(--sky)', group: 'life', sub: 'Books and where you are' },
   { r: 'goals', icon: 'target', label: 'Goals', c: 'var(--gold)', group: 'plan', sub: 'What you’re building' },
-  { r: 'review', icon: 'review', label: 'Review', c: 'var(--lilac)', group: 'plan', sub: 'Your week, and the patterns across weeks' },
+  { r: 'review', icon: 'review', label: 'Review', c: 'var(--lilac)', group: 'plan', sub: 'Weekly review and patterns' },
   { r: 'people', icon: 'users', label: 'People', c: 'var(--coral)', group: 'ref', sub: 'Birthdays, keeping in touch' },
   { r: 'records', icon: 'layers', label: 'Records', c: 'var(--peach)', group: 'ref', sub: 'Documents, car, apartment, inventories' },
   { r: 'notes', icon: 'note', label: 'Notes', c: 'var(--gold)', group: 'ref', sub: 'Lists, how-tos, cited facts, ideas' },
-  { r: 'changes', icon: 'history', label: 'Claude’s changes', c: 'var(--violet)', group: 'system', sub: 'See, undo, leave Claude a note' },
   { r: 'settings', icon: 'gear', label: 'Settings', c: 'var(--muted)', group: 'system', sub: 'Preferences and connections' },
   { r: 'help', icon: 'help', label: 'Help', c: 'var(--sky)', group: 'system', sub: 'How things work' },
 ]
 export const navItem = (r: string) => NAV.find((n) => n.r === (MOVED[r]?.split('/')[0] ?? r))
-/** Your bottom-bar picks, with any page that moved in v0.7 swapped for where it lives now. */
-export const tabPicks = (t: string[]) => [...new Set(t.map((r) => MOVED[r]?.split('/')[0] ?? r))]
+export const tabPicks = (t: string[]) => {
+  const valid = [...new Set(t.map((r) => MOVED[r]?.split('/')[0] ?? r))].filter((r) => !!navItem(r) && !['today', 'more', 'settings', 'help'].includes(r))
+  return valid.length === 3 ? valid : ['tasks', 'school', 'calendar']
+}
 
-/**
- * The sidebar, on iPad and Mac (any window 700px or wider, which is what Apple calls a regular width).
- * Apple's guidance: a sidebar for an app with many areas, grouped, two levels at most, and people can hide it.
- * Hidden, it becomes a rail of icons. The + menu's quick logs sit under Capture, since there's no + button here.
- */
 function Sidebar({ base }: { base: string }) {
   const inbox = useStore((s) => s.tasks.filter((t) => t.status === 'inbox').length)
   const synced = useStore((s) => s.synced_at)
   const syncing = useStore((s) => !!s.sync && s.sync.some((i) => i.state === 'wait'))
-  const [mini, setMini] = useState(() => { try { return localStorage.getItem('life-side-mini') === '1' } catch { return false } })
+  const [mini, setMini] = useState(() => {
+    try {
+      return localStorage.getItem('life-side-mini') === '1'
+    } catch {
+      return false
+    }
+  })
   useEffect(() => {
     document.documentElement.classList.toggle('side-mini', mini)
-    try { localStorage.setItem('life-side-mini', mini ? '1' : '0') } catch { /* private mode */ }
+    try {
+      localStorage.setItem('life-side-mini', mini ? '1' : '0')
+    } catch {
+      /* private mode */
+    }
   }, [mini])
   const a = (n: NavItem) => (
-    <a class={`s-item ${base === n.r ? 'on' : ''}`} href={`#/${n.r}`} style={`--c:${n.c}`} title={mini ? n.label : undefined} aria-label={n.label} aria-current={base === n.r ? 'page' : undefined}>
-      <span class="s-ico"><Icon name={n.icon} size={19} /></span><span class="s-txt">{n.label}</span>
+    <a
+      class={`s-item ${base === n.r ? 'on' : ''}`}
+      href={`#/${n.r}`}
+      style={`--c:${n.c}`}
+      title={mini ? n.label : undefined}
+      aria-label={n.label}
+      aria-current={base === n.r ? 'page' : undefined}
+    >
+      <span class="s-ico">
+        <Icon name={n.icon} size={19} />
+      </span>
+      <span class="s-txt">{n.label}</span>
       {n.r === 'tasks' && inbox > 0 && <span class="badge">{inbox}</span>}
     </a>
   )
-  const group = (g: NavItem['group'], label?: string) => <>
-    {label && <div class="s-label"><span class="s-txt">{label}</span></div>}
-    {NAV.filter((n) => n.group === g).map(a)}
-  </>
+  const group = (g: NavItem['group'], label?: string) => (
+    <>
+      {label && (
+        <div class="s-label">
+          <span class="s-txt">{label}</span>
+        </div>
+      )}
+      {NAV.filter((n) => n.group === g).map(a)}
+    </>
+  )
   return (
     <aside class="side" aria-label="Main">
       <div class="brand-row">
-        <a class="brand" href="#/today"><img src={logoUrl(usePrefs().logo)} alt="" /><span class="s-txt">Life</span></a>
-        <button class="icon-btn sm side-toggle" onClick={() => setMini(!mini)} aria-label={mini ? 'Show the sidebar' : 'Hide the sidebar'} title={mini ? 'Show the sidebar' : 'Hide the sidebar'}><Icon name="sidebar" size={17} /></button>
+        <a class="brand" href="#/today">
+          <img src={logoUrl(usePrefs().logo)} alt="" />
+          <span class="s-txt">Life</span>
+        </a>
+        <button
+          class="icon-btn sm side-toggle"
+          onClick={() => setMini(!mini)}
+          aria-label={mini ? 'Show the sidebar' : 'Hide the sidebar'}
+          title={mini ? 'Show the sidebar' : 'Hide the sidebar'}
+        >
+          <Icon name="sidebar" size={17} />
+        </button>
       </div>
-      <button class="btn primary new" onClick={() => setState({ capture: true })} title="Capture (N)"><Icon name="plus" size={18} /><span class="s-txt">Capture</span><span class="s-txt kbd">N</span></button>
-      <div class="quick">{FAN.filter((f) => f.k !== 'task').map((f) => <button class="q" style={`--c:${f.c}`} onClick={() => { haptic(); f.go() }} aria-label={`Log ${f.label.toLowerCase()}`} title={f.label}><Icon name={f.icon} size={17} /></button>)}</div>
+      <button class="btn primary new" onClick={() => setState({ capture: true })} title="Capture (N)">
+        <Icon name="plus" size={18} />
+        <span class="s-txt">Capture</span>
+        <span class="s-txt kbd">N</span>
+      </button>
+      <div class="quick">
+        {FAN.filter((f) => f.k !== 'task').map((f) => (
+          <button
+            class="q"
+            style={`--c:${f.c}`}
+            onClick={() => {
+              haptic()
+              f.go()
+            }}
+            aria-label={`Log ${f.label.toLowerCase()}`}
+            title={f.label}
+          >
+            <Icon name={f.icon} size={17} />
+          </button>
+        ))}
+      </div>
       <nav class="s-nav">
         {group('main')}
         {group('life', 'Areas')}
@@ -191,8 +300,13 @@ function Sidebar({ base }: { base: string }) {
         {group('system')}
       </nav>
       <button class="s-sync" onClick={() => syncAll()} title="Sync now" aria-label="Sync now">
-        <span class={`s-ico ${syncing ? 'spin' : ''}`}><Icon name="history" size={17} /></span>
-        <span class="s-txt">{syncing ? 'Syncing…' : 'Sync now'}<span class="faint tiny">{synced ? `Calendar copied ${relTime(synced)}` : 'Calendar not copied yet'}</span></span>
+        <span class={`s-ico ${syncing ? 'spin' : ''}`}>
+          <Icon name="history" size={17} />
+        </span>
+        <span class="s-txt">
+          {syncing ? 'Syncing…' : 'Sync now'}
+          <span class="faint tiny">{synced ? `Live calendar · synced ${relTime(synced)}` : 'Not synced yet'}</span>
+        </span>
       </button>
     </aside>
   )
@@ -201,17 +315,21 @@ function Sidebar({ base }: { base: string }) {
 function TabBar({ base }: { base: string }) {
   const inbox = useStore((s) => s.tasks.some((t) => t.status === 'inbox'))
   const prefs = usePrefs()
-  const tabs = [navItem('today')!, ...tabPicks(prefs.tabs).map(navItem).filter((n): n is NavItem => !!n)]
-  setTabs(tabPicks(prefs.tabs))
+  const picks = tabPicks(prefs.tabs)
+  const tabs = [navItem('today')!, ...picks.map(navItem).filter((n): n is NavItem => !!n)]
+  setTabs(picks)
   const onTab = tabs.some((t) => t.r === base)
   return (
     <nav class="nav" aria-label="Main">
       {tabs.map((n) => (
         <a href={`#/${n.r}`} class={base === n.r ? 'on' : ''} style={`--c:${n.c}`} aria-label={n.label} onClick={(e) => tabTap(n.r, e)}>
-          <Icon name={n.icon} />{n.r === 'tasks' && inbox && <i class="nb" />}
+          <Icon name={n.icon} />
+          {n.r === 'tasks' && inbox && <i class="nb" />}
         </a>
       ))}
-      <a href="#/more" class={!onTab ? 'on' : ''} style="--c:var(--lilac)" aria-label="Everything" onClick={(e) => tabTap('more', e)}><Icon name="grid" /></a>
+      <a href="#/more" class={!onTab ? 'on' : ''} style="--c:var(--lilac)" aria-label="Everything" onClick={(e) => tabTap('more', e)}>
+        <Icon name="grid" />
+      </a>
     </nav>
   )
 }
@@ -222,8 +340,11 @@ function useShortcuts() {
       const t = e.target as HTMLElement
       if (e.metaKey || e.ctrlKey || e.altKey || /INPUT|TEXTAREA|SELECT/.test(t.tagName) || t.isContentEditable) return
       if (document.querySelector('.sheet')) return
-      if (e.key === 'n' || e.key === 'c') { e.preventDefault(); setState({ capture: true }) }
-      const map: Record<string, string> = { '1': 'today', '2': 'tasks', '3': 'calendar', '4': 'school', '5': 'log', '6': 'journal', '7': 'money' }
+      if (e.key === 'n' || e.key === 'c') {
+        e.preventDefault()
+        setState({ capture: true })
+      }
+      const map: Record<string, string> = { '1': 'today', '2': 'tasks', '3': 'calendar', '4': 'school', '5': 'log', '6': 'journal' }
       if (map[e.key]) location.hash = `#/${map[e.key]}`
     }
     addEventListener('keydown', f)
@@ -232,7 +353,7 @@ function useShortcuts() {
 }
 
 export function App() {
-  const session = useStore((s) => s.session)
+  const connected = useStore((s) => s.connected)
   const ready = useStore((s) => s.ready)
   const loaded = useStore((s) => s.loaded)
   const route = useRoute()
@@ -241,82 +362,153 @@ export function App() {
   useEffect(() => onTabReset(() => setResetN((n) => n + 1)), [])
   useShortcuts()
   const { theme, logo } = usePrefs()
-  // Prefs live on your profile, so a change on the phone shows up on the Mac too.
   useEffect(() => {
     if (!loaded) return
-    applyTheme(theme); applyLogo(logo)
-    try { localStorage.setItem('life-theme', theme); localStorage.setItem('life-logo', logo) } catch { /* private mode */ }
+    applyTheme(theme)
+    applyLogo(logo)
+    try {
+      localStorage.setItem('life-theme', theme)
+      localStorage.setItem('life-logo', logo)
+    } catch {
+      /* private mode */
+    }
   }, [theme, logo, loaded])
 
   useEffect(() => {
     if (isDemo) {
       import('./lib/demo').then(({ demoData }) => {
-        setState({ ...demoData(), demo: true, loaded: true, ready: true, session: { user: { id: 'demo', email: 'demo@example.com' } } as unknown as Session })
+        setState({ ...demoData(), demo: true, loaded: true, ready: true, connected: true })
       })
       return
     }
-    installIdleLock()
     installRefresh()
     installHaptics()
     installEdgeSwipe()
-    supabase.auth.getSession().then(({ data }) => {
-      setState({ session: data.session, ready: true })
-      if (data.session) bootstrap(true).catch(() => setState({ loaded: true }))
-    })
-    const { data } = supabase.auth.onAuthStateChange((_e, s) => {
-      const prev = getState().session?.user.id
-      setState({ session: s })
-      if (s && s.user.id !== prev) bootstrap(true).catch(() => setState({ loaded: true }))
-      if (!s) clearData()
-    })
-    // Clean any auth tokens out of the address bar after an email link lands here.
-    if (/access_token|error_description/.test(location.hash)) setTimeout(() => history.replaceState(null, '', location.pathname + '#/today'), 50)
-    return () => data.subscription.unsubscribe()
+    if (isConfigured()) {
+      setState({ connected: true, ready: true })
+      bootstrap(true).catch((e) => {
+        const msg = (e as Error).message || 'Could not sync with Apps Script'
+        if (/unauthorized|token/i.test(msg)) {
+          clearGasConfig()
+          setState({ connected: false, loaded: false })
+        } else {
+          setState({ loaded: true })
+        }
+        toast(msg)
+      })
+    } else {
+      setState({ connected: false, ready: true })
+    }
   }, [])
 
-  if (!ready) return <div class="center"><div class="glow"><i /></div><Spinner /></div>
-  if (!session) return <><div class="glow"><i /></div><AuthScreen /><Toast /></>
+  if (!ready)
+    return (
+      <div class="center">
+        <div class="glow">
+          <i />
+        </div>
+        <Spinner />
+      </div>
+    )
+  if (!connected)
+    return (
+      <>
+        <div class="glow">
+          <i />
+        </div>
+        <AuthScreen />
+        <Toast />
+      </>
+    )
 
   const [path] = route.split('?')
   const [base, sub] = path.split('/')
   let view
-  if (!loaded) view = <><div class="skeleton" style="width:40%;height:30px" /><div class="skeleton" /><div class="skeleton" style="width:70%" /></>
-  else switch (base) {
-    case 'tasks': view = <Tasks areaKey={sub} />; break
-    case 'school': view = <Education tab={sub} />; break
-    case 'money': view = <AreaView areaKey="finances" />; break
-    case 'health': view = <Health tab={sub} />; break
-    case 'changes': view = <Changes />; break
-    case 'help': view = <Help section={sub} />; break
-    case 'inbox': view = <Tasks initial="inbox" />; break
-    case 'log': view = <DailyLog day={sub || today()} />; break
-    case 'journal': view = <Journal />; break
-    case 'more': view = <More />; break
-    case 'notes': view = <Notes />; break
-    case 'records': view = sub === 'things' ? <Things hub={recordsHub('things')} /> : sub ? <AssetPage key={sub} ref_={sub} /> : <Records hub={recordsHub('docs')} />; break
-    case 'reading': view = <Reading />; break
-    case 'calendar': view = <Calendar mode={sub} />; break
-    case 'settings': view = <Settings />; break
-    case 'goals': view = <Goals />; break
-    case 'review': view = sub === 'patterns' ? <Insights hub={reviewHub('patterns')} /> : <WeeklyReview hub={reviewHub('week')} />; break
-    case 'people': view = <People />; break
-    case 'area': view = <AreaView areaKey={sub} />; break
-    case 'checkin': view = <CheckinView kind={sub === 'night' ? 'night' : 'morning'} />; break
-    default: view = <Today />
-  }
+  if (!loaded)
+    view = (
+      <>
+        <div class="skeleton" style="width:40%;height:30px" />
+        <div class="skeleton" />
+        <div class="skeleton" style="width:70%" />
+      </>
+    )
+  else
+    switch (base) {
+      case 'tasks':
+        view = <Tasks areaKey={sub} />
+        break
+      case 'school':
+        view = <Education tab={sub} />
+        break
+      case 'health':
+        view = <Health tab={sub} />
+        break
+      case 'help':
+        view = <Help section={sub} />
+        break
+      case 'inbox':
+        view = <Tasks initial="inbox" />
+        break
+      case 'log':
+        view = <DailyLog day={sub || today()} />
+        break
+      case 'journal':
+        view = <Journal />
+        break
+      case 'more':
+        view = <More />
+        break
+      case 'notes':
+        view = <Notes />
+        break
+      case 'records':
+        view = sub === 'things' ? <Things hub={recordsHub('things')} /> : sub ? <AssetPage key={sub} ref_={sub} /> : <Records hub={recordsHub('docs')} />
+        break
+      case 'reading':
+        view = <Reading />
+        break
+      case 'calendar':
+        view = <Calendar mode={sub} />
+        break
+      case 'settings':
+        view = <Settings />
+        break
+      case 'goals':
+        view = <Goals />
+        break
+      case 'review':
+        view = sub === 'patterns' ? <Insights hub={reviewHub('patterns')} /> : <WeeklyReview hub={reviewHub('week')} />
+        break
+      case 'people':
+        view = <People />
+        break
+      case 'area':
+        view = <AreaView areaKey={sub} />
+        break
+      case 'checkin':
+        view = <CheckinView kind={sub === 'night' ? 'night' : 'morning'} />
+        break
+      default:
+        view = <Today />
+    }
 
   return (
     <>
-      <div class="glow"><i /></div>
+      <div class="glow">
+        <i />
+      </div>
       {isDemo && <span class="demo-banner">Demo data</span>}
       <div class="shell">
         <Sidebar base={base} />
-        <main class="app"><div class="view" key={`${path}#${resetN}`}>{view}</div></main>
+        <main class="app">
+          <div class="view" key={`${path}#${resetN}`}>
+            {view}
+          </div>
+        </main>
       </div>
       {base !== 'checkin' && <Fab />}
       <TabBar base={base} />
       <Capture />
-      <GlobalSubstanceSheet />
       <FeelSheet />
       <GlobalPersonSheet />
       <PullToSync />

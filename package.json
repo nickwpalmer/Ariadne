@@ -9,7 +9,6 @@
     "preview": "vite preview"
   },
   "dependencies": {
-    "@supabase/supabase-js": "2.119.2",
     "preact": "10.29.8"
   },
   "devDependencies": {

@@ -16,7 +16,7 @@ export type Metric = {
 /** source 'daily' = a whole-day entry (occurred_at is local noon); anything else is a timed entry. */
 export type Log = {
   id: string; metric_id: string; value_num: number | null; value_text: string | null
-  occurred_at: string; note: string | null; source: string
+  occurred_at: string; note: string | null; source: string; external_id?: string | null
 }
 
 export type TaskStatus = 'inbox' | 'open' | 'doing' | 'waiting' | 'done' | 'dropped'
@@ -30,7 +30,7 @@ export type Task = {
 }
 
 export type Checkin = {
-  id?: string; kind: 'morning' | 'night'; day: string
+  id?: string; kind: 'morning' | 'night' | 'weekly'; day: string
   mood: number | null; energy: number | null; stress: number | null; focus: number | null
   sleep_quality: number | null; intention: string | null; top_three: string[]; gratitude: string[]
   win: string | null; lesson: string | null; reflection: string | null; data: Record<string, unknown>
@@ -39,9 +39,8 @@ export type Checkin = {
 export type JournalEntry = {
   id: string; area_id: string | null; title: string | null; body: string; mood: number | null
   tags: string[]; occurred_at: string
-  /** Who wrote it: you, or Claude (summaries from brain dumps). */
-  author?: 'nick' | 'claude'
-  /** Storage paths of attached photos (private bucket journal-photos). */
+  /** Who wrote it: nick, or gemini (accepting legacy claude entries from imports). */
+  author?: 'nick' | 'gemini' | 'claude'
   photos?: string[]
 }
 
@@ -53,7 +52,7 @@ export type Note = {
 export type Goal = {
   id: string; area_id: string | null; title: string; why: string | null
   status: 'active' | 'paused' | 'done' | 'dropped'; target_date: string | null
-  suggested: boolean; next_step: string | null; progress: number | null; sort: number
+  suggested?: boolean; next_step: string | null; progress: number | null; sort: number
   horizon: string | null; created_at: string
 }
 

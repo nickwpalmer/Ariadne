@@ -7,7 +7,7 @@ import { Sheet } from '../ui/kit'
 /**
  * Inventories: lists of things you own (apartment, clothes, electronics, anything).
  * One table, inventory_items; the list column says which inventory a row belongs to.
- * A list exists as soon as it has one item. Claude can fill these too.
+ * A list exists as soon as it has one item. Gemini can fill these too.
  */
 export type Item = {
   id: string; list: string; name: string; qty: number | null; category: string | null; location: string | null
@@ -93,7 +93,7 @@ export function ListSheet({ list, items, onClose }: { list: string | null; items
           {quick.trim() && <button class="btn sm primary" onClick={add}>Add</button>}
         </div>
         {items.length > 8 && <input class="input" style="margin-bottom:10px;border-radius:999px" placeholder={`Search ${list}`} value={q} onInput={(e) => setQ((e.target as HTMLInputElement).value)} />}
-        {!items.length && <p class="faint small">Nothing here yet. Add the first thing above. You can also ask Claude to fill it from a photo or a list.</p>}
+        {!items.length && <p class="faint small">Nothing here yet. Add the first thing above. You can also ask Gemini to fill it from a photo or a list.</p>}
         {shown.map((i, n) => <>
           {i.category && (n === 0 || shown[n - 1].category !== i.category) && <div class="due-day faint tiny">{i.category}</div>}
           <button class="inv-item" onClick={() => setEdit(i)}>

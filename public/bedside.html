@@ -1,0 +1,473 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="color-scheme" content="dark">
+<meta name="referrer" content="no-referrer">
+<meta name="robots" content="noindex, nofollow">
+<title>Bedside · Life System</title>
+<style>
+:root{
+  color-scheme:dark;
+  --bg:#0f0c16; --card:rgba(255,255,255,.055); --line:rgba(255,255,255,.10);
+  --ink:#f5eefa; --mute:#b4a8c6; --dim:#7d7290;
+  --orange:#ffb37a; --purple:#c3a6ff; --rose:#ff9db5; --mint:#9fe3c4; --sky:#8fc7ff; --danger:#ff8f8f;
+}
+*{box-sizing:border-box;margin:0;padding:0;-webkit-tap-highlight-color:transparent}
+html,body{height:100%;width:100%;background:var(--bg);color:var(--ink);font-family:Roboto,"Segoe UI",system-ui,sans-serif;overflow:hidden;user-select:none;-webkit-user-select:none}
+button,input{font:inherit;color:inherit}
+button{background:none;border:0;cursor:pointer}
+
+/* ambient glow, shifts gently with time of day */
+#glow{position:absolute;inset:0;transition:opacity 3s ease;pointer-events:none}
+.p-morning #glow{background:radial-gradient(70vw 90vh at 0% 0%,rgba(255,170,110,.20),transparent 70%),radial-gradient(60vw 80vh at 100% 100%,rgba(255,157,181,.08),transparent 70%)}
+.p-day #glow{background:radial-gradient(70vw 90vh at 0% 0%,rgba(195,166,255,.12),transparent 70%),radial-gradient(60vw 80vh at 100% 100%,rgba(143,199,255,.08),transparent 70%)}
+.p-evening #glow{background:radial-gradient(70vw 90vh at 0% 100%,rgba(195,166,255,.18),transparent 70%),radial-gradient(60vw 80vh at 100% 0%,rgba(255,157,181,.10),transparent 70%)}
+
+#shift{position:absolute;inset:0;transition:transform 3s ease}
+#app{position:absolute;inset:0;display:grid;grid-template-columns:52% 48%;padding:3.5vh 2.6vw 3.5vh 3.4vw}
+
+/* ---------- left: clock + weather ---------- */
+#left{display:flex;flex-direction:column;justify-content:space-between;min-width:0;padding-right:2vw;position:relative}
+#clockRow{display:flex;align-items:flex-start;line-height:.86;white-space:nowrap}
+#clock{font-size:44vh;font-weight:200;letter-spacing:-.035em;
+  background:linear-gradient(105deg,var(--orange),var(--rose) 55%,var(--purple));
+  -webkit-background-clip:text;background-clip:text;color:transparent;-webkit-text-fill-color:transparent}
+#ampm{font-size:7vh;font-weight:300;color:var(--mute);margin:2.4vh 0 0 1vw}
+#dateRow{display:flex;align-items:center;gap:1.2vw;margin-top:1.6vh}
+#date{font-size:7.4vh;font-weight:300;color:var(--mute);white-space:nowrap}
+#cfgBtn{min-width:48px;min-height:48px;width:9vh;height:9vh;border-radius:50%;display:inline-flex;align-items:center;justify-content:center;color:var(--dim);border:1px solid transparent;transition:color .2s,border-color .2s}
+#cfgBtn:active{color:var(--ink);border-color:var(--line)}
+#wx{display:grid;grid-template-columns:auto auto 1fr;align-items:center;column-gap:1.6vw}
+#wxIcon{font-size:15vh;line-height:1}
+#wxTemp{font-size:17vh;font-weight:200;line-height:1}
+#wxMeta{font-size:5.4vh;color:var(--mute);line-height:1.3}
+#wxMeta b{color:var(--ink);font-weight:400}
+
+/* ---------- right: what's next + check-in buttons ---------- */
+#right{display:grid;grid-template-rows:1fr auto;row-gap:2.4vh;min-width:0}
+#next{background:var(--card);border:1px solid var(--line);border-radius:3.6vh;padding:3vh 2.4vw;display:flex;flex-direction:column;min-height:0;overflow:hidden}
+#nLabel{font-size:4.6vh;letter-spacing:.12em;text-transform:uppercase;color:var(--purple);font-weight:500}
+#nWhen{font-size:11.5vh;font-weight:300;color:var(--orange);line-height:1.1;margin-top:.6vh;white-space:nowrap}
+#nWhen small{font-size:5vh;color:var(--mute);margin-left:1vw}
+#nTitle{font-size:7.6vh;line-height:1.12;margin-top:.6vh;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+#nSub{font-size:5.8vh;color:var(--mint);margin-top:.8vh;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#then{margin-top:auto;padding-top:1.4vh}
+.row{display:grid;grid-template-columns:auto 1fr;column-gap:1.6vw;align-items:baseline;font-size:5.8vh;padding:.9vh 0;border-top:1px solid var(--line)}
+.row .t{color:var(--orange);white-space:nowrap}
+.row .n{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.row.due .t{color:var(--rose)}
+#note{font-size:4.4vh;color:var(--dim)}
+
+#ci{display:grid;grid-template-columns:1fr 1fr;column-gap:1.4vw}
+.btn{min-height:48px;border:1px solid var(--line);background:var(--card);color:var(--ink);border-radius:2.6vh;font-size:5.4vh;padding:2.2vh 0;text-align:center;white-space:nowrap}
+.btn.due{background:linear-gradient(135deg,rgba(255,179,122,.95),rgba(195,166,255,.95));color:#1a1222;border-color:transparent;font-weight:500}
+.btn.done{color:var(--dim)}
+.btn:active{transform:scale(.96)}
+
+/* ---------- night: dim clock only (tap to peek) ---------- */
+body.night,html.night{background:#000}
+body.night #glow,body.night #right,body.night #wx,body.night #dateRow{display:none}
+body.night #app{grid-template-columns:100%;place-items:center}
+body.night #left{justify-content:center;padding:0}
+body.night #clock{font-size:68vh;background:none;-webkit-text-fill-color:#30201a;color:#30201a;font-weight:200}
+body.night #ampm{color:#1f161a;font-size:8vh;margin-top:5vh}
+body.peek #shift{filter:brightness(.55)}
+
+/* ---------- check-in modal ---------- */
+#ck{position:absolute;inset:0;background:var(--bg);display:none;flex-direction:column;padding:3vh 3vw;z-index:5}
+#ck.open{display:flex}
+#ckTop{display:grid;grid-template-columns:auto 1fr auto;align-items:center;column-gap:2vw;height:15vh}
+.ico{min-width:48px;min-height:48px;font-size:6vh;color:var(--mute);border:1px solid var(--line);border-radius:2vh;width:12vh;height:11vh;display:flex;align-items:center;justify-content:center}
+#ckQ{font-size:8vh;font-weight:300;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#ckDots{display:flex;justify-content:center;margin:1vh 0 2vh}
+#ckDots i{width:1.6vh;height:1.6vh;border-radius:50%;background:var(--line);margin:0 .6vw}
+#ckDots i.on{background:var(--orange)}
+#ckDots i.done{background:var(--purple)}
+#ckBody{flex:1;min-height:0}
+.grid10{display:grid;grid-template-columns:repeat(5,1fr);grid-template-rows:1fr 1fr;gap:1.6vh 1.2vw;height:100%}
+.grid10 button{min-height:48px;display:flex;align-items:center;justify-content:center;font-size:10vh;font-weight:300;border-radius:2.8vh;background:var(--card);border:1px solid var(--line)}
+.grid10 button.on{background:linear-gradient(135deg,var(--orange),var(--purple));color:#1a1222;border-color:transparent;font-weight:400}
+.grid10 button:active{transform:scale(.95)}
+.hint{display:flex;justify-content:space-between;font-size:4.6vh;color:var(--dim);margin-top:1.2vh}
+.txt{display:grid;grid-template-columns:1fr auto;column-gap:1.4vw}
+.txt input{min-height:48px;font-size:6.6vh;padding:2.2vh 2vw;border-radius:2.6vh;border:1px solid var(--line);background:var(--card);color:var(--ink);outline:none;min-width:0;user-select:text;-webkit-user-select:text}
+.txt input:focus{border-color:var(--purple)}
+.go{min-height:48px;background:linear-gradient(135deg,var(--orange),var(--purple));color:#1a1222;border:none;border-radius:2.6vh;font-size:6vh;font-weight:500;padding:0 3vw;display:flex;align-items:center}
+#ckMsg{position:absolute;inset:0;display:none;align-items:center;justify-content:center;flex-direction:column;background:var(--bg);z-index:8;text-align:center;padding:0 6vw}
+#ckMsg.show{display:flex}
+#ckMsg div:first-child{font-size:22vh;line-height:1.1}
+#ckMsg div:last-child{font-size:7vh;font-weight:300;margin-top:2vh}
+
+/* ---------- one-time setup screen ---------- */
+#setup{position:absolute;inset:0;background:var(--bg);z-index:7;display:none;flex-direction:column;justify-content:center;padding:4vh 7vw;overflow-y:auto}
+#setup.open{display:flex}
+#setupHead{display:flex;align-items:center;justify-content:space-between;margin-bottom:2vh}
+#setup h1{font-size:7.6vh;font-weight:300}
+#setup p{font-size:4.2vh;color:var(--mute);margin-bottom:2.6vh}
+#setupForm{display:flex;flex-direction:column;gap:2.2vh;max-width:74vw}
+.sfield label{display:block;font-size:3.8vh;color:var(--mute);margin-bottom:.8vh}
+.sfield input{width:100%;min-height:48px;font-size:4.8vh;padding:1.8vh 1.8vw;border-radius:2vh;border:1px solid var(--line);background:var(--card);color:var(--ink);outline:none;user-select:text;-webkit-user-select:text}
+.sfield input:focus{border-color:var(--purple)}
+#setupErr{font-size:4vh;color:var(--danger);min-height:4.5vh}
+.sactions{display:flex;gap:1.5vw;align-items:center;flex-wrap:wrap}
+.sbtn{min-height:48px;padding:1.8vh 3vw;border-radius:2.2vh;font-size:4.8vh;font-weight:500}
+.sbtn.pri{background:linear-gradient(135deg,var(--orange),var(--purple));color:#1a1222}
+.sbtn.sec{background:var(--card);border:1px solid var(--line);color:var(--mute)}
+.sbtn:disabled{opacity:.5}
+</style>
+</head>
+<body>
+<div id="shift">
+  <div id="glow"></div>
+  <div id="app">
+    <div id="left">
+      <div>
+        <div id="clockRow"><span id="clock">--:--</span><span id="ampm"></span></div>
+        <div id="dateRow">
+          <div id="date"></div>
+          <button id="cfgBtn" type="button" aria-label="Device settings" title="Device settings" onclick="openSetup()">⚙</button>
+        </div>
+      </div>
+      <div id="wx"><div id="wxIcon"></div><div id="wxTemp"></div><div id="wxMeta"></div></div>
+    </div>
+    <div id="right">
+      <div id="next">
+        <div id="nLabel">Loading</div>
+        <div id="nWhen"></div>
+        <div id="nTitle"></div>
+        <div id="nSub"></div>
+        <div id="then"></div>
+      </div>
+      <div id="ci">
+        <button type="button" class="btn" id="bMorning" onclick="openCk('morning')">☀ Morning</button>
+        <button type="button" class="btn" id="bNight" onclick="openCk('night')">☾ Night</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<div id="ck" role="dialog" aria-modal="true" aria-labelledby="ckQ">
+  <div id="ckTop">
+    <button type="button" class="ico" aria-label="Back" onclick="back()">‹</button>
+    <div id="ckQ"></div>
+    <button type="button" class="ico" id="ckClose" aria-label="Close" onclick="closeCk()">✕</button>
+  </div>
+  <div id="ckDots"></div>
+  <div id="ckBody"></div>
+</div>
+<div id="ckMsg" role="status"><div></div><div></div></div>
+
+<div id="setup" role="dialog" aria-modal="true" aria-labelledby="setupTitle">
+  <div id="setupHead">
+    <h1 id="setupTitle">Connect Bedside Display</h1>
+    <button type="button" class="ico" id="setupCancel" aria-label="Close setup" onclick="closeSetup()" style="display:none">✕</button>
+  </div>
+  <p>Enter your personal API token once. It stays in local storage on this Echo Show 5.</p>
+  <form id="setupForm" novalidate>
+    <div class="sfield">
+      <label for="setupToken">API Token</label>
+      <input id="setupToken" name="token" type="password" autocomplete="current-password" autocorrect="off" autocapitalize="none" spellcheck="false" enterkeyhint="done" placeholder="Paste API_TOKEN" required>
+    </div>
+    <div class="sfield" id="setupUrlWrap" style="display:none">
+      <label for="setupUrl">Apps Script Web App URL</label>
+      <input id="setupUrl" name="url" type="url" autocorrect="off" autocapitalize="none" spellcheck="false" placeholder="https://script.google.com/macros/s/.../exec">
+    </div>
+    <div id="setupErr" role="alert" aria-live="polite"></div>
+    <div class="sactions">
+      <button type="submit" class="sbtn pri" id="setupSave">Connect</button>
+      <button type="button" class="sbtn sec" id="toggleUrlBtn" onclick="toggleUrlField()">Custom URL</button>
+    </div>
+  </form>
+</div>
+
+<script>
+/* ================= config (this device only; zero secrets in repo) ================= */
+var DEFAULT_GAS_URL = 'https://script.google.com/macros/s/AKfycby6JXn5Na6R7kzUXRPEctmtPmlfNuF9FnoU1CuURgR8Lv1jeL3TiS1KDMwjVrnGYHlW7g/exec';
+var LAT = 42.66, LON = -83.38;                 // Waterford, MI
+var NIGHT_START = 22, NIGHT_END = 6;           // dim clock-only hours
+var EVENING_START = 18;                        // after this, agenda looks ahead to tomorrow
+var LEAVE_BY = {'Classes':50, 'Prime IV':45};  // minutes before start to leave
+var DUE_CALS = {'Canvas':1};                   // calendars representing deadlines
+var BRIGHT = {day:110, night:1};               // Fully Kiosk Browser screen brightness (0-255)
+
+function ls(k,v){try{if(v===undefined)return localStorage.getItem(k)||'';if(v===null)localStorage.removeItem(k);else localStorage.setItem(k,v);return v||'';}catch(e){return ''}}
+function getToken(){return ls('bedside_token').trim()}
+function getUrl(){return ls('bedside_url').trim()||DEFAULT_GAS_URL}
+
+/* ================= helpers ================= */
+function $(id){return document.getElementById(id)}
+function pad(n){return (n<10?'0':'')+n}
+function hm(d){var h=d.getHours();return (h%12||12)+':'+pad(d.getMinutes())+' '+(h>=12?'PM':'AM')}
+function sameDay(a,b){return a.getFullYear()===b.getFullYear()&&a.getMonth()===b.getMonth()&&a.getDate()===b.getDate()}
+function esc(s){return String(s==null?'':s).replace(/[&<>"]/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]})}
+function until(ms){var m=Math.round(ms/60000);if(m<1)return 'now';if(m<60)return 'in '+m+' min';var h=Math.floor(m/60),r=m%60;return 'in '+h+'h'+(r?' '+r+'m':'')}
+function period(h){return (h>=NIGHT_START||h<NIGHT_END)?'night':h<11?'morning':h<EVENING_START?'day':'evening'}
+
+function rpcWith(url,token,action,payload){
+  var body=Object.assign({token:token,action:action},payload||{});
+  return fetch(url,{
+    method:'POST',
+    redirect:'follow',
+    headers:{'Content-Type':'text/plain;charset=utf-8'},
+    body:JSON.stringify(body)
+  }).then(function(r){
+    return r.text().then(function(txt){
+      var j;
+      try{j=JSON.parse(txt);}catch(e){throw new Error(r.ok?'Invalid response':'HTTP '+r.status);}
+      if(!r.ok||(j&&j.ok===false))throw new Error((j&&j.error)||('HTTP '+r.status));
+      return j;
+    });
+  });
+}
+function rpc(action,payload){return rpcWith(getUrl(),getToken(),action,payload);}
+
+/* ================= setup overlay ================= */
+function openSetup(){
+  $('setupToken').value=getToken();
+  $('setupUrl').value=ls('bedside_url');
+  $('setupErr').textContent='';
+  $('setupCancel').style.display=getToken()?'flex':'none';
+  $('setup').classList.add('open');
+  tick();
+}
+function closeSetup(){
+  if(!getToken())return;
+  $('setup').classList.remove('open');
+  tick();
+}
+function toggleUrlField(){
+  var w=$('setupUrlWrap');
+  var show=w.style.display==='none';
+  w.style.display=show?'':'none';
+  $('toggleUrlBtn').textContent=show?'Hide custom URL':'Custom URL';
+}
+$('setupForm').addEventListener('submit',function(ev){
+  ev.preventDefault();
+  var tok=$('setupToken').value.trim();
+  var u=$('setupUrl').value.trim();
+  var target=u||DEFAULT_GAS_URL;
+  if(!tok){$('setupErr').textContent='Please enter your API token.';$('setupToken').focus();return;}
+  if(!/^https:\/\//i.test(target)){$('setupErr').textContent='URL must start with https://';return;}
+  $('setupErr').textContent='';
+  $('setupSave').disabled=true;
+  $('setupSave').textContent='Connecting…';
+  rpcWith(target,tok,'bedside_view',{}).then(function(v){
+    ls('bedside_token',tok);
+    if(u&&u!==DEFAULT_GAS_URL)ls('bedside_url',u); else ls('bedside_url',null);
+    lastView=v;
+    render(v);
+    $('setup').classList.remove('open');
+    tick();
+  }).catch(function(err){
+    $('setupErr').textContent=err&&err.message?err.message:'Could not connect.';
+  }).finally(function(){
+    $('setupSave').disabled=false;
+    $('setupSave').textContent='Connect';
+  });
+});
+
+/* ================= clock & night mode ================= */
+var peekUntil=0,lastView=null,lastBright=null,lastFit='';
+function setBright(v){try{if(window.fully&&fully.setScreenBrightness&&v!==lastBright){fully.setScreenBrightness(v);lastBright=v;}}catch(e){}}
+function tick(){
+  var now=new Date(),h=now.getHours(),p=period(h);
+  $('clock').textContent=(h%12||12)+':'+pad(now.getMinutes());
+  $('ampm').textContent=h>=12?'PM':'AM';
+  $('date').textContent=now.toLocaleDateString('en-US',{weekday:'long',month:'short',day:'numeric'});
+  var peek=p==='night'&&Date.now()<peekUntil;
+  var ckOpen=$('ck').classList.contains('open');
+  var setupOpen=$('setup').classList.contains('open');
+  var night=p==='night'&&!peek&&!ckOpen&&!setupOpen;
+  document.body.className='p-'+(p==='night'?'evening':p)+(night?' night':'')+(peek||(p==='night'&&(ckOpen||setupOpen))?' peek':'');
+  document.documentElement.className=night?'night':'';
+  setBright(night?BRIGHT.night:BRIGHT.day);
+  var fk=$('clock').textContent+document.body.className;if(fk!==lastFit){lastFit=fk;fitClock();}
+  if(now.getSeconds()===0){
+    $('shift').style.transform='translate('+(Math.round(Math.random()*12)-6)+'px,'+(Math.round(Math.random()*8)-4)+'px)';
+    if(lastView)render(lastView);
+  }
+}
+document.addEventListener('click',function(){
+  if(document.body.classList.contains('night')){peekUntil=Date.now()+45000;tick();if(lastView)render(lastView);}
+},true);
+
+function fitClock(){
+  var c=$('clock'),r=$('clockRow');
+  c.style.fontSize='';
+  var avail=r.parentNode.clientWidth,w=r.scrollWidth;
+  if(avail>0&&w>avail){c.style.fontSize=(parseFloat(getComputedStyle(c).fontSize)*avail/w*0.98)+'px';}
+}
+
+/* ================= weather (Open-Meteo, Waterford MI) ================= */
+var WMO={0:['☀️','Clear'],1:['🌤','Mostly clear'],2:['⛅','Partly cloudy'],3:['☁️','Cloudy'],45:['🌫','Fog'],48:['🌫','Icy fog'],
+ 51:['🌦','Drizzle'],53:['🌦','Drizzle'],55:['🌧','Drizzle'],56:['🌧','Icy drizzle'],57:['🌧','Icy drizzle'],
+ 61:['🌧','Light rain'],63:['🌧','Rain'],65:['🌧','Heavy rain'],66:['🌧','Icy rain'],67:['🌧','Icy rain'],
+ 71:['🌨','Light snow'],73:['🌨','Snow'],75:['❄️','Heavy snow'],77:['🌨','Snow'],80:['🌦','Showers'],81:['🌧','Showers'],82:['⛈','Downpours'],
+ 85:['🌨','Snow showers'],86:['❄️','Snow showers'],95:['⛈','Storms'],96:['⛈','Storms'],99:['⛈','Storms']};
+function precipWord(code){return code>=71&&code<=86&&code!==80&&code!==81&&code!==82?'snow':'rain'}
+function loadWeather(){
+  var u='https://api.open-meteo.com/v1/forecast?latitude='+LAT+'&longitude='+LON+
+    '&current=temperature_2m,weather_code'+
+    '&daily=weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max'+
+    '&temperature_unit=fahrenheit&timezone=America%2FDetroit&forecast_days=2';
+  fetch(u).then(function(r){return r.json()}).then(function(w){
+    var c=w.current,d=w.daily,i=new Date().getHours()>=EVENING_START?1:0;
+    var wc=WMO[c.weather_code]||['·',''],pp=d.precipitation_probability_max[i];
+    $('wxIcon').textContent=wc[0];
+    $('wxTemp').textContent=Math.round(c.temperature_2m)+'°';
+    $('wxMeta').innerHTML=(i?'Tomorrow':'Today')+'<br><b>'+Math.round(d.temperature_2m_max[i])+'° / '+Math.round(d.temperature_2m_min[i])+'°</b>'+
+      (pp>=30?'<br><b>'+pp+'%</b> '+precipWord(d.weather_code[i]):'<br>'+esc((WMO[d.weather_code[i]]||['',''])[1]));
+  }).catch(function(){$('wxMeta').textContent='Weather offline';});
+}
+
+/* ================= agenda ================= */
+function parseView(v){
+  var now=new Date(),base=new Date(now);
+  if(now.getHours()<5) base=new Date(now.getTime()-864e5);
+  var tmr=new Date(base.getTime()+864e5),out={today:[],tomorrow:[],dueToday:[],dueTomorrow:[]};
+  (v.events||[]).forEach(function(e){
+    var st=e.start||e.starts_at, enIso=e.end||e.ends_at, cal=e.cal||e.calendar_name||'';
+    if(!st)return;
+    var s=new Date(st),en=enIso?new Date(enIso):s,isDue=!!DUE_CALS[cal];
+    var day=e.all_day?new Date(st.slice(0,10)+'T12:00:00'):s;
+    var which=sameDay(day,base)?'today':sameDay(day,tmr)?'tomorrow':(s<now&&en>now?'today':null);
+    if(!which)return;
+    var item={title:e.title,start:st,end:enIso,all_day:!!e.all_day,cal:cal,t:e.title,s:s,e:en};
+    if(isDue){ if(which==='today'&&!e.all_day&&s<now)return; out[which==='today'?'dueToday':'dueTomorrow'].push(item); return; }
+    if(e.all_day)return;
+    if(which==='today'&&en<=now)return;
+    out[which].push(item);
+  });
+  out.today.sort(function(a,b){return a.s-b.s});
+  out.tomorrow.sort(function(a,b){return a.s-b.s});
+  return out;
+}
+function leaveBy(ev){var m=LEAVE_BY[ev.cal];return m?hm(new Date(ev.s.getTime()-m*60000)):null}
+function row(t,n,cls){return '<div class="row'+(cls?' '+cls:'')+'"><span class="t">'+esc(t)+'</span><span class="n">'+esc(n)+'</span></div>'}
+function checkinStatus(v){
+  var ci=v.checkins;
+  if(!ci)return {morning:false,night:false};
+  if(Array.isArray(ci)){
+    var day=v.day||'';
+    return {
+      morning:ci.some(function(c){return c.kind==='morning'&&(!day||String(c.day||'').slice(0,10)===day)}),
+      night:ci.some(function(c){return c.kind==='night'&&(!day||String(c.day||'').slice(0,10)===day)})
+    };
+  }
+  return {morning:!!ci.morning,night:!!ci.night};
+}
+function render(v){
+  var now=new Date(),A=parseView(v),p=period(now.getHours());
+  var lookAhead=(p==='evening'||p==='night'||A.today.length===0);
+  var list=lookAhead?A.tomorrow:A.today, dues=lookAhead?A.dueTomorrow:A.dueToday, first=list[0];
+  var label,when='',title='',sub='',rest=[];
+  if(first){
+    var isNow=first.s<=now;
+    label=lookAhead?'Tomorrow starts':(isNow?'Now':'Next');
+    when=isNow?'until '+hm(first.e):hm(first.s);
+    if(!lookAhead&&!isNow) when+='<small>'+until(first.s-now)+'</small>';
+    title=first.t;
+    var lb=leaveBy(first); if(lb&&!isNow) sub='Leave by '+lb;
+    rest=list.slice(1);
+  }else{
+    label=lookAhead?'Tomorrow':'Rest of today';
+    when='Nothing scheduled'; title='';
+  }
+  $('nLabel').textContent=label; $('nWhen').innerHTML=when; $('nTitle').textContent=title;
+  $('nSub').textContent=sub; $('nSub').style.display=sub?'':'none';
+  var h='',room=4;
+  if(dues.length&&room>0){h+=row('Due',dues[0].title+(dues.length>1?'  +'+(dues.length-1):''),'due');room--;}
+  if((v.tasks||[]).length&&room>0){h+=row('Task',v.tasks[0].title+(v.tasks.length>1?'  +'+(v.tasks.length-1):''),'due');room--;}
+  rest.slice(0,room).forEach(function(e){h+=row(hm(e.s).replace(' ',''),e.t);room--;});
+  if(!lookAhead&&room>0&&A.tomorrow.length) h+=row('Tmrw',hm(A.tomorrow[0].s).replace(' ','')+' · '+A.tomorrow[0].t);
+  var age=v.synced_at?(Date.now()-new Date(v.synced_at).getTime())/36e5:0;
+  if(v.synced_at&&age>12) h+='<div id="note">⚠ Last refreshed '+Math.round(age)+'h ago</div>';
+  $('then').innerHTML=h;
+  var nx=$('next'),th=$('then');
+  while(nx.scrollHeight>nx.clientHeight+1&&th.lastElementChild){th.removeChild(th.lastElementChild);}
+  var hr=now.getHours(),ci=checkinStatus(v);
+  setBtn('bMorning','☀ Morning',ci.morning,hr>=5&&hr<12);
+  setBtn('bNight','☾ Night',ci.night,hr>=20||hr<5);
+}
+function setBtn(id,label,done,due){var b=$(id);b.textContent=label+(done?' ✓':'');b.className='btn'+(done?' done':(due?' due':''));}
+
+function loadView(){
+  if(!getToken()){openSetup();return;}
+  rpc('bedside_view',{}).then(function(v){lastView=v;render(v);})
+  .catch(function(e){
+    if(/unauthorized|token/i.test(e.message||'')){openSetup();$('setupErr').textContent=e.message;return;}
+    if(!lastView){$('nLabel').textContent='Offline';$('nWhen').textContent='Can\'t reach system';$('nTitle').textContent=e.message;}
+  });
+}
+
+/* ================= check-in: one question per screen ================= */
+var FORMS={
+  morning:[['sleep_quality','How did you sleep?','scale','rough','great'],['mood','Mood?','scale','low','great'],['energy','Energy?','scale','drained','charged'],['stress','Stress?','scale','calm','maxed'],['intention','Today I want to…','text']],
+  night:[['mood','Mood today?','scale','low','great'],['energy','Energy now?','scale','drained','charged'],['stress','Stress today?','scale','calm','maxed'],['focus','Focus today?','scale','scattered','locked in'],['win','One win today','text'],['tomorrow','Tomorrow I want to…','text']]
+};
+var kind=null,step=0,vals={};
+function openCk(k){if(!getToken()){openSetup();return;}kind=k;step=0;vals={};$('ck').classList.add('open');show();tick();}
+function closeCk(){$('ck').classList.remove('open');kind=null;tick();}
+function back(){if(step>0){step--;show();}else closeCk();}
+function answered(){for(var k in vals)if(vals[k]!=='')return true;return false}
+function show(){
+  var f=FORMS[kind],q=f[step],d='';
+  $('ckQ').textContent=q[1];
+  f.forEach(function(x,i){d+='<i class="'+(i===step?'on':(vals[x[0]]?'done':''))+'"></i>';});
+  $('ckDots').innerHTML=d;
+  if(q[2]==='scale'){
+    var h='<div style="display:flex;flex-direction:column;height:100%"><div class="grid10" style="flex:1">';
+    for(var i=1;i<=10;i++)h+='<button type="button" data-v="'+i+'"'+(vals[q[0]]==i?' class="on"':'')+'>'+i+'</button>';
+    h+='</div><div class="hint"><span>1 · '+q[3]+'</span><span>'+(answered()?'Tap ✓ to save anytime':'')+'</span><span>'+q[4]+' · 10</span></div></div>';
+    $('ckBody').innerHTML=h;
+  }else{
+    var last=step===f.length-1;
+    $('ckBody').innerHTML='<div class="txt"><input id="ckIn" maxlength="300" autocomplete="off" value="'+esc(vals[q[0]]||'')+'">'+
+      '<button type="button" class="go" onclick="textNext()">'+(last?'Save ✓':'Next ›')+'</button></div>'+
+      '<div class="hint"><span>Optional</span><button type="button" onclick="skipText()" style="color:var(--mute);font-size:inherit">Skip ›</button></div>';
+  }
+  var c=$('ckClose');
+  c.textContent=answered()?'✓':'✕';
+  c.setAttribute('aria-label',answered()?'Save check-in':'Close');
+  c.onclick=answered()?save:closeCk;
+}
+$('ckBody').addEventListener('click',function(ev){
+  var b=ev.target.closest?ev.target.closest('button[data-v]'):null;
+  if(!b)return;
+  var q=FORMS[kind][step];vals[q[0]]=b.dataset.v;
+  Array.prototype.forEach.call(b.parentNode.children,function(c){c.classList.toggle('on',c===b);});
+  setTimeout(function(){if(step<FORMS[kind].length-1){step++;show();}else save();},240);
+});
+function textNext(){var q=FORMS[kind][step];vals[q[0]]=$('ckIn').value;if(step===FORMS[kind].length-1)save();else{step++;show();}}
+function skipText(){if(step===FORMS[kind].length-1)save();else{step++;show();}}
+function msg(icon,text,ms){var m=$('ckMsg');m.children[0].textContent=icon;m.children[1].textContent=text;m.classList.add('show');setTimeout(function(){m.classList.remove('show')},ms)}
+function save(){
+  if(!kind)return;
+  if(!answered()){closeCk();return;}
+  var k=kind;
+  rpc('bedside_checkin',{kind:k,vals:vals}).then(function(){
+    closeCk();msg(k==='morning'?'☀':'☾',k==='morning'?'Saved. Have a good one.':'Saved. Sleep well.',2200);loadView();
+  }).catch(function(e){msg('⚠','Didn\'t save: '+e.message,3500);});
+}
+
+/* ================= daily 4 AM OTA reload ================= */
+var reloadedToday='';
+setInterval(function(){
+  var d=new Date();
+  var key=d.getFullYear()+'-'+d.getMonth()+'-'+d.getDate();
+  if(d.getHours()===4&&d.getMinutes()===0&&reloadedToday!==key){
+    reloadedToday=key;
+    location.reload();
+  }
+},15000);
+
+/* ================= start ================= */
+tick();loadWeather();loadView();
+setInterval(tick,1000);
+setInterval(loadView,5*60*1000);
+setInterval(loadWeather,30*60*1000);
+</script>
+</body>
+</html>

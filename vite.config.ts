@@ -29,8 +29,9 @@ export default defineConfig({
       },
       workbox: {
         globPatterns: ['**/*.{js,css,html,svg,png,woff2}'],
-        // Never cache API traffic: private data stays out of the service worker cache.
-        navigateFallbackDenylist: [/^\/auth/, /^\/rest/],
+        globIgnores: ['bedside.html'],
+        // Never cache API traffic or intercept standalone bedside.html.
+        navigateFallbackDenylist: [/bedside\.html$/],
         runtimeCaching: [],
         // A new version takes over at once; the page itself decides when to reload (src/lib/update.ts).
         skipWaiting: true,

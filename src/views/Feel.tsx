@@ -8,7 +8,7 @@ import { Icon } from '../ui/icons'
 /**
  * "How are you right now?" Any time, as often as you like. Each answer is its own timed point
  * on the 1 to 10 trackers mood, energy, anxiety (stress / anxiety) and focus, so the app can line
- * them up against sleep, substances, classes and work. Answer one row or all four.
+ * them up against sleep, classes and work. Answer one row or all four.
  */
 export const FEELS: { key: string; label: string; low: string; high: string; tone: 'warm' | 'cool' | 'rev' }[] = [
   { key: 'mood', label: 'Mood', low: 'Rough', high: 'Great', tone: 'warm' },

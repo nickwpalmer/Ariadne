@@ -1,29 +1,27 @@
 # Life
 
-Nick's private life system: check-ins, quick logs, tasks, journal, reference notes and insights.
-Installable web app (PWA) for iPhone and laptop. Maintained by Claude.
+Nick's private life system: check-ins, quick logs, tasks, calendar, education, health, journal, reference notes, and insights.
+Installable web app (PWA) for iPhone and desktop, plus a standalone Echo Show 5 bedside display.
 
-Live: https://nickwpalmer.github.io/life-system/
+Live PWA: https://nickwpalmer.github.io/life-system/
+Bedside Display: https://nickwpalmer.github.io/life-system/bedside.html
 
-## How it fits together
+## Architecture (v2 — Google Workspace Native)
 
-- **Front end:** Vite + Preact + TypeScript, `vite-plugin-pwa` for install/offline shell. Hash routes (`#/today`, `#/tasks`, ...).
-- **Data:** Supabase project `life-system` (`niztvvedjiyjlwjdwnpe`). Every table has row level security
-  (`owner_id = auth.uid()`), so the publishable key in `src/lib/supabase.ts` only identifies the project.
-  No secret keys live in this repo.
-- **Auth:** email + password, then a passkey (Face ID on iPhone) via Supabase passkeys.
-  "Require Face ID to open" keeps the session in memory only, so every open needs Face ID.
-- **Hosting:** GitHub Pages via `.github/workflows/deploy.yml` on every push to `main`.
-- **Claude:** reads and writes the same tables through the Supabase connector (check-in nudges, calendar sync, summaries).
+- **Front end:** Vite + Preact + TypeScript + `vite-plugin-pwa`, deployed to GitHub Pages via `.github/workflows/deploy.yml`.
+- **Backend:** Google Apps Script Web App (`gas/Code.gs`) backed by Google Workspace:
+  - **Google Sheets (`Life System DB`):** Config, Areas, Metrics, Tasks, Logs, Checkins, Goals, People, Records, Assets, Asset_Logs, Books, Inventories, Courses, Degree_Reqs, Scholarships, Key_Dates, Edu_Schools, Edu_Courses, Ring_Days, Journal, Notes.
+  - **Google Calendar:** Live events across Main, Classes, Canvas, Prime IV, Family, and Gemini calendars on every refresh.
+  - **Ultrahuman Ring:** Synced via Apps Script (`sync_ring` action + scheduled trigger) using `ULTRAHUMAN_TOKEN` in Script Properties.
+- **Security:** Public repo contains zero credentials. Each device prompts once for `API_TOKEN` (stored only in `localStorage`) and validates via `POST` (`Content-Type: text/plain;charset=utf-8` to skip CORS preflight).
+- **Assistant:** Gemini reads and writes Google Workspace data directly.
 
-## Tables
+## Code Map
 
-`profiles`, `areas`, `goals`, `tasks`, `checkins` (morning/night, one per day), `journal_entries`, `metrics`
-(trackers: habit/vice/health/track), `logs` (one row per logged value), `notes`, `people`, `calendar_events`
-(Google Calendar mirror). A trigger seeds areas and trackers for a new user.
-
-## Code map
-
-- `src/lib/` – Supabase client, data layer (`db.ts`), store, dates, metric math, Face ID lock.
-- `src/views/` – one file per screen.
-- `src/ui/` – icons, sheet, charts, small components.
+- `src/lib/gas.ts` — Google Apps Script POST client and `localStorage` credential helpers.
+- `src/lib/db.ts` — Core store hydration, optimistic CRUD, repeating tasks, check-ins, and weekly reviews.
+- `src/lib/rows.ts` — Lazy-loaded tables (`records`, `assets`, `books`, `courses`, `degree_reqs`, `scholarships`, `ring_days`, etc.).
+- `src/lib/sync.ts` — Live calendar + Ultrahuman Ring + service worker update status.
+- `src/views/` — App screens (`Today`, `Tasks`, `Calendar`, `Education`, `Health`, `Journal`, `Notes`, `Records`, `Settings`, etc.).
+- `public/bedside.html` — Standalone Echo Show 5 (960×480) touch display with Open-Meteo weather, commute leave-by alerts, quick-tap morning/night check-ins, night auto-dimming, and 4 AM OTA reload.
+- `gas/` — Google Apps Script backend managed via `@google/clasp`.

@@ -1,5 +1,4 @@
 import { useEffect, useState } from 'preact/hooks'
-import type { Session } from '@supabase/supabase-js'
 import type { Area, Metric, Task, Log, Checkin, JournalEntry, Note, Goal, Person, Review, CalEvent, Profile } from './types'
 
 /**
@@ -13,15 +12,13 @@ export type Data = {
   synced_at: string | null
 }
 type State = Data & {
-  session: Session | null
+  connected: boolean
   ready: boolean
   loaded: boolean
-  locked: boolean
   demo: boolean
   toast: { id: number; text: string; undo?: () => void } | null
   /** Capture sheet: false, true, or the mode to open it in. */
   capture: boolean | 'task' | 'journal' | 'note' | 'mood'
-  substance: boolean
   /** Person sheet: the id of the person to show, from anywhere their name appears. */
   person: string | 'new' | null
   /** The sync panel's rows while a sync is showing, or null. */
@@ -35,7 +32,18 @@ export const emptyData = (): Data => ({
   goals: [], people: [], reviews: [], events: [], synced_at: null,
 })
 
-let state: State = { ...emptyData(), session: null, ready: false, loaded: false, locked: false, demo: false, toast: null, capture: false, substance: false, person: null, sync: null, feel: false }
+let state: State = {
+  ...emptyData(),
+  connected: false,
+  ready: false,
+  loaded: false,
+  demo: false,
+  toast: null,
+  capture: false,
+  person: null,
+  sync: null,
+  feel: false,
+}
 const subs = new Set<() => void>()
 let queued = false
 

@@ -5,7 +5,6 @@ import { dayKey } from './dates'
 export function aggMode(m: Metric): 'sum' | 'avg' | 'max' | 'last' {
   if (m.kind === 'boolean') return 'max'
   if (m.kind === 'count' || m.kind === 'duration') return 'sum'
-  if (m.kind === 'number' && m.unit === '$') return 'sum'
   if (m.kind === 'scale') return 'avg'
   return 'last'
 }
@@ -26,7 +25,7 @@ export function dailySeries(m: Metric, logs: Log[], days: string[]) {
     if (mode === 'sum') return v.reduce((a, b) => a + b, 0)
     if (mode === 'max') return Math.max(...v)
     if (mode === 'avg') return v.reduce((a, b) => a + b, 0) / v.length
-    return v[0] // logs arrive newest first
+    return v[0]
   })
 }
 
@@ -43,7 +42,6 @@ export function fmtValue(m: Metric, v: number | null | undefined) {
   if (v == null) return '–'
   const r = Math.round(v * 10) / 10
   if (m.kind === 'boolean') return v ? 'Done' : '–'
-  if (m.unit === '$') return `$${r % 1 ? r.toFixed(2) : r}`
   if (m.kind === 'duration' && m.unit === 'min' && r >= 60) return `${Math.floor(r / 60)}h ${Math.round(r % 60)}m`
   if (!m.unit) return String(r)
   const plural = r !== 1 && /^(drink|glass|cup|serving|page|rep|session)$/.test(m.unit) ? (m.unit.endsWith('s') ? m.unit + 'es' : m.unit + 's') : m.unit
@@ -59,7 +57,6 @@ export function presets(m: Metric): number[] {
   if (m.kind === 'duration' && m.unit === 'h') return [5, 6, 6.5, 7, 7.5, 8, 9]
   if (m.kind === 'duration') return [5, 10, 15, 20, 30, 45, 60, 90]
   if (m.kind === 'count') return [1, 2, 3, 4, 5]
-  if (m.unit === '$') return [5, 10, 20, 50, 100]
   return []
 }
 
@@ -83,7 +80,6 @@ export const LOG_GROUPS: { key: string; label: string; color: string; test: (m: 
   { key: 'mind', label: 'Mind', color: 'var(--pink)', test: (m) => m.kind === 'scale' },
   { key: 'body', label: 'Body', color: 'var(--mint)', test: (m) => m.role === 'health' },
   { key: 'habits', label: 'Habits', color: 'var(--violet)', test: (m) => m.role === 'habit' },
-  { key: 'money', label: 'Money', color: 'var(--gold)', test: (m) => m.unit === '$' },
   { key: 'other', label: 'Other', color: 'var(--sky)', test: () => true },
 ]
 

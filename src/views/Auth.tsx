@@ -1,64 +1,61 @@
 import { useRef, useState } from 'preact/hooks'
-import { supabase, lockEnabled } from '../lib/supabase'
-import { unlockWithPasskey, passkeySupported, cancelPasskey } from '../lib/lock'
+import { DEFAULT_GAS_URL, gasCallWith, saveGasConfig } from '../lib/gas'
+import { hydrateBootstrap } from '../lib/db'
+import { setState, toast } from '../lib/store'
 import { Icon } from '../ui/icons'
 import { logoUrl, type LogoKey } from '../lib/prefs'
 
-const savedLogo = (): LogoKey => { try { return (localStorage.getItem('life-logo') as LogoKey) || 'classic' } catch { return 'classic' } }
-
-const APP_URL = `${location.origin}/life-system/`
+const savedLogo = (): LogoKey => {
+  try {
+    return (localStorage.getItem('life-logo') as LogoKey) || 'classic'
+  } catch {
+    return 'classic'
+  }
+}
 
 export function AuthScreen() {
-  const locked = lockEnabled()
-  const [mode, setMode] = useState<'signin' | 'signup' | 'reset'>('signin')
-  const [showForm, setShowForm] = useState(!locked)
-  const [email, setEmail] = useState('')
-  const [password, setPassword] = useState('')
+  const [token, setToken] = useState('')
+  const [url, setUrl] = useState('')
+  const [showToken, setShowToken] = useState(false)
+  const [showCustomUrl, setShowCustomUrl] = useState(false)
   const [busy, setBusy] = useState(false)
-  const [fidBusy, setFidBusy] = useState(false)
   const [err, setErr] = useState('')
-  const [ok, setOk] = useState('')
-
-  const run = useRef(0)
-  async function faceId() {
-    const me = ++run.current
-    setErr(''); setFidBusy(true)
-    try { await unlockWithPasskey(); if (me !== run.current) return }
-    catch (e) {
-      const m = (e as Error).message || ''
-      setErr(/disabled/i.test(m) ? 'Face ID sign-in isn’t switched on for this app yet. Use your password for now.'
-        : /not.?found|not registered/i.test(m) ? 'No Face ID passkey for this app yet. Sign in with your password, then add one in Settings.'
-        : /timeout/i.test(m) ? 'Face ID didn’t finish. Tap it again, or use your email and password below.'
-        : /abort|cancel|NotAllowed/i.test(m) ? '' : m)
-      if (me !== run.current) return
-      if (/timeout|session/i.test(m)) setShowForm(true)
-    }
-    if (me === run.current) setFidBusy(false)
-  }
-
-  /** Never stuck: give up on this Face ID try and show the other ways in. */
-  function stopFaceId() { run.current++; cancelPasskey(); setFidBusy(false); setShowForm(true) }
+  const tokenRef = useRef<HTMLInputElement>(null)
+  const urlRef = useRef<HTMLInputElement>(null)
 
   async function submit(e: Event) {
-    e.preventDefault(); setErr(''); setOk(''); setBusy(true)
-    try {
-      if (mode === 'signin') {
-        const { error } = await supabase.auth.signInWithPassword({ email, password })
-        if (error) throw error
-      } else if (mode === 'signup') {
-        const { data, error } = await supabase.auth.signUp({ email, password, options: { emailRedirectTo: APP_URL } })
-        if (error) throw error
-        if (!data.session) { setOk('Check your email and tap the confirm link. Then come back here and sign in.'); setMode('signin') }
-      } else {
-        const { error } = await supabase.auth.resetPasswordForEmail(email, { redirectTo: APP_URL })
-        if (error) throw error
-        setOk('Reset link sent. Open it, then set a new password in Settings.')
-      }
-    } catch (e) {
-      const m = (e as Error).message
-      setErr(/Invalid login/i.test(m) ? 'That email and password don’t match.' : /not confirmed/i.test(m) ? 'Confirm your email first (check your inbox).' : /signups not allowed/i.test(m) ? 'New accounts are switched off.' : m)
+    e.preventDefault()
+    if (busy) return
+    const cleanToken = token.trim()
+    const cleanUrl = url.trim() || DEFAULT_GAS_URL
+
+    if (!cleanToken) {
+      setErr('Enter your API token to connect this device.')
+      tokenRef.current?.focus()
+      return
     }
-    setBusy(false)
+    if (!/^https:\/\/script\.google\.com\/macros\/s\/.+\/exec$/i.test(cleanUrl) && !/^https:\/\//i.test(cleanUrl)) {
+      setErr('Apps Script URL must start with https://')
+      setShowCustomUrl(true)
+      setTimeout(() => urlRef.current?.focus(), 20)
+      return
+    }
+
+    setErr('')
+    setBusy(true)
+    try {
+      const data = await gasCallWith<Record<string, unknown>>(cleanUrl, cleanToken, 'bootstrap')
+      saveGasConfig(cleanToken, url.trim())
+      hydrateBootstrap(data)
+      setState({ connected: true })
+      toast('Device connected')
+    } catch (e) {
+      const msg = (e as Error).message || 'Could not connect.'
+      setErr(/unauthorized|token/i.test(msg) ? 'That API token was rejected by Apps Script.' : msg)
+      tokenRef.current?.focus()
+    } finally {
+      setBusy(false)
+    }
   }
 
   return (
@@ -66,46 +63,89 @@ export function AuthScreen() {
       <div class="morph" aria-hidden="true"><i /><i /><i /></div>
       <div class="auth">
         <img class="logo still" src={logoUrl(savedLogo())} alt="" />
-        <h1>{locked ? 'Welcome back' : 'Life'}</h1>
+        <h1>Connect device</h1>
+        <p class="muted small">Link this device to your Google Workspace backend. Your token stays in local browser storage only.</p>
 
-        {passkeySupported() && (
-          <>
-            <button class="faceid" onClick={faceId} disabled={fidBusy} aria-label={locked ? 'Unlock with Face ID' : 'Sign in with Face ID'}><Icon name="face" size={44} stroke={1.5} /></button>
-            {fidBusy
-              ? <button class="btn ghost" onClick={stopFaceId}>Stuck? Stop and use your password</button>
-              : <button class="btn ghost" onClick={faceId}>{locked ? 'Unlock with Face ID' : 'Sign in with Face ID'}</button>}
-          </>
+        {err && (
+          <p id="connect-err" class="err" role="alert" aria-live="polite" style="margin-top:14px">
+            {err}
+          </p>
         )}
 
-        {err && <p class="err" style="text-align:center">{err}</p>}
-        {ok && <p class="ok" style="text-align:center">{ok}</p>}
-
-        {!showForm ? (
-          <button class="btn ghost small" style="margin-top:8px" onClick={() => setShowForm(true)}>Use email and password instead</button>
-        ) : (
-          <form onSubmit={submit}>
-            <label class="field"><span>Email</span>
-              <input class="input" type="email" autocomplete="username" required value={email} onInput={(e) => setEmail((e.target as HTMLInputElement).value)} />
-            </label>
-            {mode !== 'reset' && (
-              <label class="field"><span>Password</span>
-                <input class="input" type="password" autocomplete={mode === 'signup' ? 'new-password' : 'current-password'} minLength={10} required value={password} onInput={(e) => setPassword((e.target as HTMLInputElement).value)} />
-              </label>
-            )}
-            <button class="btn primary block" disabled={busy}>
-              {busy ? '…' : mode === 'signin' ? 'Sign in' : mode === 'signup' ? 'Create my account' : 'Send reset link'}
-            </button>
-            <div class="row between" style="margin-top:12px">
-              <button type="button" class="btn ghost sm" onClick={() => { setMode(mode === 'signup' ? 'signin' : 'signup'); setErr('') }}>
-                {mode === 'signup' ? 'I have an account' : 'Create account'}
-              </button>
-              <button type="button" class="btn ghost sm" onClick={() => { setMode(mode === 'reset' ? 'signin' : 'reset'); setErr('') }}>
-                {mode === 'reset' ? 'Back' : 'Forgot password'}
+        <form onSubmit={submit} noValidate aria-label="Connect device">
+          <div class="field">
+            <label htmlFor="api-token">API token</label>
+            <div class="input-wrap">
+              <input
+                ref={tokenRef}
+                id="api-token"
+                name="token"
+                class="input"
+                type={showToken ? 'text' : 'password'}
+                autoComplete="current-password"
+                autoCorrect="off"
+                autoCapitalize="none"
+                spellcheck={false}
+                enterKeyHint="done"
+                required
+                aria-invalid={err ? 'true' : undefined}
+                aria-describedby={err ? 'connect-err' : 'token-help'}
+                placeholder="Paste your API_TOKEN"
+                value={token}
+                onInput={(e) => {
+                  setToken((e.target as HTMLInputElement).value)
+                  if (err) setErr('')
+                }}
+              />
+              <button
+                type="button"
+                class="input-eye"
+                aria-pressed={showToken}
+                aria-label={showToken ? 'Hide token' : 'Show token'}
+                onClick={() => setShowToken(!showToken)}
+              >
+                <Icon name={showToken ? 'eyeOff' : 'eye'} size={18} />
               </button>
             </div>
-            {mode === 'signup' && <p class="faint small" style="margin-top:10px;text-align:center">Use at least 10 characters. You’ll switch to Face ID after this.</p>}
-          </form>
-        )}
+            <span id="token-help" class="hint">Stored locally on this device; never saved in GitHub.</span>
+          </div>
+
+          <div style="margin: -2px 0 14px">
+            <button
+              type="button"
+              class="btn ghost sm"
+              aria-expanded={showCustomUrl}
+              aria-controls="custom-gas-url-wrap"
+              onClick={() => setShowCustomUrl(!showCustomUrl)}
+            >
+              {showCustomUrl ? 'Hide custom Apps Script URL' : 'Use a different Apps Script URL'}
+            </button>
+          </div>
+
+          {showCustomUrl && (
+            <div id="custom-gas-url-wrap" class="field">
+              <label htmlFor="gas-url">Apps Script Web App URL</label>
+              <input
+                ref={urlRef}
+                id="gas-url"
+                name="url"
+                class="input"
+                type="url"
+                autoCorrect="off"
+                autoCapitalize="none"
+                spellcheck={false}
+                placeholder={DEFAULT_GAS_URL}
+                value={url}
+                onInput={(e) => setUrl((e.target as HTMLInputElement).value)}
+              />
+              <span class="hint">Leave blank to use the default Life System Web App URL.</span>
+            </div>
+          )}
+
+          <button type="submit" class="btn primary block" disabled={busy}>
+            {busy ? 'Connecting…' : 'Connect device'}
+          </button>
+        </form>
       </div>
     </div>
   )

@@ -1,7 +1,7 @@
 import { useStore, getState } from './store'
 import { saveProfile } from './db'
 
-/** Personal preferences, saved in profiles.settings.prefs so they follow you between phone and Mac. */
+/** Personal preferences, saved in Config (profiles.settings.prefs) so they follow you between devices. */
 export type Prefs = {
   /** When each hero on Home starts, as HH:MM. Morning runs until log starts, log until night, night until morning. */
   windows: { morning: string; log: string; night: string }
@@ -34,54 +34,83 @@ export const DEFAULT_PREFS: Prefs = {
   pay: { rate: null, tips: null },
 }
 
-const merge = (p: Partial<Prefs> | undefined): Prefs => ({
-  ...DEFAULT_PREFS, ...p,
-  logo: ['classic', 'rings', 'bloom', 'mono', 'glass'].includes(p?.logo ?? '') ? p!.logo! : 'classic',
-  windows: { ...DEFAULT_PREFS.windows, ...p?.windows },
-  cal: { ...DEFAULT_PREFS.cal, ...p?.cal },
-  calRoles: { ...p?.calRoles },
-  commute: { ...DEFAULT_PREFS.commute, ...p?.commute },
-  pay: { ...DEFAULT_PREFS.pay, ...p?.pay },
-  tabs: p?.tabs?.length === 3 ? p.tabs : DEFAULT_PREFS.tabs,
-})
+const VALID_TABS = new Set(['tasks', 'calendar', 'log', 'journal', 'school', 'health', 'reading', 'goals', 'review', 'people', 'records', 'notes'])
+
+const merge = (p: Partial<Prefs> | undefined): Prefs => {
+  const cleanedTabs = (p?.tabs ?? []).filter((t) => VALID_TABS.has(t))
+  return {
+    ...DEFAULT_PREFS,
+    ...p,
+    logo: ['classic', 'rings', 'bloom', 'mono', 'glass'].includes(p?.logo ?? '') ? p!.logo! : 'classic',
+    windows: { ...DEFAULT_PREFS.windows, ...p?.windows },
+    cal: { ...DEFAULT_PREFS.cal, ...p?.cal },
+    calRoles: { ...p?.calRoles },
+    commute: { ...DEFAULT_PREFS.commute, ...p?.commute },
+    pay: { ...DEFAULT_PREFS.pay, ...p?.pay },
+    tabs: cleanedTabs.length === 3 ? cleanedTabs : DEFAULT_PREFS.tabs,
+  }
+}
 
 export const getPrefs = () => merge(getState().profile?.settings?.prefs as Partial<Prefs> | undefined)
 export const usePrefs = () => useStore((s) => merge(s.profile?.settings?.prefs as Partial<Prefs> | undefined))
 
 export async function savePrefs(patch: Partial<Prefs>) {
   const next = { ...getPrefs(), ...patch }
-  try { localStorage.setItem('life-theme', next.theme); localStorage.setItem('life-logo', next.logo) } catch { /* private mode */ }
-  applyTheme(next.theme); applyLogo(next.logo)
+  try {
+    localStorage.setItem('life-theme', next.theme)
+    localStorage.setItem('life-logo', next.logo)
+  } catch {
+    /* private mode */
+  }
+  applyTheme(next.theme)
+  applyLogo(next.logo)
   await saveProfile({ settings: { prefs: next } })
 }
 
-const mins = (hhmm: string) => { const [h, m] = hhmm.split(':').map(Number); return h * 60 + (m || 0) }
+const mins = (hhmm: string) => {
+  const [h, m] = hhmm.split(':').map(Number)
+  return h * 60 + (m || 0)
+}
 
 /** Which hero Home shows right now. */
 export function phaseNow(p: Prefs, d = new Date()): 'morning' | 'log' | 'night' {
   const t = d.getHours() * 60 + d.getMinutes()
-  const m = mins(p.windows.morning), l = mins(p.windows.log), n = mins(p.windows.night)
-  const inRange = (a: number, b: number) => a <= b ? t >= a && t < b : t >= a || t < b
+  const m = mins(p.windows.morning)
+  const l = mins(p.windows.log)
+  const n = mins(p.windows.night)
+  const inRange = (a: number, b: number) => (a <= b ? t >= a && t < b : t >= a || t < b)
   if (inRange(m, l)) return 'morning'
   if (inRange(l, n)) return 'log'
   return 'night'
 }
 
+let activeTheme: Prefs['theme'] = 'dark'
+let mediaBound = false
+
 export function applyTheme(theme: Prefs['theme']) {
-  const light = theme === 'light' || (theme === 'auto' && matchMedia('(prefers-color-scheme: light)').matches)
+  activeTheme = theme
+  const mql = matchMedia('(prefers-color-scheme: light)')
+  if (!mediaBound && typeof mql.addEventListener === 'function') {
+    mediaBound = true
+    mql.addEventListener('change', () => {
+      if (activeTheme === 'auto') applyTheme('auto')
+    })
+  }
+  const light = theme === 'light' || (theme === 'auto' && mql.matches)
   document.documentElement.dataset.theme = light ? 'light' : 'dark'
   document.querySelector('meta[name=theme-color]')?.setAttribute('content', light ? '#f7f2ff' : '#140f1f')
 }
 
 export const LOGOS: { key: LogoKey; name: string }[] = [
-  { key: 'classic', name: 'Classic' }, { key: 'glass', name: 'Glass' }, { key: 'mono', name: 'Black & white' },
-  { key: 'rings', name: 'Rings' }, { key: 'bloom', name: 'Bloom' },
+  { key: 'classic', name: 'Classic' },
+  { key: 'glass', name: 'Glass' },
+  { key: 'mono', name: 'Black & white' },
+  { key: 'rings', name: 'Rings' },
+  { key: 'bloom', name: 'Bloom' },
 ]
-/** Icons that were retired fall back to Classic. */
-const known = (k: string | undefined): LogoKey => (LOGOS.some((l) => l.key === k) ? k as LogoKey : 'classic')
+const known = (k: string | undefined): LogoKey => (LOGOS.some((l) => l.key === k) ? (k as LogoKey) : 'classic')
 export const logoUrl = (k: LogoKey, size: 180 | 512 = 180) => `${import.meta.env.BASE_URL}logos/${known(k)}-${size}.png`
 
-/** iPhone reads the touch icon when you add the app to the Home Screen, so swap it ahead of time. */
 export function applyLogo(k: LogoKey) {
   document.querySelectorAll('link[rel=apple-touch-icon]').forEach((l) => l.setAttribute('href', logoUrl(k)))
 }
@@ -92,7 +121,7 @@ export function calRole(p: Prefs, name: string | null): CalRole {
   if (p.calRoles[n]) return p.calRoles[n]
   if (/canvas|assignment|homework/i.test(n)) return 'assignments'
   if (/class|school|course|lecture/i.test(n)) return 'classes'
-  if (/work|shift|job/i.test(n)) return 'work'
-  if (/claude|important|deadline/i.test(n)) return 'important'
+  if (/work|shift|job|prime/i.test(n)) return 'work'
+  if (/gemini|important|deadline/i.test(n)) return 'important'
   return 'personal'
 }
