@@ -96,6 +96,35 @@ export function Ring({ value, size = 44, stroke = 5, color = 'url(#ringgrad)', c
   )
 }
 
+/** Semantic circular progress indicator built on native <progress>. */
+export function ProgressRing({
+  value,
+  max = 100,
+  size = 76,
+  stroke = 8,
+  color = 'var(--mint)',
+  label,
+  valueText,
+  children,
+}: {
+  value: number
+  max?: number
+  size?: number
+  stroke?: number
+  color?: string
+  label: string
+  valueText?: string
+  children?: ComponentChildren
+}) {
+  const pct = max > 0 ? Math.max(0, Math.min(100, (value / max) * 100)) : 0
+  return (
+    <div class="pring-wrap" style={`--size:${size}px;--thick:${stroke}px;--fill:${color};--p:${pct.toFixed(1)}`}>
+      <progress class="pring" value={Math.round(pct)} max={100} aria-label={label} aria-valuetext={valueText} />
+      {children && <div class="pring-center" aria-hidden="true">{children}</div>}
+    </div>
+  )
+}
+
 export function Toast() {
   const t = useStore((s) => s.toast)
   if (!t) return null
@@ -151,7 +180,11 @@ export function ListInputs({ values, onChange, placeholder, count = 3 }: { value
  */
 export type Hub = { title: string; icon: string; color: string; on: string; items: [key: string, label: string, href: string][] }
 export function HubTabs({ hub }: { hub: Hub }) {
-  return <nav class="seg hub-seg" aria-label={hub.title}>{hub.items.map(([k, l, h]) => <a class={hub.on === k ? 'on' : ''} href={h} aria-current={hub.on === k ? 'page' : undefined} onClick={(e) => { e.preventDefault(); if (hub.on !== k) { haptic(); replaceRoute(h) } }}>{l}</a>)}</nav>
+  const ref = useRef<HTMLElement>(null)
+  useEffect(() => {
+    ref.current?.querySelector<HTMLElement>('.on')?.scrollIntoView({ inline: 'nearest', block: 'nearest' })
+  }, [hub.on])
+  return <nav ref={ref} class="seg hub-seg" aria-label={hub.title}>{hub.items.map(([k, l, h]) => <a class={hub.on === k ? 'on' : ''} href={h} aria-current={hub.on === k ? 'page' : undefined} onClick={(e) => { e.preventDefault(); if (hub.on !== k) { haptic(); replaceRoute(h) } }}>{l}</a>)}</nav>
 }
 
 export function PageHead({ title, sub, back, action, icon, color, hub }: { title: ComponentChildren; sub?: ComponentChildren; back?: string; action?: ComponentChildren; icon?: string; color?: string; hub?: Hub }) {

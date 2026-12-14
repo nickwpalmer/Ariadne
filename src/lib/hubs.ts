@@ -22,6 +22,18 @@ export const reviewHub = (on: string): Hub => ({
     ['patterns', 'Patterns', '#/review/patterns'],
   ],
 })
+export const educationHub = (on: string): Hub => ({
+  title: 'Education',
+  icon: 'school',
+  color: 'var(--lilac)',
+  on,
+  items: [
+    ['overview', 'This term', '#/school'],
+    ['degree', 'Degree', '#/school/degree'],
+    ['money', 'Scholarships', '#/school/money'],
+    ['history', 'History', '#/school/history'],
+  ],
+})
 export const recordsHub = (on: string): Hub => ({
   title: 'Records',
   icon: 'layers',
@@ -42,4 +54,5 @@ export const MOVED: Record<string, string> = {
   things: 'records/things',
   'area/health': 'health',
   'area/mental': 'health/mind',
+  'area/education': 'school',
 }

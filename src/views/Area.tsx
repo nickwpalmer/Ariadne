@@ -57,11 +57,11 @@ function Education({ tasks }: { tasks: Task[] }) {
   )
 }
 
-type BreathMode = 'box' | '478' | 'timer'
+export type BreathMode = 'box' | '478' | 'timer'
 
 /** Guided breathing (Box 4-4-4-4 or 4-7-8 Calm) + optional quiet Meditation Timer with 1-tap metric logging. */
-function Breathe({ open, onClose }: { open: boolean; onClose: () => void }) {
-  const [mode, setMode] = useState<BreathMode>('box')
+export function Breathe({ open, onClose, initialMode = 'box' }: { open: boolean; onClose: () => void; initialMode?: BreathMode }) {
+  const [mode, setMode] = useState<BreathMode>(initialMode)
   const [mins, setMins] = useState(5)
   const [running, setRunning] = useState(false)
   const [t, setT] = useState(0)
@@ -74,8 +74,11 @@ function Breathe({ open, onClose }: { open: boolean; onClose: () => void }) {
       setLogged(false)
       return
     }
-    if (mode !== 'timer') setRunning(true)
-  }, [open, mode])
+    setMode(initialMode)
+    setT(0)
+    setLogged(false)
+    setRunning(initialMode !== 'timer')
+  }, [open, initialMode])
 
   useEffect(() => {
     if (!open || !running) return
