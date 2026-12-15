@@ -110,6 +110,17 @@ export function Breathe({ open, onClose, initialMode = 'box' }: { open: boolean;
     }
   }
 
+  useEffect(() => {
+    if (!open || logged) return
+    const finished =
+      (mode === 'box' && t >= 64) ||
+      (mode === '478' && t >= 76) ||
+      (mode === 'timer' && t >= mins * 60)
+    if (finished && metricByKey('meditation')) {
+      void logMeditation(mode === 'timer' ? mins : 1)
+    }
+  }, [open, logged, mode, t, mins])
+
   let circleLabel = ''
   let circleCount = ''
   let circleCls = 'b-circle'

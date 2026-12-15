@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'preact/hooks'
 import { allTags, useStore, setState, toast, getState } from '../lib/store'
+import { peekRows } from '../lib/rows'
 import { addTask, insert } from '../lib/db'
 import { parseQuick } from '../lib/parse'
 import { repeatLabel } from '../lib/repeat'
@@ -11,7 +12,7 @@ type Mode = 'task' | 'journal' | 'note'
 
 /**
  * One place to get anything out of your head (GTD "capture").
- * Plain text lands in the Inbox to sort later. Add a date, #area, or #tag and it's filed straight away.
+ * Plain text lands in the Inbox to sort later. Add a date, course, @context, ~duration, wf:, #area, or #tag and it's filed straight away.
  */
 export function Capture() {
   const open = useStore((s) => s.capture)
@@ -30,8 +31,12 @@ export function Capture() {
     }
   }, [open])
   const close = () => setState({ capture: false })
-  const p = parseQuick(text, areas, allTags())
-  const filed = !!(p.due_date || p.area_id || p.tags.length)
+  const courses = (peekRows<{ code: string; name?: string | null }>('courses') ?? []).map((c) => ({
+    code: c.code,
+    name: c.name ?? undefined,
+  }))
+  const p = parseQuick(text, areas, allTags(), courses)
+  const filed = !!(p.due_date || p.area_id || p.tags.length || p.status_hint || p.estimate_min)
 
   async function save(again = false) {
     const t = text.trim()
@@ -41,7 +46,10 @@ export function Capture() {
       if (mode === 'task') {
         const lines = t.split('\n').map((s) => s.trim()).filter(Boolean)
         for (const line of lines) {
-          const q = parseQuick(line, getState().areas, allTags())
+          const q = parseQuick(line, getState().areas, allTags(), courses)
+          const tagSet = new Set(q.tags)
+          if (q.estimate_min && ![...tagSet].some((tg) => /^\d+m$/i.test(tg))) tagSet.add(`${q.estimate_min}m`)
+          const tags = [...tagSet]
           await addTask({
             title: q.title || line,
             due_date: q.due_date,
@@ -49,16 +57,18 @@ export function Capture() {
             priority: q.priority,
             area_id: q.area_id,
             recurrence: q.recurrence,
-            tags: q.tags,
-            status: q.due_date || q.area_id || q.tags.length ? 'open' : 'inbox',
+            tags,
+            status: q.status_hint === 'waiting' ? 'waiting' : q.due_date || q.area_id || tags.length ? 'open' : 'inbox',
           })
         }
         toast(
           lines.length > 1
             ? `${lines.length} tasks captured`
-            : filed
-              ? `Added${p.due_date ? ` for ${/^(Today|Tomorrow)$/.test(fmtDay(p.due_date)) ? fmtDay(p.due_date).toLowerCase() : fmtDay(p.due_date)}` : ''}`
-              : 'In your inbox',
+            : p.status_hint === 'waiting'
+              ? 'Added to Waiting'
+              : filed
+                ? `Added${p.due_date ? ` for ${/^(Today|Tomorrow)$/.test(fmtDay(p.due_date)) ? fmtDay(p.due_date).toLowerCase() : fmtDay(p.due_date)}` : ''}`
+                : 'In your inbox',
         )
       } else if (mode === 'journal') {
         await insert('journal_entries', {
@@ -147,9 +157,14 @@ export function Capture() {
             </>
           )
         ) : !text.trim() ? (
-          'Goes to your inbox. Try “calc hw fri 5pm !! #edu” or “milk #shopping”.'
+          'Goes to your inbox. Try “MAT 2010 ch 4 fri 5pm ~30m @campus !!” or “wf: email advisor”.'
         ) : (
           <>
+            {p.status_hint === 'waiting' && (
+              <>
+                <b>Waiting</b> ·{' '}
+              </>
+            )}
             {p.recurrence && (
               <>
                 <b>{repeatLabel(p.recurrence)}</b>
@@ -168,17 +183,22 @@ export function Capture() {
                 <b>{area.name}</b> ·{' '}
               </>
             )}
+            {p.estimate_min && (
+              <>
+                <b>~{p.estimate_min}m</b> ·{' '}
+              </>
+            )}
             {p.tags.map((tag) => (
               <>
-                <b>#{tag}</b> ·{' '}
+                <b>{tag.startsWith('@') ? tag : `#${tag}`}</b> ·{' '}
               </>
             ))}
             {p.priority ? (
               <>
-                <b>{p.priority === 3 ? 'high' : 'medium'} priority</b> ·{' '}
+                <b>{p.priority === 3 ? 'high' : p.priority === 2 ? 'medium' : 'low'} priority</b> ·{' '}
               </>
             ) : null}
-            {filed ? 'filed' : 'to inbox'}
+            {p.status_hint === 'waiting' ? 'to waiting' : filed ? 'filed' : 'to inbox'}
           </>
         )}
       </p>

@@ -4,7 +4,16 @@ import { useRows, registerDemo, addRow, patchRow, dropRow } from '../lib/rows'
 import { educationHub } from '../lib/hubs'
 import { dailySeries, fmtValue } from '../lib/metrics'
 import { today, daysBetween, daysUntil, fmtDay, fmtShort, fmtWeekday, fromKey, lastNDays, dayKey } from '../lib/dates'
-import type { Task } from '../lib/types'
+import type { CourseMeta, Task } from '../lib/types'
+import {
+  useStudyTimer,
+  startStudyTimer,
+  pauseStudyTimer,
+  resumeStudyTimer,
+  stopAndLogStudyTimer,
+  discardStudyTimer,
+  fmtTimerClock,
+} from '../lib/timer'
 import { Icon } from '../ui/icons'
 import { Card, PageHead, ProgressRing, Ring, Sheet, Switch, haptic } from '../ui/kit'
 import { KeyDateSheet, SchoolPanel, canvasCourseOf, useKeyDates, type KeyDate } from './School'
@@ -27,6 +36,7 @@ type Course = {
   status: 'current' | 'planned' | 'done' | 'dropped'
   grade: string | null
   sort: number
+  meta?: string | CourseMeta | null
 }
 type Req = {
   id: string
@@ -191,6 +201,17 @@ const tint = (i: number) => COURSE_COLORS[i % COURSE_COLORS.length]
 const codeSlug = (code: string) => code.trim().replace(/\s+/g, '-')
 const norm = (x: string | null | undefined) => (x ?? '').replace(/[^a-z0-9]/gi, '').toUpperCase()
 const shortMeets = (m: string | null) => (m ? m.split('·')[0]!.trim() : null)
+const META_COLORS = ['#FF6B2C', '#7C4DFF', '#0EA57A', '#0D8BD9', '#E04882', '#D97706', '#a98bff', '#ffa463']
+const META_ICONS = ['school', 'flame', 'brain', 'pulse', 'calendar', 'target', 'tasks'] as const
+function parseMeta(raw: Course['meta']): CourseMeta {
+  if (!raw) return {}
+  if (typeof raw === 'object') return raw
+  try {
+    return JSON.parse(raw) as CourseMeta
+  } catch {
+    return {}
+  }
+}
 
 function useWork(code: string) {
   const events = useStore((s) => s.events)
@@ -228,6 +249,7 @@ function CourseSheet({ value, onClose }: { value: Partial<Course> | null; onClos
       status: f.status ?? 'planned',
       grade: f.grade?.trim() || null,
       sort: f.sort ?? courses.length + 1,
+      meta: f.meta ? (typeof f.meta === 'string' ? f.meta : JSON.stringify(f.meta)) : null,
     }
     try {
       if (f.id) await patchRow('courses', f.id, payload)
@@ -329,22 +351,28 @@ function CourseSheet({ value, onClose }: { value: Partial<Course> | null; onClos
 /** One class tile on the overview: ring shows known work / term progress; grade shows once finalized. */
 function ClassTile({ c, i, nextDate }: { c: Course; i: number; nextDate?: KeyDate }) {
   const w = useWork(c.code)
+  const meta = parseMeta(c.meta)
   const t0 = today()
   const late = w.open.filter((t) => t.due_date && t.due_date < t0).length
   const pct = w.total ? w.done / w.total : termPct(c) ?? 0
-  const color = tint(i)
+  const color = meta.color || tint(i)
   const nextTask = w.open.filter((x) => x.due_date).sort((a, b) => a.due_date!.localeCompare(b.due_date!))[0]
   return (
     <a class="ctile" href={`#/school/c-${codeSlug(c.code)}`} style={`--c:${color}`}>
       <div class="row between" style="gap:6px">
         <div class="row" style="gap:6px;min-width:0">
+          {meta.icon && (
+            <span style={`color:${color};display:inline-flex`}>
+              <Icon name={meta.icon} size={15} />
+            </span>
+          )}
           <b>{c.code}</b>
           {c.credits != null && <span class="faint tiny">{c.credits} cr</span>}
         </div>
         {c.grade ? <span class="ctile-grade">{c.grade}</span> : <Ring value={pct} size={32} stroke={4} color={color} />}
       </div>
       <div class="ellipsis muted small">{c.name || c.term}</div>
-      {c.meets && <div class="faint tiny ellipsis">{shortMeets(c.meets)}</div>}
+      {(meta.room || c.meets) && <div class="faint tiny ellipsis">{meta.room ? `${shortMeets(c.meets) ? `${shortMeets(c.meets)} · ` : ''}${meta.room}` : shortMeets(c.meets)}</div>}
       <div class="c-meta">
         {nextDate ? (
           <span style={nextDate.kind === 'exam' ? 'color:var(--pink)' : undefined}>
@@ -597,17 +625,175 @@ function Journey({ reqs }: { reqs: Req[] }) {
 }
 
 // ---------- one class ----------
+/** Progressive per-course customization sheet: color, icon, room, office hours, instructor email, and quick links. */
+function CourseMetaSheet({
+  course,
+  fallbackColor,
+  onClose,
+}: {
+  course: Course | null
+  fallbackColor: string
+  onClose: () => void
+}) {
+  const [m, setM] = useState<CourseMeta>({})
+  const [lnkLabel, setLnkLabel] = useState('')
+  const [lnkUrl, setLnkUrl] = useState('')
+
+  useEffect(() => {
+    if (course) {
+      setM(parseMeta(course.meta))
+      setLnkLabel('')
+      setLnkUrl('')
+    }
+  }, [course?.id])
+
+  if (!course) return <Sheet open={false} onClose={onClose}>{null}</Sheet>
+
+  async function save() {
+    if (!course?.id) {
+      toast('Save the course to your term first')
+      return
+    }
+    const cleanLinks = (m.links ?? []).filter((l) => l.label.trim() && l.url.trim())
+    const next: CourseMeta = {
+      ...(m.color ? { color: m.color } : {}),
+      ...(m.icon ? { icon: m.icon } : {}),
+      ...(m.room?.trim() ? { room: m.room.trim() } : {}),
+      ...(m.office_hours?.trim() ? { office_hours: m.office_hours.trim() } : {}),
+      ...(m.instructor_email?.trim() ? { instructor_email: m.instructor_email.trim() } : {}),
+      ...(m.canvas_url?.trim() ? { canvas_url: m.canvas_url.trim() } : {}),
+      ...(m.syllabus_url?.trim() ? { syllabus_url: m.syllabus_url.trim() } : {}),
+      ...(cleanLinks.length ? { links: cleanLinks } : {}),
+    }
+    try {
+      await patchRow('courses', course.id, { meta: Object.keys(next).length ? JSON.stringify(next) : null })
+      toast('Course look & links saved')
+      onClose()
+    } catch {
+      /* toast shown */
+    }
+  }
+
+  function addCustomLink() {
+    const label = lnkLabel.trim()
+    const url = lnkUrl.trim()
+    if (!label || !url) return
+    setM({ ...m, links: [...(m.links ?? []), { label, url }] })
+    setLnkLabel('')
+    setLnkUrl('')
+  }
+
+  const activeCol = m.color || fallbackColor
+
+  return (
+    <Sheet open={!!course} onClose={onClose} title={`Customize ${course.code}`}>
+      <div class="field">
+        <span>Accent color</span>
+        <div class="chips">
+          {META_COLORS.map((hex) => (
+            <button
+              type="button"
+              class={`chip small ${(m.color ?? activeCol) === hex ? 'on' : ''}`}
+              style={`--c:${hex}`}
+              onClick={() => setM({ ...m, color: hex })}
+            >
+              <i class="dot" style={`background:${hex}`} />
+              {hex === '#FF6B2C' ? 'Tangerine' : hex === '#7C4DFF' ? 'Iris' : hex === '#0EA57A' ? 'Emerald' : hex === '#0D8BD9' ? 'Sky' : hex === '#E04882' ? 'Berry' : hex === '#D97706' ? 'Amber' : hex === '#a98bff' ? 'Lavender' : 'Apricot'}
+            </button>
+          ))}
+        </div>
+      </div>
+
+      <div class="field">
+        <span>Course icon</span>
+        <div class="chips">
+          {META_ICONS.map((ic) => (
+            <button
+              type="button"
+              class={`chip small ${(m.icon || 'school') === ic ? 'on' : ''}`}
+              style={`--c:${activeCol}`}
+              onClick={() => setM({ ...m, icon: ic })}
+            >
+              <Icon name={ic} size={14} />
+            </button>
+          ))}
+        </div>
+      </div>
+
+      <div class="row">
+        <label class="field grow">
+          <span>Classroom / Room</span>
+          <input class="input" placeholder="STEM 0201" value={m.room ?? ''} onInput={(e) => setM({ ...m, room: (e.target as HTMLInputElement).value })} />
+        </label>
+        <label class="field grow">
+          <span>Office hours</span>
+          <input class="input" placeholder="Thu 2-4 PM" value={m.office_hours ?? ''} onInput={(e) => setM({ ...m, office_hours: (e.target as HTMLInputElement).value })} />
+        </label>
+      </div>
+
+      <label class="field">
+        <span>Instructor email</span>
+        <input class="input" type="email" placeholder="prof@wayne.edu" value={m.instructor_email ?? ''} onInput={(e) => setM({ ...m, instructor_email: (e.target as HTMLInputElement).value })} />
+      </label>
+
+      <div class="row">
+        <label class="field grow">
+          <span>Canvas URL</span>
+          <input class="input" type="url" placeholder="https://canvas.wayne.edu/…" value={m.canvas_url ?? ''} onInput={(e) => setM({ ...m, canvas_url: (e.target as HTMLInputElement).value })} />
+        </label>
+        <label class="field grow">
+          <span>Syllabus URL</span>
+          <input class="input" type="url" placeholder="https://drive.google.com/…" value={m.syllabus_url ?? ''} onInput={(e) => setM({ ...m, syllabus_url: (e.target as HTMLInputElement).value })} />
+        </label>
+      </div>
+
+      <div class="field">
+        <span>Quick resource links</span>
+        {(m.links ?? []).length > 0 && (
+          <div class="chips" style="margin-bottom:8px">
+            {(m.links ?? []).map((l, idx) => (
+              <button
+                type="button"
+                class="chip small on"
+                style={`--c:${activeCol}`}
+                onClick={() => setM({ ...m, links: (m.links ?? []).filter((_, j) => j !== idx) })}
+              >
+                {l.label} <Icon name="x" size={11} />
+              </button>
+            ))}
+          </div>
+        )}
+        <div class="row" style="gap:6px">
+          <input class="input" style="width:36%" placeholder="Label" value={lnkLabel} onInput={(e) => setLnkLabel((e.target as HTMLInputElement).value)} />
+          <input class="input grow" placeholder="https://…" value={lnkUrl} onInput={(e) => setLnkUrl((e.target as HTMLInputElement).value)} />
+          <button type="button" class="btn sm" onClick={addCustomLink}>
+            Add
+          </button>
+        </div>
+      </div>
+
+      <button type="button" class="btn primary block" onClick={save}>
+        Save customization
+      </button>
+    </Sheet>
+  )
+}
+
 function ClassPage({ slug }: { slug: string }) {
   const courses = useRows<Course>('courses')
   const eduArea = useStore((s) => s.areas.find((a) => a.key === 'education'))
+  const notes = useStore((s) => s.notes)
   const [kd] = useKeyDates()
   const [edit, setEdit] = useState<Task | null>(null)
   const [editCourse, setEditCourse] = useState<Partial<Course> | null>(null)
+  const [customizeCourse, setCustomizeCourse] = useState<Course | null>(null)
   const [editDate, setEditDate] = useState<Partial<KeyDate> | null>(null)
+  const timer = useStudyTimer()
 
   const i = (courses ?? []).findIndex((x) => norm(x.code) === norm(slug))
   const c = i >= 0 ? courses![i] : undefined
   const code = c?.code ?? slug.replace(/-/g, ' ')
+  const meta = parseMeta(c?.meta)
   const work = useWork(code)
   const openT = work.open.sort((a, b) => (a.due_date ?? '9').localeCompare(b.due_date ?? '9'))
   const doneT = work.doneTasks.sort((a, b) => (b.completed_at ?? '').localeCompare(a.completed_at ?? ''))
@@ -617,8 +803,26 @@ function ClassPage({ slug }: { slug: string }) {
     .filter((ev) => ev.starts_at >= nowIso)
     .sort((a, b) => a.starts_at.localeCompare(b.starts_at))
     .slice(0, 8)
-  const color = i >= 0 ? tint(i) : 'var(--lilac)'
+  const color = meta.color || (i >= 0 ? tint(i) : 'var(--lilac)')
+  const ico = meta.icon || 'school'
   const t0 = today()
+
+  const codeNorm = norm(code)
+  const slugCode = codeSlug(code).toLowerCase()
+  const courseNotes = notes.filter((n) => {
+    const hay = `${n.title ?? ''} ${n.body ?? ''}`.toUpperCase()
+    const tagMatch = (n.tags ?? []).some((tg) => tg.toLowerCase() === slugCode || norm(tg) === codeNorm)
+    return tagMatch || hay.includes(code.toUpperCase()) || hay.includes(codeNorm)
+  })
+
+  const quickLinks: { label: string; url: string }[] = [
+    ...(meta.canvas_url ? [{ label: 'Canvas', url: meta.canvas_url }] : []),
+    ...(meta.syllabus_url ? [{ label: 'Syllabus', url: meta.syllabus_url }] : []),
+    ...(meta.instructor_email ? [{ label: `Email instructor`, url: `mailto:${meta.instructor_email}` }] : []),
+    ...(meta.links ?? []),
+  ]
+
+  const activeTimerForCourse = timer.active && norm(timer.courseCode) === codeNorm
 
   return (
     <>
@@ -626,65 +830,206 @@ function ClassPage({ slug }: { slug: string }) {
         title={code}
         sub={c?.name ?? undefined}
         back="#/school"
-        icon="school"
+        icon={ico}
         color={color}
         action={
-          <button type="button" class="btn ghost sm" onClick={() => setEditCourse(c ?? { code, status: 'planned' })}>
-            {c ? 'Edit' : '+ Course'}
-          </button>
+          <div class="row" style="gap:6px">
+            {c && (
+              <button type="button" class="btn ghost sm" onClick={() => setCustomizeCourse(c)} title="Customize course theme & links">
+                <Icon name="settings" size={14} /> Style
+              </button>
+            )}
+            <button type="button" class="btn ghost sm" onClick={() => setEditCourse(c ?? { code, status: 'planned' })}>
+              {c ? 'Edit' : '+ Course'}
+            </button>
+          </div>
         }
       />
 
       {c && (
-        <>
-          <div class="stats3">
+        <section class="course-banner" style={`--c:${color}`}>
+          <div class="row between wrap" style="gap:10px;align-items:flex-start">
+            <div class="row" style="gap:10px">
+              <div class="badge" style={`width:40px;height:40px;border-radius:14px;--c:${color}`}>
+                <Icon name={ico} size={20} />
+              </div>
+              <div>
+                <div class="row" style="gap:8px;flex-wrap:wrap">
+                  <b style="font-size:16px">{c.name || c.code}</b>
+                  <span class="pill" style={`--c:${color}`}>
+                    {c.status === 'current' ? 'Active' : c.status}
+                  </span>
+                </div>
+                <div class="faint tiny" style="margin-top:3px">
+                  {[c.term, meta.room || shortMeets(c.meets), meta.office_hours ? `Office hours: ${meta.office_hours}` : null].filter(Boolean).join(' · ')}
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <div class="stats3" style="margin:14px 0 0">
             <div>
               <b>{work.total ? `${work.done}/${work.total}` : '–'}</b>
               <span>items completed</span>
             </div>
             <div>
               <b>{termPct(c) != null ? Math.round(termPct(c)! * 100) : '–'}%</b>
-              <span>through the term</span>
+              <span>through term</span>
             </div>
             <div>
               <b>{c.grade || (c.credits ?? '–')}</b>
               <span>{c.grade ? 'final grade' : 'credits'}</span>
             </div>
           </div>
-          {(c.instructor || c.meets || c.starts_on) && (
-            <section class="card soft" style="padding:12px 14px">
-              <div class="row between wrap" style="gap:8px">
-                <div class="small muted">
-                  {c.instructor && <div><b>Instructor:</b> {c.instructor}</div>}
-                  {c.meets && <div><b>Meets:</b> {c.meets}</div>}
-                  {(c.starts_on || c.ends_on) && (
-                    <div class="faint tiny" style="margin-top:2px">
-                      {[c.term, c.starts_on ? `${fmtShort(c.starts_on)} – ${c.ends_on ? fmtShort(c.ends_on) : '…'}` : null].filter(Boolean).join(' · ')}
-                    </div>
-                  )}
-                </div>
-                <span class="pill" style={`--c:${color}`}>
-                  {c.status === 'current' ? 'Active' : c.status}
-                </span>
-              </div>
-            </section>
+
+          {quickLinks.length > 0 && (
+            <div class="chips" style="margin-top:12px">
+              {quickLinks.map((ql) => (
+                <a class="chip small" href={ql.url} target="_blank" rel="noopener noreferrer" style={`--c:${color}`}>
+                  <Icon name="external" size={12} /> {ql.label}
+                </a>
+              ))}
+            </div>
           )}
-        </>
+        </section>
       )}
 
-      <AddTask defaults={{ area_id: eduArea?.id ?? null, tags: [codeSlug(code)], status: 'open' }} placeholder={`Add to ${code}…`} />
+      {/* Study timer (progressive & floating pill across views) */}
+      <details class="acc" open={activeTimerForCourse}>
+        <summary>
+          <Icon name="timer" size={17} />
+          <span class="acc-title">Focus study timer</span>
+          {activeTimerForCourse ? (
+            <span class="pill" style={`margin-left:auto;--c:${color}`}>
+              {fmtTimerClock(timer.elapsedSec)}
+            </span>
+          ) : (
+            <span class="faint small" style="margin-left:auto">
+              Log to Study metric
+            </span>
+          )}
+        </summary>
+        <div class="acc-body">
+          {activeTimerForCourse ? (
+            <div class="timer-card" style={`--c:${color}`}>
+              <div class="faint tiny">
+                {timer.mode === 'pomodoro25' ? '25m Pomodoro' : timer.mode === 'pomodoro50' ? '50m Deep focus' : 'Open stopwatch'} · {code}
+              </div>
+              <div class="timer-clock">
+                {fmtTimerClock(timer.mode !== 'stopwatch' ? (timer.remainingSec ?? 0) : timer.elapsedSec)}
+              </div>
+              <div class="row wrap" style="justify-content:center;gap:8px;margin-top:12px">
+                <button
+                  type="button"
+                  class="btn sm"
+                  onClick={() => (timer.running ? pauseStudyTimer() : resumeStudyTimer())}
+                >
+                  <Icon name={timer.running ? 'pause' : 'play'} size={14} />{' '}
+                  {timer.running ? 'Pause' : 'Resume'}
+                </button>
+                <button
+                  type="button"
+                  class="btn primary sm"
+                  onClick={() => {
+                    haptic()
+                    void stopAndLogStudyTimer()
+                  }}
+                >
+                  <Icon name="stop" size={14} /> Finish &amp; log
+                </button>
+                <button type="button" class="btn ghost sm" onClick={discardStudyTimer}>
+                  Discard
+                </button>
+              </div>
+            </div>
+          ) : (
+            <div class="row wrap" style="gap:8px;padding:4px 0">
+              <button
+                type="button"
+                class="btn primary sm"
+                onClick={() => {
+                  haptic()
+                  startStudyTimer('pomodoro25', code, c?.name ?? null)
+                }}
+              >
+                <Icon name="play" size={14} /> 25m Pomodoro
+              </button>
+              <button
+                type="button"
+                class="btn sm"
+                onClick={() => {
+                  haptic()
+                  startStudyTimer('pomodoro50', code, c?.name ?? null)
+                }}
+              >
+                <Icon name="play" size={14} /> 50m Deep Focus
+              </button>
+              <button
+                type="button"
+                class="btn ghost sm"
+                onClick={() => {
+                  haptic()
+                  startStudyTimer('stopwatch', code, c?.name ?? null)
+                }}
+              >
+                <Icon name="timer" size={14} /> Stopwatch
+              </button>
+            </div>
+          )}
+        </div>
+      </details>
 
-      {(dates.length > 0 || upcomingCanvas.length > 0) && (
-        <Card
-          title="Exams, key dates & Canvas"
-          icon="flame"
-          accent="var(--pink)"
-          action={
+      {/* Assignments & coursework drawer */}
+      <details class="acc" open>
+        <summary>
+          <Icon name="tasks" size={17} />
+          <span class="acc-title">Assignments &amp; coursework</span>
+          <span class="faint small" style="margin-left:auto">
+            {openT.length} open
+          </span>
+        </summary>
+        <div class="acc-body">
+          <div style="margin-top:8px">
+            <AddTask defaults={{ area_id: eduArea?.id ?? null, tags: [codeSlug(code)], status: 'open' }} placeholder={`Add to ${code}…`} />
+          </div>
+          {openT.length > 0 ? (
+            [...KINDS, { key: 'other', label: 'Other' }].map((k) => {
+              const g = openT.filter((t) => kindOf(t) === k.key)
+              return g.length ? (
+                <div style="margin-bottom:10px">
+                  <div class="faint tiny" style="font-weight:700;text-transform:uppercase;letter-spacing:0.06em;margin:8px 2px 4px">
+                    {k.label} ({g.length})
+                  </div>
+                  {g.map((t) => (
+                    <TaskRow t={t} onOpen={setEdit} />
+                  ))}
+                </div>
+              ) : null
+            })
+          ) : (
+            <p class="muted small" style="margin:4px 0">
+              Nothing open for {code}. Add tasks above with “{code}” or #{codeSlug(code)}.
+            </p>
+          )}
+        </div>
+      </details>
+
+      {/* Exams & Canvas */}
+      <details class="acc" open={dates.length > 0 || upcomingCanvas.length > 0}>
+        <summary>
+          <Icon name="flame" size={17} />
+          <span class="acc-title">Exams, key dates &amp; Canvas</span>
+          <span class="faint small" style="margin-left:auto">
+            {dates.length + upcomingCanvas.length}
+          </span>
+        </summary>
+        <div class="acc-body">
+          <div class="row between" style="margin:6px 0 8px">
+            <span class="faint tiny">Important dates &amp; imported Canvas deadlines</span>
             <button type="button" class="btn ghost sm" onClick={() => setEditDate({ course: code, kind: 'exam', day: t0 })}>
-              <Icon name="plus" size={14} /> Date
+              <Icon name="plus" size={14} /> Add date
             </button>
-          }
-        >
+          </div>
           {dates.map((k) => (
             <div class={`edu-row tap ${k.done ? 'done' : ''}`} onClick={() => setEditDate(k)}>
               <button
@@ -726,40 +1071,77 @@ function ClassPage({ slug }: { slug: string }) {
               </div>
             )
           })}
-        </Card>
-      )}
-
-      {!dates.length && !upcomingCanvas.length && (
-        <div class="row between" style="margin:0 4px 12px">
-          <span class="faint small">No upcoming exams or key dates set for {code}.</span>
-          <button type="button" class="btn ghost sm" onClick={() => setEditDate({ course: code, kind: 'exam', day: t0 })}>
-            <Icon name="plus" size={14} /> Add date
-          </button>
+          {!dates.length && !upcomingCanvas.length && <p class="faint small">No upcoming exams or key dates recorded.</p>}
         </div>
-      )}
+      </details>
 
-      {[...KINDS, { key: 'other', label: 'Other' }].map((k) => {
-        const g = openT.filter((t) => kindOf(t) === k.key)
-        return g.length ? (
-          <Card title={k.label} icon="tasks" accent={color}>
-            {g.map((t) => (
-              <TaskRow t={t} onOpen={setEdit} />
-            ))}
-          </Card>
-        ) : null
-      })}
-
-      {!openT.length && (
-        <div class="card soft">
-          <p class="muted">
-            Nothing open for {code}. Add tasks above with “{code}” or #{codeSlug(code)} and they show up here.
-          </p>
+      {/* Progressive Schedule, Instructor & Customization drawer */}
+      <details class="acc">
+        <summary>
+          <Icon name="mapPin" size={17} />
+          <span class="acc-title">Course schedule, instructor &amp; links</span>
+          <span class="faint small" style="margin-left:auto">
+            {meta.room || shortMeets(c?.meets ?? null) || 'Details'}
+          </span>
+        </summary>
+        <div class="acc-body">
+          <div class="muted small" style="display:grid;gap:6px;margin-top:6px">
+            {c?.instructor && <div><b>Instructor:</b> {c.instructor}</div>}
+            {meta.instructor_email && <div><b>Email:</b> <a href={`mailto:${meta.instructor_email}`}>{meta.instructor_email}</a></div>}
+            {c?.meets && <div><b>Meets:</b> {c.meets}</div>}
+            {meta.room && <div><b>Room:</b> {meta.room}</div>}
+            {meta.office_hours && <div><b>Office hours:</b> {meta.office_hours}</div>}
+            {(c?.starts_on || c?.ends_on) && (
+              <div class="faint tiny">
+                {c.term} · {c.starts_on ? `${fmtShort(c.starts_on)} – ${c.ends_on ? fmtShort(c.ends_on) : '…'}` : ''}
+              </div>
+            )}
+          </div>
+          {c && (
+            <div class="row" style="gap:8px;margin-top:12px">
+              <button type="button" class="btn sm" onClick={() => setCustomizeCourse(c)}>
+                Customize look &amp; links
+              </button>
+              <button type="button" class="btn ghost sm" onClick={() => setEditCourse(c)}>
+                Edit course details
+              </button>
+            </div>
+          )}
         </div>
-      )}
+      </details>
+
+      {/* Linked Course Notes */}
+      <details class="acc">
+        <summary>
+          <Icon name="note" size={17} />
+          <span class="acc-title">Linked notes &amp; study guides</span>
+          <span class="faint small" style="margin-left:auto">
+            {courseNotes.length}
+          </span>
+        </summary>
+        <div class="acc-body">
+          {courseNotes.length > 0 ? (
+            courseNotes.map((n) => (
+              <a class="task" href="#/notes" style="text-decoration:none;color:inherit">
+                <div class="grow">
+                  <div class="small" style="font-weight:700">{n.title || 'Untitled note'}</div>
+                  <div class="faint tiny ellipsis">{(n.body ?? '').slice(0, 90)}</div>
+                </div>
+                <Icon name="chev" size={14} />
+              </a>
+            ))
+          ) : (
+            <p class="faint small" style="margin:6px 0">
+              Mention <code>[[{code}]]</code> or tag a note with #{codeSlug(code)} to link study notes here.
+            </p>
+          )}
+        </div>
+      </details>
 
       {doneT.length > 0 && (
         <details class="acc">
           <summary>
+            <Icon name="check" size={17} />
             <span class="acc-title">Completed tasks</span>
             <span class="faint small" style="margin-left:auto">
               {doneT.length}
@@ -775,6 +1157,7 @@ function ClassPage({ slug }: { slug: string }) {
 
       <TaskSheet task={edit} onClose={() => setEdit(null)} />
       <CourseSheet value={editCourse} onClose={() => setEditCourse(null)} />
+      <CourseMetaSheet course={customizeCourse} fallbackColor={color} onClose={() => setCustomizeCourse(null)} />
       <KeyDateSheet value={editDate} courses={courses ?? []} onClose={() => setEditDate(null)} />
     </>
   )

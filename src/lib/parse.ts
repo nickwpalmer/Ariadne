@@ -1,8 +1,10 @@
 import { addDays, dayKey, inDays } from './dates'
-import type { Area } from './types'
+import type { Area, TaskStatus } from './types'
 
 const WD = ['sun', 'mon', 'tue', 'wed', 'thu', 'fri', 'sat']
 const MON = ['jan', 'feb', 'mar', 'apr', 'may', 'jun', 'jul', 'aug', 'sep', 'oct', 'nov', 'dec']
+
+export type CourseHint = { code: string; name?: string }
 
 function nextWeekday(i: number, nextWeek = false) {
   const d = new Date()
@@ -28,26 +30,50 @@ export type Parsed = {
   area_id: string | null
   when: string | null
   recurrence: string | null
+  estimate_min: number | null
+  status_hint: TaskStatus | null
+  course_tag: string | null
   tags: string[]
 }
 
+const COURSE_ALIAS: [RegExp, RegExp][] = [
+  [/\b(?:calc|calculus)\b/i, /\b(?:MAT|MATH)\s*20[12]0|\bMATH\s*101\b/i],
+  [/\b(?:phys|physics)\b/i, /\bPHY\b/i],
+  [/\b(?:honors|hon)\b/i, /\bHON\b/i],
+  [/\b(?:chem|materials)\b/i, /\bCHE\b/i],
+  [/\b(?:bme|seminar)\b/i, /\bBME\b/i],
+]
+
 /**
- * Natural quick-add: "calc hw fri 5pm !! #edu".
- * Dates: today, tonight, tomorrow, mon..sun, next fri, next week, in 3 days, 12/5, dec 5.
- * Times: 5pm, 5:30pm, at 9am, noon, eod. Priority: ! / !! / !!!.
- * Area: #name (if matching an area). Any other #word becomes a list tag (#shopping, #car). Multiple #tags supported.
- * Repeats: daily, every day, weekdays, weekly, every monday, every other week, monthly, yearly.
+ * Natural quick-add + GTD/course extraction:
+ *   "MAT 2010 hw 9 fri 5pm ~45m @campus !!"
+ *   "wf: Dr. Washabaugh reply about e-Nable @email"
+ *   "calc hw tomorrow #edu"
  */
-export function parseQuick(input: string, areas: Area[], knownTags: string[] = []): Parsed {
+export function parseQuick(
+  input: string,
+  areas: Area[],
+  knownTags: string[] = [],
+  courses: CourseHint[] = [],
+): Parsed {
   let s = ` ${input.trim()} `
   let due: string | null = null
   let time: string | null = null
   let when: string | null = null
   let area: string | null = null
   let recurrence: string | null = null
+  let estimate_min: number | null = null
+  let status_hint: TaskStatus | null = null
+  let course_tag: string | null = null
   const tags: string[] = []
   const priority = /!{2,}/.test(s) ? 3 : /!/.test(s) ? 2 : 0
   s = s.replace(/!+/g, ' ')
+
+  const pushTag = (raw: string) => {
+    const clean = raw.trim()
+    if (!clean) return
+    if (!tags.some((t) => t.toLowerCase() === clean.toLowerCase())) tags.push(clean)
+  }
 
   const take = (re: RegExp, f: (m: RegExpMatchArray) => void) => {
     const m = s.match(re)
@@ -57,8 +83,28 @@ export function parseQuick(input: string, areas: Area[], knownTags: string[] = [
     }
   }
 
+  // Waiting-for GTD prefix: "wf: ..." or "waiting: ..." or "waiting on ..."
+  take(/^\s+(?:wf|waiting)(?:\s+for|\s+on)?:\s*/i, () => {
+    status_hint = 'waiting'
+  })
+
+  // Duration estimate: ~20m, ~1.5h, ~15min
+  take(/\s~(\d+(?:\.\d+)?)\s*(h|hr|hrs|m|min|mins)\b\s/i, (m) => {
+    const val = Number(m[1])
+    if (!Number.isFinite(val)) return
+    estimate_min = /^h/i.test(m[2]) ? Math.round(val * 60) : Math.round(val)
+  })
+
+  // GTD Context: @campus, @home, @computer, @errands, @phone, @email
+  let ctxMatch: RegExpMatchArray | null
+  while ((ctxMatch = s.match(/\s@([\w-]+)(?=\s)/i))) {
+    pushTag(ctxMatch[1].toLowerCase())
+    s = s.replace(ctxMatch[0], ' ')
+  }
+
+  // #area or #tag
   let tagMatch: RegExpMatchArray | null
-  while ((tagMatch = s.match(/\s#([\w-]+)/i))) {
+  while ((tagMatch = s.match(/\s#([\w-]+)(?=\s)/i))) {
     const raw = tagMatch[1]
     const q = raw.toLowerCase()
     const a = areas.find((x) => x.key.startsWith(q) || x.name.toLowerCase().startsWith(q))
@@ -66,9 +112,36 @@ export function parseQuick(input: string, areas: Area[], knownTags: string[] = [
       area = a.id
     } else {
       const normalized = knownTags.find((x) => x.toLowerCase() === q) ?? raw[0].toUpperCase() + raw.slice(1)
-      if (!tags.some((t) => t.toLowerCase() === normalized.toLowerCase())) tags.push(normalized)
+      pushTag(normalized)
     }
     s = s.replace(tagMatch[0], ' ')
+  }
+
+  // Course-code & keyword auto-detection against enrolled/planned courses
+  const eduArea = areas.find((a) => a.key === 'education')
+  for (const c of courses) {
+    const parts = c.code.trim().split(/\s+/)
+    if (parts.length < 2) continue
+    const re = new RegExp(`\\b${parts[0]}[\\s-]*${parts[1]}\\b`, 'i')
+    if (re.test(s)) {
+      course_tag = `${parts[0].toUpperCase()}-${parts[1]}`
+      break
+    }
+  }
+  if (!course_tag) {
+    for (const [textRe, codeRe] of COURSE_ALIAS) {
+      if (textRe.test(s)) {
+        const hit = courses.find((c) => codeRe.test(c.code))
+        if (hit) {
+          course_tag = hit.code.trim().toUpperCase().replace(/\s+/g, '-')
+          break
+        }
+      }
+    }
+  }
+  if (course_tag) {
+    pushTag(course_tag)
+    if (!area && eduArea) area = eduArea.id
   }
 
   take(/\s(?:every\s?day|daily)\s/i, () => { recurrence = 'daily' })
@@ -130,6 +203,9 @@ export function parseQuick(input: string, areas: Area[], knownTags: string[] = [
     area_id: area,
     when,
     recurrence,
+    estimate_min,
+    status_hint,
+    course_tag,
     tags,
   }
 }

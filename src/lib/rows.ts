@@ -1,11 +1,13 @@
 import { useEffect, useState } from 'preact/hooks'
 import { gasCall } from './gas'
 import { dateOnly } from './db'
+import { cacheRows, readCachedRows } from './cache'
+import { enqueueOrSend } from './queue'
 import { getState, toast } from './store'
 
 /**
  * Lazy-loaded tables (fetched on demand when a screen opens them).
- * One shared cache per table, so every screen sees the same rows and writes update everywhere at once.
+ * Uses stale-while-revalidate localStorage caching so Education & Health open instantaneously.
  */
 export type RowTable =
   | 'records'
@@ -20,6 +22,7 @@ export type RowTable =
   | 'edu_schools'
   | 'edu_courses'
   | 'ring_days'
+  | 'feedback'
 
 type Row = { id: string | number } & Record<string, unknown>
 const cache = new Map<RowTable, Row[]>()
@@ -40,6 +43,7 @@ const ORDER: Record<RowTable, [string, boolean]> = {
   edu_schools: ['sort', true],
   edu_courses: ['term_order', true],
   ring_days: ['day', false],
+  feedback: ['created_at', false],
 }
 
 const DATE_FIELDS = ['day', 'expires_on', 'done_on', 'started_on', 'finished_on', 'starts_on', 'ends_on', 'deadline', 'decision_on', 'acquired_on']
@@ -71,11 +75,23 @@ export function registerDemo(t: RowTable, f: () => Row[]) {
   demoRows.set(t, f)
 }
 const notify = (t: RowTable) => subs.get(t)?.forEach((f) => f())
-const set = (t: RowTable, rows: Row[]) => {
+const set = (t: RowTable, rows: Row[], persist = true) => {
   cache.set(t, rows)
+  if (persist && !getState().demo) cacheRows(t, rows)
   notify(t)
 }
-export const peekRows = <T,>(t: RowTable) => cache.get(t) as T[] | undefined
+
+export function peekRows<T>(t: RowTable): T[] | undefined {
+  if (cache.has(t)) return cache.get(t) as T[]
+  if (!getState().demo) {
+    const disk = readCachedRows<Row>(t)
+    if (disk) {
+      cache.set(t, disk)
+      return disk as T[]
+    }
+  }
+  return undefined
+}
 
 export function clearRows() {
   cache.clear()
@@ -83,20 +99,26 @@ export function clearRows() {
 }
 
 export function loadRows(t: RowTable, force = false) {
+  if (!getState().demo && !cache.has(t)) {
+    const disk = readCachedRows<Row>(t)
+    if (disk) cache.set(t, disk)
+  }
   if (cache.has(t) && !force) return Promise.resolve()
   if (loading.has(t)) return loading.get(t)!
   const p = (async () => {
     if (getState().demo) {
-      set(t, demoRows.get(t)?.() ?? [])
+      set(t, demoRows.get(t)?.() ?? [], false)
       return
     }
     try {
       const res = await gasCall<{ rows?: Row[] }>('rows', { table: t })
       const normalized = (res.rows ?? []).map(normalizeRow)
-      set(t, sortRows(t, normalized))
+      set(t, sortRows(t, normalized), true)
     } catch (e) {
-      toast(`Couldn’t load: ${(e as Error).message}`)
-      set(t, [])
+      if (!cache.has(t)) {
+        toast(`Couldn’t load: ${(e as Error).message}`)
+        set(t, [], false)
+      }
     }
   })().finally(() => loading.delete(t))
   loading.set(t, p)
@@ -109,20 +131,21 @@ export function useRows<T>(t: RowTable): T[] | null {
     const f = () => force((n) => n + 1)
     if (!subs.has(t)) subs.set(t, new Set())
     subs.get(t)!.add(f)
-    loadRows(t)
+    const hadDisk = !getState().demo && !cache.has(t) && !!peekRows<T>(t)
+    loadRows(t, hadDisk) // if rendered from disk cache, revalidate quietly in background
     return () => {
       subs.get(t)?.delete(f)
     }
   }, [t])
-  return (cache.get(t) as T[] | undefined) ?? null
+  return peekRows<T>(t) ?? null
 }
 
 export async function addRow<T extends Record<string, unknown>>(t: RowTable, row: T) {
   const full = { id: crypto.randomUUID(), created_at: new Date().toISOString(), ...row } as Row
-  set(t, [full, ...(cache.get(t) ?? [])])
+  set(t, sortRows(t, [full, ...(cache.get(t) ?? [])]))
   if (getState().demo) return full
   try {
-    await gasCall('insert', { table: t, row: full })
+    await enqueueOrSend('insert', { table: t, row: full })
   } catch (e) {
     set(t, (cache.get(t) ?? []).filter((r) => r.id !== full.id))
     toast(`Couldn’t save: ${(e as Error).message}`)
@@ -136,7 +159,7 @@ export async function patchRow(t: RowTable, id: string | number, patch: Record<s
   set(t, (cache.get(t) ?? []).map((r) => (r.id === id ? { ...r, ...patch } : r)))
   if (getState().demo) return
   try {
-    await gasCall('update', { table: t, id, patch })
+    await enqueueOrSend('update', { table: t, id, patch })
   } catch (e) {
     if (prev) set(t, (cache.get(t) ?? []).map((r) => (r.id === id ? prev : r)))
     toast(`Couldn’t save: ${(e as Error).message}`)
@@ -149,7 +172,7 @@ export async function dropRow(t: RowTable, id: string | number) {
   set(t, prev.filter((r) => r.id !== id))
   if (getState().demo) return
   try {
-    await gasCall('delete', { table: t, id })
+    await enqueueOrSend('delete', { table: t, id })
   } catch (e) {
     set(t, prev)
     toast(`Couldn’t delete: ${(e as Error).message}`)

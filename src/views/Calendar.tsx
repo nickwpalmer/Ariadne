@@ -8,6 +8,7 @@ import { Icon } from '../ui/icons'
 import { PageHead, Card, Sheet } from '../ui/kit'
 import { openTask, TaskRow, TaskSheet } from './Tasks'
 import { SchoolPanel } from './School'
+import { EventSheet, WeekTimelineView, StudySuggestionsCard, type DraftCalEvent } from './CalendarPlus'
 
 /** Calendar: week and month, plus focused views for work, school and free time. Live from Google Calendar. */
 type Mode = 'week' | 'month' | 'work' | 'school' | 'free'
@@ -104,14 +105,14 @@ function Layers({ p, names }: { p: Prefs; names: string[] }) {
   )
 }
 
-function DayCard({ day, events }: { day: string; events: CalEvent[] }) {
+function DayCard({ day, events, onSelect }: { day: string; events: CalEvent[]; onSelect?: (e: CalEvent) => void }) {
   const tasks = useStore((s) => s.tasks).filter((t) => openTask(t) && t.due_date === day)
   const list = eventsOn(events, day)
   return (
     <Card title={fmtDay(day)} icon="calday" accent="var(--sky)">
       {list.length ? (
         list.map((e) => (
-          <div class="event" style={`--c:${calColor(e.calendar_name)}`}>
+          <div class="event" style={`--c:${calColor(e.calendar_name)};cursor:${onSelect ? 'pointer' : 'default'}`} onClick={() => onSelect?.(e)}>
             <span class="when">
               {e.all_day ? (
                 'All day'
@@ -150,10 +151,24 @@ function DayCard({ day, events }: { day: string; events: CalEvent[] }) {
   )
 }
 
-function Week({ events }: { events: CalEvent[] }) {
+function Week({
+  events,
+  allEvents,
+  p,
+  onSelect,
+  onNew,
+}: {
+  events: CalEvent[]
+  allEvents: CalEvent[]
+  p: Prefs
+  onSelect: (e: DraftCalEvent) => void
+  onNew: (d: DraftCalEvent) => void
+}) {
   const tasks = useStore((s) => s.tasks)
+  const commute = useStore((s) => s.commute)
   const [offset, setOffset] = useState(0)
   const [sel, setSel] = useState(today())
+  const [viewMode, setViewMode] = useState<'list' | 'timeline'>('list')
   const start = addDays(weekStart(), offset * 7)
   const days = Array.from({ length: 7 }, (_, i) => dayKey(addDays(start, i)))
   const shift = (n: number) => {
@@ -162,6 +177,14 @@ function Week({ events }: { events: CalEvent[] }) {
   }
   return (
     <>
+      <div class="chips" style="margin-bottom:8px">
+        <button type="button" class={`chip small ${viewMode === 'list' ? 'on' : ''}`} style="--c:var(--sky)" onClick={() => setViewMode('list')}>
+          List
+        </button>
+        <button type="button" class={`chip small ${viewMode === 'timeline' ? 'on' : ''}`} style="--c:var(--orange)" onClick={() => setViewMode('timeline')}>
+          Timeline
+        </button>
+      </div>
       <Nav
         label={`${fromKey(days[0]).toLocaleDateString([], { month: 'short', day: 'numeric' })} to ${fromKey(days[6]).toLocaleDateString([], { month: 'short', day: 'numeric' })}`}
         onPrev={() => shift(-1)}
@@ -175,46 +198,60 @@ function Week({ events }: { events: CalEvent[] }) {
             : undefined
         }
       />
-      <div class="days phone-only">
-        {days.map((d) => {
-          const ev = eventsOn(events, d)
-          return (
-            <button type="button" class={`${d === sel ? 'on' : ''} ${d === today() ? 'today' : ''}`} onClick={() => setSel(d)}>
-              <div class="wd">{fromKey(d).toLocaleDateString([], { weekday: 'narrow' })}</div>
-              <div class="dn">{fromKey(d).getDate()}</div>
-              <div class="pips">
-                {ev.slice(0, 3).map((e) => (
-                  <i style={`--c:${calColor(e.calendar_name)}`} />
+      {viewMode === 'timeline' ? (
+        <WeekTimelineView
+          weekDays={days}
+          events={events}
+          commute={commute}
+          prefs={p}
+          onSelectEvent={onSelect}
+          onAddAt={(d, s, e) => onNew({ _date: d, _start: s, _end: e })}
+        />
+      ) : (
+        <>
+          <div class="days phone-only">
+            {days.map((d) => {
+              const ev = eventsOn(events, d)
+              return (
+                <button type="button" class={`${d === sel ? 'on' : ''} ${d === today() ? 'today' : ''}`} onClick={() => setSel(d)}>
+                  <div class="wd">{fromKey(d).toLocaleDateString([], { weekday: 'narrow' })}</div>
+                  <div class="dn">{fromKey(d).getDate()}</div>
+                  <div class="pips">
+                    {ev.slice(0, 3).map((e) => (
+                      <i style={`--c:${calColor(e.calendar_name)}`} />
+                    ))}
+                  </div>
+                </button>
+              )
+            })}
+          </div>
+          <div class="week-cols" style="margin-bottom:14px">
+            {days.map((d) => (
+              <div class={`col ${d === today() ? 'today' : ''}`}>
+                <h3>{fromKey(d).toLocaleDateString([], { weekday: 'short', day: 'numeric' })}</h3>
+                {eventsOn(events, d).map((e) => (
+                  <div class="ev" style={`--c:${calColor(e.calendar_name)};cursor:pointer`} onClick={() => onSelect(e)}>
+                    <div class="t">{e.all_day ? 'All day' : fmtTime(e.starts_at)}</div>
+                    {e.title}
+                  </div>
                 ))}
-              </div>
-            </button>
-          )
-        })}
-      </div>
-      <div class="week-cols" style="margin-bottom:14px">
-        {days.map((d) => (
-          <div class={`col ${d === today() ? 'today' : ''}`}>
-            <h3>{fromKey(d).toLocaleDateString([], { weekday: 'short', day: 'numeric' })}</h3>
-            {eventsOn(events, d).map((e) => (
-              <div class="ev" style={`--c:${calColor(e.calendar_name)}`}>
-                <div class="t">{e.all_day ? 'All day' : fmtTime(e.starts_at)}</div>
-                {e.title}
+                {tasks
+                  .filter((t) => openTask(t) && t.due_date === d)
+                  .map((t) => (
+                    <div class="ev" style="--c:var(--violet);background:transparent;border-left-style:dashed">
+                      <div class="t">Task</div>
+                      {t.title}
+                    </div>
+                  ))}
               </div>
             ))}
-            {tasks
-              .filter((t) => openTask(t) && t.due_date === d)
-              .map((t) => (
-                <div class="ev" style="--c:var(--violet);background:transparent;border-left-style:dashed">
-                  <div class="t">Task</div>
-                  {t.title}
-                </div>
-              ))}
           </div>
-        ))}
-      </div>
-      <div class="phone-only">
-        <DayCard day={sel} events={events} />
-      </div>
+          <div class="phone-only">
+            <DayCard day={sel} events={events} onSelect={onSelect} />
+          </div>
+        </>
+      )}
+      <StudySuggestionsCard events={allEvents} tasks={tasks} />
     </>
   )
 }
@@ -566,7 +603,9 @@ function Free({ all }: { all: CalEvent[] }) {
 
 export function Calendar({ mode: m }: { mode?: string }) {
   const synced = useStore((s) => s.synced_at)
+  const tasks = useStore((s) => s.tasks)
   const { p, all, shown } = useVisible()
+  const [editEv, setEditEv] = useState<DraftCalEvent | null>(null)
   const mode = (['week', 'month', 'work', 'school', 'free'].includes(m ?? '') ? m : 'week') as Mode
   const names = [...new Set(all.map((e) => e.calendar_name ?? 'Calendar'))]
   const tabs: [Mode, string][] = [
@@ -578,7 +617,17 @@ export function Calendar({ mode: m }: { mode?: string }) {
   ]
   return (
     <>
-      <PageHead title="Calendar" icon="cal" color="var(--sky)" sub={synced ? `Live from Google Calendar · refreshed ${relTime(synced)}` : 'Live from Google Calendar'} />
+      <PageHead
+        title="Calendar"
+        icon="cal"
+        color="var(--sky)"
+        sub={synced ? `Live from Google Calendar · refreshed ${relTime(synced)}` : 'Live from Google Calendar'}
+        action={
+          <button type="button" class="btn primary sm" onClick={() => setEditEv({})}>
+            <Icon name="plus" size={15} stroke={2.4} /> Event
+          </button>
+        }
+      />
       <div class="seg" style="margin-bottom:12px">
         {tabs.map(([k, l]) => (
           <a class={mode === k ? 'on' : ''} href={`#/calendar${k === 'week' ? '' : `/${k}`}`}>
@@ -588,7 +637,7 @@ export function Calendar({ mode: m }: { mode?: string }) {
       </div>
       {(mode === 'week' || mode === 'month') && <Layers p={p} names={names} />}
       {mode === 'week' ? (
-        <Week events={shown} />
+        <Week events={shown} allEvents={all} p={p} onSelect={setEditEv} onNew={setEditEv} />
       ) : mode === 'month' ? (
         <Month events={shown} />
       ) : mode === 'work' ? (
@@ -599,13 +648,17 @@ export function Calendar({ mode: m }: { mode?: string }) {
       ) : mode === 'school' ? (
         <School all={all} />
       ) : (
-        <Free all={all} />
+        <>
+          <Free all={all} />
+          <StudySuggestionsCard events={all} tasks={tasks} />
+        </>
       )}
       {(mode === 'week' || mode === 'month') && (
         <p class="faint small" style="text-align:center">
           Events come live from Google Calendar. Assignments are hidden unless switched on; exams always show.
         </p>
       )}
+      <EventSheet event={editEv} onClose={() => setEditEv(null)} />
     </>
   )
 }

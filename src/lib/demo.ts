@@ -75,13 +75,17 @@ export function demoData(): Data {
           source: 'daily',
         })
     }
+    const ex = r(5) > 0.45 ? 30 + Math.round(r(6) * 4) * 15 : null
+    const med = r(7) > 0.5 ? 10 : null
+    const stu = r(8) > 0.3 ? Math.round(r(9) * 6) * 30 : null
     add('sleep_hours', sleep)
-    add('mood', Math.max(1, Math.min(10, Math.round(3 + sleep * 0.6 + r(2) * 2))))
-    add('energy', Math.round(4 + r(3) * 5))
-    add('anxiety', Math.round(2 + r(4) * 6))
-    add('exercise', r(5) > 0.45 ? 30 + Math.round(r(6) * 4) * 15 : null)
-    add('meditation', r(7) > 0.5 ? 10 : null)
-    add('study', r(8) > 0.3 ? Math.round(r(9) * 6) * 30 : null)
+    add('mood', Math.max(1, Math.min(10, Math.round(3 + sleep * 0.55 + (ex ? 1.1 : 0) + r(2) * 1.4))))
+    add('focus', Math.max(1, Math.min(10, Math.round(3.5 + (sleep >= 7 ? 1.3 : 0) + (stu ? 1.0 : 0) + r(11) * 1.6))))
+    add('energy', Math.max(1, Math.min(10, Math.round(3.8 + (ex ? 1.4 : 0) + (sleep >= 7 ? 0.8 : 0) + r(3) * 2.2))))
+    add('anxiety', Math.max(1, Math.min(10, Math.round(6.5 - (med ? 1.4 : 0) - (sleep >= 7 ? 0.7 : 0) + r(4) * 2.4))))
+    add('exercise', ex)
+    add('meditation', med)
+    add('study', stu)
     add('water', Math.round(3 + r(10) * 5))
     add('steps', 3000 + Math.round(r(15) * 9000))
   })
@@ -103,13 +107,14 @@ export function demoData(): Data {
     ...extra,
   })
   const tasks: Task[] = [
-    T('Problem set 6', 'education', { due_date: today(), priority: 3, tags: ['SEM-100'] }),
-    T('Read chapter 9 for MAT-2010', 'education', { due_date: inDays(2), priority: 2, tags: ['MAT-2010'] }),
-    T('Lab report draft', 'education', { due_date: inDays(-1), priority: 2, tags: ['BE-1200'] }),
+    T('Problem set 6', 'education', { due_date: today(), priority: 3, estimate_min: 45, tags: ['MAT-2010', 'campus'] }),
+    T('Read chapter 9 for MAT-2010', 'education', { due_date: inDays(2), priority: 2, estimate_min: 30, tags: ['MAT-2010', 'home'] }),
+    T('Lab report draft', 'education', { due_date: inDays(-1), priority: 2, estimate_min: 60, tags: ['BE-1200', 'computer'] }),
     T('Honors reflection essay', 'education', { due_date: inDays(6), priority: 2, tags: ['HON-1000'] }),
-    T('Ask about Dec shift swap', 'work', { due_date: inDays(1) }),
-    T('Book dentist cleaning', 'health'),
-    T('Gift for Alex', 'relationships', { due_date: inDays(9), priority: 2 }),
+    T('Confirm advisor override for CHE 1320', 'education', { status: 'waiting', due_date: inDays(3), tags: ['CHE-1320', 'email'] }),
+    T('Ask about Dec shift swap', 'work', { due_date: inDays(1), estimate_min: 10 }),
+    T('Book dentist cleaning', 'health', { estimate_min: 10, tags: ['phone'] }),
+    T('Gift for Alex', 'relationships', { due_date: inDays(9), priority: 2, tags: ['errands'] }),
     T('Print hand parts for e-Nable', 'growth'),
     T('Order new desk lamp', 'home', { tags: ['someday'] }),
     T('look into summer research programs', 'education', { status: 'inbox', area_id: null }),
@@ -151,7 +156,7 @@ export function demoData(): Data {
       data: {},
     },
   ])
-  const ev = (d: string, h: number, title: string, cal: string, dur = 1): CalEvent => {
+  const ev = (d: string, h: number, title: string, cal: string, dur = 1, writable = cal === 'Main' || cal === 'Classes'): CalEvent => {
     const s = new Date(d + 'T00:00:00')
     s.setHours(h)
     return {
@@ -160,23 +165,35 @@ export function demoData(): Data {
       starts_at: s.toISOString(),
       ends_at: new Date(s.getTime() + dur * 3600e3).toISOString(),
       all_day: false,
-      location: null,
+      location: cal === 'Classes' ? 'STEM ILC 0201 · Wayne State' : cal === 'Prime IV' ? 'Shelby Township, MI' : null,
       calendar_name: cal,
+      writable,
     }
   }
   const events: CalEvent[] = []
+  const soonStart = new Date(Date.now() + 95 * 60e3)
+  events.push({
+    id: id(),
+    title: 'MAT 2010 · Calculus I',
+    starts_at: soonStart.toISOString(),
+    ends_at: new Date(soonStart.getTime() + 90 * 60e3).toISOString(),
+    all_day: false,
+    location: 'STEM 0201 · Wayne State',
+    calendar_name: 'Classes',
+    writable: true,
+  })
   for (let i = -24; i < 30; i++) {
     const d = dayKey(addDays(new Date(), i))
     const wd = addDays(new Date(), i).getDay()
     if (wd >= 1 && wd <= 5) {
-      events.push(ev(d, 9, 'SEM 100 lecture', 'Classes', 1.25))
-      if (wd % 2) events.push(ev(d, 13, 'MATH 101', 'Classes'))
+      events.push(ev(d, 9, 'BE 1200 Lecture', 'Classes', 1.25))
+      if (wd % 2) events.push(ev(d, 13, 'MAT 2010 Lecture', 'Classes'))
     }
-    if (wd === 6) events.push(ev(d, 10, 'Shift', 'Prime IV', 6))
-    if (wd === 3) events.push(ev(d, 19, 'Dinner with Sam', 'Main', 2))
+    if (wd === 6) events.push(ev(d, 10, 'Prime IV Shift', 'Prime IV', 6, false))
+    if (wd === 3) events.push(ev(d, 19, 'Dinner with Sam', 'Main', 2, true))
     if (wd === 2 || wd === 4)
       events.push({
-        ...ev(d, 0, wd === 4 && i % 3 === 0 ? 'Quiz 4 [MATH_101]' : 'HW set [MATH_101]', 'Canvas'),
+        ...ev(d, 0, wd === 4 && i % 3 === 0 ? 'Quiz 4 [MAT-2010]' : 'HW set [MAT-2010]', 'Canvas', 1, false),
         all_day: true,
         starts_at: `${d}T00:00:00Z`,
         ends_at: null,
@@ -190,6 +207,31 @@ export function demoData(): Data {
     logs,
     checkins,
     events,
+    commute: {
+      home: 'Waterford, MI 48328',
+      school: {
+        destination: 'Wayne State University, Detroit, MI',
+        base_min: 44,
+        weather_extra_min: 11,
+        buffer_min: 8,
+        total_min: 63,
+        reason: 'light snow',
+        source: 'maps',
+        distance_mi: 34.2,
+      },
+      work: {
+        destination: 'Prime IV, Shelby Township, MI',
+        base_min: 28,
+        weather_extra_min: 7,
+        buffer_min: 5,
+        total_min: 40,
+        reason: 'light snow',
+        source: 'maps',
+        distance_mi: 18.6,
+      },
+      weather: { temp_f: 29, code: 71, label: 'Light snow', snowfall: 0.4, precip: 0.06, wind_mph: 12 },
+      computed_at: new Date().toISOString(),
+    },
     journal: [
       {
         id: id(),
@@ -217,7 +259,7 @@ export function demoData(): Data {
         id: id(),
         area_id: A('education'),
         title: 'Class schedule',
-        body: 'Mon/Wed/Fri 9:00 SEM 100\nTue/Thu 1:00 MATH 101',
+        body: 'Mon/Wed/Fri 9:00 BE 1200\nTue/Thu 1:00 MAT 2010\n\nSee [[Knowledge: Starting a campus club (example)]] for e-NABLE notes.',
         pinned: true,
         tags: [],
         updated_at: new Date().toISOString(),

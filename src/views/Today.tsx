@@ -1,4 +1,5 @@
 import { useState } from 'preact/hooks'
+import { HomeHeaderTools, CommuteReadinessStrip, ProactiveAlertsCard } from './HomeWidgets'
 import { useStore, setState } from '../lib/store'
 import { today, fmtLongDate, partOfDay, fmtTime, daysUntil, daysBetween, fmtDay, weekStart, dayKey, fromKey, fmtShort, checkinDay } from '../lib/dates'
 import { eventDay, calColor, nextBirthday } from '../lib/cal'
@@ -383,17 +384,22 @@ export function Today() {
   const greet = { morning: 'Good morning', afternoon: 'Good afternoon', evening: 'Good evening', night: 'Hey' }[partOfDay()]
   return (
     <div class="home">
-      <header class="hello">
-        <div class="date">{fmtLongDate()}</div>
-        <h1>
-          {greet}, <span class="grad-text">{name}</span>
-        </h1>
+      <header class="hello row between" style="align-items:flex-end;gap:12px">
+        <div style="min-width:0">
+          <div class="date">{fmtLongDate()}</div>
+          <h1>
+            {greet}, <span class="grad-text">{name}</span>
+          </h1>
+        </div>
+        <HomeHeaderTools />
       </header>
       <Hero />
+      <CommuteReadinessStrip />
       <Rituals />
       <Dash />
       <TaskGlance />
       <NextUp />
+      <ProactiveAlertsCard />
       <Gaps />
       <ComingUp />
     </div>

@@ -1,18 +1,20 @@
 import { applyUpdateSoon } from './update'
 import { bootstrap } from './db'
+import { flushQueue } from './queue'
 import { loadRows, peekRows, reloadAll } from './rows'
 import { getState, setState, toast } from './store'
 import { gasCall } from './gas'
 import { relTime, fmtShort, daysBetween, today } from './dates'
 
 /**
- * Sync with Google Workspace (Sheets + live Google Calendar), the Ultrahuman Ring, and GitHub Pages app updates.
+ * Sync with Google Workspace (Sheets, Calendar, Tasks), the Ultrahuman Ring, and GitHub Pages updates.
  */
 export type SyncState = 'wait' | 'ok' | 'warn' | 'fail' | 'off'
 export type SyncItem = { key: string; label: string; state: SyncState; detail: string }
 
 const LABELS: [string, string][] = [
   ['data', 'Google Sheet'],
+  ['tasks', 'Google Tasks'],
   ['app', 'App version'],
   ['calendar', 'Google Calendar'],
   ['ring', 'Ultrahuman ring'],
@@ -79,6 +81,31 @@ export async function syncRing(): Promise<[SyncState, string]> {
   }
 }
 
+/** Sync active tasks two-way with Google Tasks ("Life System" list for phone widgets). */
+export async function syncGoogleTasks(): Promise<[SyncState, string]> {
+  if (getState().demo) return ['ok', 'Synced to Life System list']
+  try {
+    const data = await gasCall<{
+      ok?: boolean
+      setup?: boolean
+      pushed?: number
+      completed?: number
+      imported?: number
+      error?: string
+    }>('sync_tasks')
+    if (data?.setup) return ['warn', 'Run setupAutoSync() in Apps Script to authorize Google Tasks']
+    if ((data?.completed ?? 0) > 0 || (data?.imported ?? 0) > 0) await bootstrap(true)
+    const parts = [
+      data?.pushed ? `${data.pushed} pushed` : '',
+      data?.completed ? `${data.completed} completed` : '',
+      data?.imported ? `${data.imported} imported` : '',
+    ].filter(Boolean)
+    return ['ok', parts.length ? parts.join(' · ') : 'Up to date']
+  } catch {
+    return ['fail', 'Couldn’t sync Google Tasks']
+  }
+}
+
 /** Pull everything fresh. Quiet runs (on resume, every few minutes) show nothing. */
 export function syncAll(quiet = false) {
   if (running) return running
@@ -98,9 +125,14 @@ export function syncAll(quiet = false) {
   }
   running = Promise.all([
     step('data', async () => {
-      if (!demo) await Promise.all([bootstrap(true), reloadAll()])
+      if (!demo) {
+        const sent = await flushQueue().catch(() => 0)
+        await Promise.all([bootstrap(true), reloadAll()])
+        return ['ok', sent ? `Up to date · flushed ${sent} queued` : 'Up to date']
+      }
       return ['ok', 'Up to date']
     }),
+    step('tasks', syncGoogleTasks),
     step('app', async () => {
       if (demo) return ['ok', 'Latest version']
       const u = await checkAppUpdate()

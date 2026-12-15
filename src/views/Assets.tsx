@@ -1,7 +1,7 @@
 import { useState } from 'preact/hooks'
 import { useRows, addRow, patchRow, dropRow, registerDemo } from '../lib/rows'
 import { useStore, toast, areaByKey } from '../lib/store'
-import { fmtDay, today, inDays } from '../lib/dates'
+import { daysBetween, fmtDay, today, inDays } from '../lib/dates'
 import type { Task } from '../lib/types'
 import { RecCard, RecordEditor, expState, type Rec } from './Records'
 import { ListSheet, type Item as InvItem } from './Inventory'
@@ -94,10 +94,26 @@ export function AssetPage({ ref_ }: { ref_: string }) {
   const spent = log.filter((l) => l.done_on >= `${new Date().getFullYear()}-01-01`).reduce((s, l) => s + (l.cost ?? 0), 0)
   const items = a.inventory_list ? (inv ?? []).filter((i) => i.list === a.inventory_list) : []
   const home = areaByKey('home')
+  const sortedLogs = [...log].sort((x, y) => y.done_on.localeCompare(x.done_on))
+  const latestSvc = sortedLogs.find((l) => /oil|service|maint/i.test(l.what)) ?? sortedLogs[0]
+  const staleSvc = a.kind === 'vehicle' && (!latestSvc || daysBetween(latestSvc.done_on, today()) >= 180)
   return (
     <>
       <PageHead title={a.name} sub={k.label} back="#/records/things" icon={k.icon} color={k.c}
         action={<button class="btn ghost sm" onClick={() => setEditAsset(a)}><Icon name="edit" size={16} />Edit</button>} />
+      {staleSvc && (
+        <div class="alert-banner">
+          <Icon name="car" size={16} />
+          <span class="grow">
+            {latestSvc
+              ? `Last ${latestSvc.what.toLowerCase()} was ${daysBetween(latestSvc.done_on, today())} days ago — due for service.`
+              : 'No maintenance recorded yet — log your last oil change and mileage.'}
+          </span>
+          <button type="button" class="btn sm primary" onClick={() => setEditLog({ asset_id: a.id, done_on: today(), what: 'Oil change' })}>
+            Log oil change
+          </button>
+        </div>
+      )}
       {(a.details || a.notes) && <div class="card soft">{a.details && <p>{a.details}</p>}{a.notes && <p class="muted small" style="margin-top:6px">{a.notes}</p>}</div>}
 
       <Card title="Records" icon="layers" accent={k.c}>

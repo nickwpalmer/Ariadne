@@ -4,7 +4,7 @@ import { insert, update, remove, restore, addTask, setTaskDone } from '../lib/db
 import { fmtShort, daysUntil, today } from '../lib/dates'
 import type { Goal } from '../lib/types'
 import { Icon } from '../ui/icons'
-import { Sheet, PageHead, Ring, Card, haptic } from '../ui/kit'
+import { Sheet, PageHead, ProgressRing, Card, haptic } from '../ui/kit'
 
 export function goalProgress(g: Goal) {
   const ts = getState().tasks.filter((t) => t.goal_id === g.id && t.status !== 'dropped')
@@ -209,12 +209,14 @@ function GoalRow({ g, onOpen }: { g: Goal; onOpen: () => void }) {
   const a = areaById(g.area_id)
   const { p, label } = goalProgress(g)
   const [step, setStep] = useState(false)
+  const hasOpenTask = getState().tasks.some((t) => t.goal_id === g.id && t.status !== 'done' && t.status !== 'dropped')
+  const stalled = g.status === 'active' && !g.next_step && !hasOpenTask
   return (
     <div class="goal">
       <div class="row top" onClick={onOpen} style="cursor:pointer">
-        <Ring value={p} size={48}>
-          {Math.round(p * 100)}
-        </Ring>
+        <ProgressRing value={p} max={1} size={50} stroke={5} color={a?.color || 'var(--gold)'} label={g.title}>
+          <b style="font-size:12px">{Math.round(p * 100)}%</b>
+        </ProgressRing>
         <div class="grow">
           <div class="g-title">{g.title}</div>
           <div class="t-meta faint small row wrap" style="gap:4px 10px;margin-top:3px">
@@ -227,6 +229,11 @@ function GoalRow({ g, onOpen }: { g: Goal; onOpen: () => void }) {
             {g.horizon && <span>{g.horizon}</span>}
             {g.target_date && <span class={daysUntil(g.target_date) < 14 ? 'soon' : ''}>by {fmtShort(g.target_date)}</span>}
             {g.status === 'paused' && <span>paused</span>}
+            {stalled && (
+              <span class="pill" style="--c:var(--gold)">
+                Needs next step
+              </span>
+            )}
           </div>
           {g.why && <div class="g-why">“{g.why}”</div>}
         </div>
@@ -264,7 +271,10 @@ function GoalRow({ g, onOpen }: { g: Goal; onOpen: () => void }) {
 export function Goals() {
   const goals = useStore((s) => [...s.goals].sort((a, b) => a.sort - b.sort))
   const [edit, setEdit] = useState<Goal | 'new' | null>(null)
-  const active = goals.filter((g) => g.status === 'active')
+  const [horizon, setHorizon] = useState<string>('all')
+  const activeAll = goals.filter((g) => g.status === 'active')
+  const horizonsUsed = HORIZONS.filter(([k]) => activeAll.some((g) => g.horizon === k))
+  const active = horizon === 'all' ? activeAll : activeAll.filter((g) => g.horizon === horizon)
   const paused = goals.filter((g) => g.status === 'paused')
   const done = goals.filter((g) => g.status === 'done')
   return (
@@ -280,6 +290,18 @@ export function Goals() {
           </button>
         }
       />
+      {horizonsUsed.length > 1 && (
+        <div class="chips scroll" style="margin-bottom:12px">
+          <button type="button" class={`chip small ${horizon === 'all' ? 'on' : ''}`} style="--c:var(--gold)" onClick={() => setHorizon('all')}>
+            All horizons ({activeAll.length})
+          </button>
+          {horizonsUsed.map(([k, l]) => (
+            <button type="button" class={`chip small ${horizon === k ? 'on' : ''}`} style="--c:var(--gold)" onClick={() => setHorizon(horizon === k ? 'all' : k)}>
+              {l}
+            </button>
+          ))}
+        </div>
+      )}
       <div class="grid-2">
         <div>
           <Card title="Active" icon="target" accent="var(--gold)" action={<span class="faint small">{active.length}</span>}>

@@ -1,44 +1,25 @@
 import { useState } from 'preact/hooks'
 import { useStore } from '../lib/store'
+import { useRows } from '../lib/rows'
+import { computeInsights } from '../lib/insights'
 import { lastNDays, fmtShort } from '../lib/dates'
 import { dailySeries, consistency, streak } from '../lib/metrics'
 import type { Metric, Review } from '../lib/types'
 import { Icon } from '../ui/icons'
 import { PageHead, Card, type Hub } from '../ui/kit'
 import { LineChart, BarChart } from '../ui/charts'
+import type { RingDay } from './Ring'
 
 const avg = (xs: (number | null)[]) => {
   const v = xs.filter((x): x is number => x != null)
   return v.length ? v.reduce((a, b) => a + b, 0) / v.length : null
 }
 
-function pearson(a: (number | null)[], b: (number | null)[]) {
-  const pts: [number, number][] = []
-  a.forEach((x, i) => {
-    const y = b[i]
-    if (x != null && y != null) pts.push([x, y])
-  })
-  const n = pts.length
-  if (n < 7) return { r: null, n }
-  const mx = pts.reduce((s, p) => s + p[0], 0) / n
-  const my = pts.reduce((s, p) => s + p[1], 0) / n
-  let num = 0
-  let dx = 0
-  let dy = 0
-  for (const [x, y] of pts) {
-    num += (x - mx) * (y - my)
-    dx += (x - mx) ** 2
-    dy += (y - my) ** 2
-  }
-  return { r: dx && dy ? num / Math.sqrt(dx * dy) : null, n }
-}
-
-type Finding = { icon: string; c: string; text: string }
-
 export function Insights({ hub }: { hub?: Hub }) {
   const metrics = useStore((s) => s.metrics.filter((m) => m.active && m.role !== 'vice'))
   const logs = useStore((s) => s.logs)
   const checkins = useStore((s) => s.checkins)
+  const ringDays = useRows<RingDay>('ring_days') ?? []
   const [range, setRange] = useState(30)
   const days = lastNDays(range)
   const k = (key: string) => metrics.find((m) => m.key === key)
@@ -49,16 +30,7 @@ export function Insights({ hub }: { hub?: Hub }) {
   const focus = S('focus')
   const sleep = S('sleep_hours')
 
-  const findings: Finding[] = []
-  const rel = (label: string, a: (number | null)[], b: (number | null)[], pos: string, neg: string, icon: string, c: string) => {
-    const { r, n } = pearson(a, b)
-    if (r == null) return
-    if (Math.abs(r) >= 0.3) findings.push({ icon, c, text: `${r > 0 ? pos : neg} (${n} days, ${Math.abs(r) >= 0.5 ? 'strong' : 'moderate'} link)` })
-    else findings.push({ icon, c, text: `${label}: no clear link yet (${n} days).` })
-  }
-  rel('Sleep and mood', sleep, mood, 'More sleep goes with a better mood the same day.', 'Oddly, more sleep goes with lower mood. Worth watching.', 'moon', 'var(--sky)')
-  rel('Exercise and mood', S('exercise'), mood, 'Exercise days go with a better mood.', 'Exercise days go with lower mood. Maybe it’s timing.', 'heart', 'var(--mint)')
-  rel('Meditation and anxiety', S('meditation'), anx, 'Meditation tracked alongside higher anxiety (often used on harder days).', 'Meditation days go with lower anxiety.', 'brain', 'var(--lilac)')
+  const findings = computeInsights({ metrics, logs, ringDays, days })
 
   const habits = metrics.filter((m) => m.role === 'habit')
   const ciDays = new Set(checkins.map((c) => c.day))
@@ -136,11 +108,14 @@ export function Insights({ hub }: { hub?: Hub }) {
           <Card title="What goes with what" icon="sparkle" accent="var(--teal)">
             {findings.length ? (
               findings.map((f) => (
-                <div class="finding" style={`--c:${f.c}`}>
+                <div class="finding" style={`--c:${f.color}`}>
                   <span class="f-ico">
                     <Icon name={f.icon} size={16} />
                   </span>
-                  <span class="small">{f.text}</span>
+                  <div class="grow">
+                    <div class="small" style="font-weight:600">{f.headline}</div>
+                    {f.detail && <div class="tiny faint" style="margin-top:2px">{f.detail}</div>}
+                  </div>
                 </div>
               ))
             ) : (

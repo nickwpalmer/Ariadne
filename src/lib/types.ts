@@ -68,8 +68,59 @@ export type Review = {
 }
 
 export type CalEvent = {
-  id: string; title: string; starts_at: string; ends_at: string | null; all_day: boolean
-  location: string | null; calendar_name: string | null; description?: string | null
+  id: string; uid?: string; title: string; starts_at: string; ends_at: string | null; all_day: boolean
+  location: string | null; calendar_name: string | null; writable?: boolean; description?: string | null
 }
 
 export type Profile = { id: string; display_name: string | null; timezone: string; settings: Record<string, unknown> }
+
+export type WeatherNow = {
+  temp_f: number | null
+  code: number
+  label: string
+  snowfall: number
+  precip: number
+  wind_mph: number
+}
+
+export type CommuteLeg = {
+  destination: string
+  base_min: number
+  weather_extra_min: number
+  buffer_min: number
+  total_min: number
+  reason: string
+  source: 'maps' | 'setting'
+  distance_mi: number | null
+}
+
+export type CommuteBundle = {
+  home: string
+  school: CommuteLeg
+  work: CommuteLeg
+  weather: WeatherNow | null
+  computed_at: string
+}
+
+export type FeedbackItem = {
+  id: string
+  status: 'open' | 'in_progress' | 'done'
+  kind: 'bug' | 'feature' | 'polish'
+  route: string
+  context: Record<string, unknown>
+  message: string
+  resolution: string | null
+  created_at: string
+  updated_at?: string
+}
+
+export type CourseMeta = {
+  color?: string
+  icon?: string
+  room?: string
+  office_hours?: string
+  instructor_email?: string
+  canvas_url?: string
+  syllabus_url?: string
+  links?: { label: string; url: string }[]
+}

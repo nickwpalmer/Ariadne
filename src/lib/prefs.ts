@@ -14,8 +14,19 @@ export type Prefs = {
   sleepDefault: number
   /** What each Google calendar is, by its name. Unlisted calendars are guessed from the name. */
   calRoles: Record<string, CalRole>
-  /** Travel time each way, in minutes, added around class days and shifts in the Free time, Work and School views. */
-  commute: { school: number; work: number }
+  /** Travel settings: fallback drive minutes, addresses for live Maps/weather routing, and walk/parking buffer. */
+  commute: {
+    school: number
+    work: number
+    home?: string
+    schoolAddr?: string
+    workAddr?: string
+    bufferMin?: number
+  }
+  /** Echo Show 5 bedside dimming window (24h clock). */
+  echo: { nightStart: number; nightEnd: number }
+  /** Persistent quick-feedback bubble visibility. */
+  feedbackBubble: boolean
   /** For the work pay estimate. Hourly rate and average tips per hour, before tax. */
   pay: { rate: number | null; tips: number | null }
 }
@@ -25,12 +36,21 @@ export type LogoKey = 'classic' | 'rings' | 'bloom' | 'mono' | 'glass'
 export const DEFAULT_PREFS: Prefs = {
   windows: { morning: '04:30', log: '09:00', night: '20:00' },
   tabs: ['tasks', 'school', 'calendar'],
-  theme: 'dark',
+  theme: 'light',
   logo: 'classic',
   cal: { personal: true, work: true, classes: true, assignments: false, important: true },
   sleepDefault: 7,
   calRoles: {},
-  commute: { school: 0, work: 0 },
+  commute: {
+    school: 45,
+    work: 40,
+    home: 'Waterford, MI 48328',
+    schoolAddr: 'Wayne State University, Detroit, MI 48202',
+    workAddr: 'Prime IV Hydration & Wellness, Shelby Township, MI',
+    bufferMin: 8,
+  },
+  echo: { nightStart: 22, nightEnd: 6 },
+  feedbackBubble: true,
   pay: { rate: null, tips: null },
 }
 
@@ -46,6 +66,8 @@ const merge = (p: Partial<Prefs> | undefined): Prefs => {
     cal: { ...DEFAULT_PREFS.cal, ...p?.cal },
     calRoles: { ...p?.calRoles },
     commute: { ...DEFAULT_PREFS.commute, ...p?.commute },
+    echo: { ...DEFAULT_PREFS.echo, ...p?.echo },
+    feedbackBubble: p?.feedbackBubble !== false,
     pay: { ...DEFAULT_PREFS.pay, ...p?.pay },
     tabs: cleanedTabs.length === 3 ? cleanedTabs : DEFAULT_PREFS.tabs,
   }
@@ -84,7 +106,7 @@ export function phaseNow(p: Prefs, d = new Date()): 'morning' | 'log' | 'night' 
   return 'night'
 }
 
-let activeTheme: Prefs['theme'] = 'dark'
+let activeTheme: Prefs['theme'] = 'light'
 let mediaBound = false
 
 export function applyTheme(theme: Prefs['theme']) {
@@ -98,7 +120,8 @@ export function applyTheme(theme: Prefs['theme']) {
   }
   const light = theme === 'light' || (theme === 'auto' && mql.matches)
   document.documentElement.dataset.theme = light ? 'light' : 'dark'
-  document.querySelector('meta[name=theme-color]')?.setAttribute('content', light ? '#f7f2ff' : '#140f1f')
+  document.querySelector('meta[name=theme-color]')?.setAttribute('content', light ? '#faf7f4' : '#130e1d')
+  document.querySelector('meta[name=apple-mobile-web-app-status-bar-style]')?.setAttribute('content', light ? 'default' : 'black-translucent')
 }
 
 export const LOGOS: { key: LogoKey; name: string }[] = [
@@ -122,6 +145,6 @@ export function calRole(p: Prefs, name: string | null): CalRole {
   if (/canvas|assignment|homework/i.test(n)) return 'assignments'
   if (/class|school|course|lecture/i.test(n)) return 'classes'
   if (/work|shift|job|prime/i.test(n)) return 'work'
-  if (/gemini|important|deadline/i.test(n)) return 'important'
+  if (/gemini|important|deadline|focus/i.test(n)) return 'important'
   return 'personal'
 }

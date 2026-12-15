@@ -1,6 +1,12 @@
 import { useEffect, useState } from 'preact/hooks'
+import { hydrateFromCache } from './lib/db'
+import { installQueueFlush } from './lib/queue'
+import { QueuePill } from './ui/kit'
+import { CommandPalette } from './views/CommandPalette'
+import { FeedbackBubble, FeedbackSheet } from './views/Feedback'
+import { ChangelogModal, FloatingStudyTimer } from './views/Changelog'
 import { clearGasConfig, isConfigured } from './lib/gas'
-import { setState, useStore, toast } from './lib/store'
+import { getState, setState, useStore, toast } from './lib/store'
 import { bootstrap, installRefresh } from './lib/db'
 import { today, relTime } from './lib/dates'
 import { Icon } from './ui/icons'
@@ -173,7 +179,12 @@ function useRoute() {
     const f = () => {
       const r = get()
       track(r)
-      setRoute(r)
+      const doc = document as Document & { startViewTransition?: (cb: () => void) => void }
+      if (doc.startViewTransition && !matchMedia('(prefers-reduced-motion: reduce)').matches) {
+        doc.startViewTransition(() => setRoute(r))
+      } else {
+        setRoute(r)
+      }
       window.scrollTo({ top: 0 })
     }
     addEventListener('hashchange', f)
@@ -274,6 +285,13 @@ function Sidebar({ base }: { base: string }) {
         <Icon name="plus" size={18} />
         <span class="s-txt">Capture</span>
         <span class="s-txt kbd">N</span>
+      </button>
+      <button type="button" class="s-item" onClick={() => setState({ searchOpen: true })} title="Search (⌘K)" style="margin-bottom:4px">
+        <span class="s-ico">
+          <Icon name="search" size={18} />
+        </span>
+        <span class="s-txt">Search</span>
+        <span class="s-txt kbd" style="margin-left:auto">⌘K</span>
       </button>
       <div class="quick">
         {FAN.filter((f) => f.k !== 'task').map((f) => (
@@ -384,7 +402,17 @@ export function App() {
     installRefresh()
     installHaptics()
     installEdgeSwipe()
+    const stopQueue = installQueueFlush()
+    const onKey = (e: KeyboardEvent) => {
+      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
+        e.preventDefault()
+        setState({ searchOpen: !getState().searchOpen })
+      }
+    }
+    window.addEventListener('keydown', onKey)
+    void stopQueue
     if (isConfigured()) {
+      hydrateFromCache()
       setState({ connected: true, ready: true })
       bootstrap(true).catch((e) => {
         const msg = (e as Error).message || 'Could not sync with Apps Script'
@@ -404,18 +432,12 @@ export function App() {
   if (!ready)
     return (
       <div class="center">
-        <div class="glow">
-          <i />
-        </div>
         <Spinner />
       </div>
     )
   if (!connected)
     return (
       <>
-        <div class="glow">
-          <i />
-        </div>
         <AuthScreen />
         <Toast />
       </>
@@ -494,10 +516,9 @@ export function App() {
 
   return (
     <>
-      <div class="glow">
-        <i />
-      </div>
       {isDemo && <span class="demo-banner">Demo data</span>}
+      <QueuePill />
+      <FloatingStudyTimer />
       <div class="shell">
         <Sidebar base={base} />
         <main class="app">
@@ -507,10 +528,14 @@ export function App() {
         </main>
       </div>
       {base !== 'checkin' && <Fab />}
+      <FeedbackBubble hidden={base === 'checkin'} />
       <TabBar base={base} />
       <Capture />
       <FeelSheet />
       <GlobalPersonSheet />
+      <CommandPalette />
+      <FeedbackSheet />
+      <ChangelogModal ready={ready} />
       <PullToSync />
       <SyncPanel />
       <Toast />

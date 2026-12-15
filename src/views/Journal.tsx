@@ -133,13 +133,18 @@ export function JournalEditor({ open, entry, onClose }: { open: boolean; entry: 
 
 export function Journal() {
   const items = useStore((s) => [...s.journal].sort((a, b) => b.occurred_at.localeCompare(a.occurred_at)))
+  const areas = useStore((s) => s.areas.filter((a) => !a.archived))
   const checkins = useStore((s) => s.checkins)
   const [q, setQ] = useState('')
   const [who, setWho] = useState<'all' | 'nick' | 'ai'>('all')
+  const [areaId, setAreaId] = useState<string | null>(null)
+  const [moodF, setMoodF] = useState<'all' | 'high' | 'low'>('all')
   const [edit, setEdit] = useState<{ open: boolean; entry: JournalEntry | null }>({ open: false, entry: null })
   const both = items.some(isAi) && items.some((j) => !isAi(j))
   const shown = items
     .filter((j) => who === 'all' || (who === 'ai') === isAi(j))
+    .filter((j) => !areaId || j.area_id === areaId)
+    .filter((j) => moodF === 'all' || (j.mood != null && (moodF === 'high' ? j.mood >= 7 : j.mood <= 4)))
     .filter((j) => !q || `${j.title ?? ''} ${j.body}`.toLowerCase().includes(q.toLowerCase()))
   const reflections = checkins.filter((c) => c.kind === 'night' && (c.reflection || c.win)).sort((a, b) => b.day.localeCompare(a.day)).slice(0, 5)
   return (
@@ -174,9 +179,23 @@ export function Journal() {
               ))}
             </div>
           )}
+          <div class="chips scroll" style="margin-bottom:8px">
+            <button type="button" class={`chip small ${moodF === 'high' ? 'on' : ''}`} style="--c:var(--mint)" onClick={() => setMoodF(moodF === 'high' ? 'all' : 'high')}>
+              Good mood 7+
+            </button>
+            <button type="button" class={`chip small ${moodF === 'low' ? 'on' : ''}`} style="--c:var(--coral)" onClick={() => setMoodF(moodF === 'low' ? 'all' : 'low')}>
+              Low mood ≤4
+            </button>
+            {areas.map((ar) => (
+              <button type="button" class={`chip small ${areaId === ar.id ? 'on' : ''}`} style={`--c:${ar.color}`} onClick={() => setAreaId(areaId === ar.id ? null : ar.id)}>
+                <i class="dot" style={`background:${ar.color}`} />
+                {ar.name}
+              </button>
+            ))}
+          </div>
           {items.length > 4 && <input class="input" style="margin-bottom:8px" placeholder="Search entries" value={q} onInput={(e) => setQ((e.target as HTMLInputElement).value)} />}
           {shown.length === 0 ? (
-            <p class="empty">{q || who !== 'all' ? 'No entries match.' : 'Your entries will live here.'}</p>
+            <p class="empty">{q || who !== 'all' || areaId || moodF !== 'all' ? 'No entries match.' : 'Your entries will live here.'}</p>
           ) : (
             shown.map((j) => {
               const a = areaById(j.area_id)

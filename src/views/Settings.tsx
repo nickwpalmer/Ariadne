@@ -12,9 +12,10 @@ import { syncAll } from '../lib/sync'
 import { SyncStatus } from './SyncStatus'
 import { usePrefs, savePrefs, LOGOS, logoUrl } from '../lib/prefs'
 import { haptic, hapticsOn, setHaptics } from '../lib/haptics'
+import { APP_VERSION } from '../lib/changelog'
 import { NAV } from '../app'
 
-export const VERSION = 'v2.0'
+export const VERSION = APP_VERSION
 
 function MetricEditor({ open, metric, onClose }: { open: boolean; metric: Metric | null; onClose: () => void }) {
   const areas = useStore((s) => s.areas)
@@ -281,7 +282,7 @@ function AboutYou() {
         </div>
         <p class="faint tiny">Added around class days and shifts when the calendar counts free time.</p>
       </div>
-      <div class="field" style="margin-bottom:0">
+      <div class="field">
         <span>Pay</span>
         <div class="row">
           <label class="field grow mini">
@@ -294,6 +295,83 @@ function AboutYou() {
           </label>
         </div>
       </div>
+
+      <details class="acc" style="margin:12px 0 0">
+        <summary>
+          <Icon name="mapPin" size={16} />
+          <span class="acc-title">Commute routing, Echo Show &amp; Feedback</span>
+          <span class="faint small" style="margin-left:auto">Configure</span>
+        </summary>
+        <div class="acc-body" style="padding-top:10px">
+          <label class="field">
+            <span>Home address (for Google Maps &amp; weather)</span>
+            <input
+              class="input"
+              placeholder="Waterford, MI 48328"
+              defaultValue={p.commute.home ?? ''}
+              onBlur={(e) => savePrefs({ commute: { ...p.commute, home: (e.target as HTMLInputElement).value.trim() } })}
+            />
+          </label>
+          <label class="field">
+            <span>Campus address</span>
+            <input
+              class="input"
+              placeholder="Wayne State University, Detroit, MI 48202"
+              defaultValue={p.commute.schoolAddr ?? ''}
+              onBlur={(e) => savePrefs({ commute: { ...p.commute, schoolAddr: (e.target as HTMLInputElement).value.trim() } })}
+            />
+          </label>
+          <div class="row">
+            <label class="field grow">
+              <span>Work address</span>
+              <input
+                class="input"
+                placeholder="Prime IV Hydration & Wellness, Shelby Township, MI"
+                defaultValue={p.commute.workAddr ?? ''}
+                onBlur={(e) => savePrefs({ commute: { ...p.commute, workAddr: (e.target as HTMLInputElement).value.trim() } })}
+              />
+            </label>
+            <label class="field" style="width:28%">
+              <span>Buffer (min)</span>
+              <input
+                class="input"
+                type="number"
+                inputMode="numeric"
+                value={p.commute.bufferMin ?? 8}
+                onChange={(e) => savePrefs({ commute: { ...p.commute, bufferMin: Math.max(0, Number((e.target as HTMLInputElement).value) || 0) } })}
+              />
+            </label>
+          </div>
+          <div class="row">
+            <label class="field grow mini">
+              <span>Echo dim from (hr 0–23)</span>
+              <input
+                class="input"
+                type="number"
+                min="18"
+                max="23"
+                value={p.echo.nightStart}
+                onChange={(e) => savePrefs({ echo: { ...p.echo, nightStart: Number((e.target as HTMLInputElement).value) || 22 } })}
+              />
+            </label>
+            <label class="field grow mini">
+              <span>Echo wake at (hr 0–11)</span>
+              <input
+                class="input"
+                type="number"
+                min="4"
+                max="11"
+                value={p.echo.nightEnd}
+                onChange={(e) => savePrefs({ echo: { ...p.echo, nightEnd: Number((e.target as HTMLInputElement).value) || 6 } })}
+              />
+            </label>
+          </div>
+          <div class="row between" style="margin-top:6px">
+            <span>Show floating Feedback bubble</span>
+            <Switch label="Feedback bubble" on={p.feedbackBubble !== false} onChange={(v) => savePrefs({ feedbackBubble: v })} />
+          </div>
+        </div>
+      </details>
     </section>
   )
 }
@@ -534,6 +612,17 @@ export function Settings() {
       </section>
 
       <Connections />
+
+      <button type="button" class="card prompt" style="--accent:var(--orange);width:100%;text-align:left" onClick={() => setState({ changelogOpen: true })}>
+        <span class="orb">
+          <Icon name="sparkle" size={20} />
+        </span>
+        <span class="grow">
+          <h3>What’s new in {VERSION}</h3>
+          <p class="muted small">View the latest upgrades, features, and shortcuts</p>
+        </span>
+        <Icon name="chev" />
+      </button>
 
       <a class="card prompt" href="#/help" style="--accent:var(--sky)">
         <span class="orb">

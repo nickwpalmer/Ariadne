@@ -30,7 +30,7 @@ export const educationHub = (on: string): Hub => ({
   items: [
     ['overview', 'This term', '#/school'],
     ['degree', 'Degree', '#/school/degree'],
-    ['money', 'Scholarships', '#/school/money'],
+    ['money', 'Aid', '#/school/money'],
     ['history', 'History', '#/school/history'],
   ],
 })

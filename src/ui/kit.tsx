@@ -243,3 +243,37 @@ export function SortBtn<K extends string>({ value, options, onChange }: { value:
     </button>
   )
 }
+
+export function ThemeToggle() {
+  const cur = useStore((s) => (s.profile?.settings?.prefs as { theme?: string } | undefined)?.theme)
+  const isLight = typeof document !== 'undefined' && document.documentElement.dataset.theme === 'light'
+  const flip = () => {
+    haptic()
+    const next = isLight ? 'dark' : 'light'
+    import('../lib/prefs').then(({ savePrefs }) => savePrefs({ theme: next }))
+  }
+  const label = cur === 'auto' ? `Switch to ${isLight ? 'dark' : 'light'} theme` : isLight ? 'Switch to dark theme' : 'Switch to bright theme'
+  return (
+    <button type="button" class="icon-btn sm theme-toggle" aria-label={label} title={label} onClick={flip}>
+      <Icon name={isLight ? 'moon' : 'sun'} size={17} />
+    </button>
+  )
+}
+
+export function QueuePill() {
+  const status = useStore((s) => s.writeStatus)
+  const count = useStore((s) => s.pendingWrites)
+  if (status === 'idle' && count === 0) return null
+  return (
+    <button
+      type="button"
+      class={`sync-pill ${status}`}
+      onClick={() => import('../lib/queue').then((m) => m.flushQueue())}
+      title={count > 0 ? `${count} pending change${count === 1 ? '' : 's'} queued offline · tap to retry` : 'Saving to Google Sheet…'}
+    >
+      <Icon name={status === 'queued' ? 'wifiOff' : 'history'} size={13} />
+      <span>{count > 0 ? `${count} queued` : status === 'error' ? 'Retry sync' : 'Saving…'}</span>
+    </button>
+  )
+}
+

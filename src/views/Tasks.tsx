@@ -1,4 +1,14 @@
 import { useEffect, useState } from 'preact/hooks'
+import { peekRows } from '../lib/rows'
+import {
+  SnoozeBar,
+  InboxClarifyBar,
+  TaskFilterBar,
+  WaitingView,
+  GoogleTasksSyncButton,
+  matchesGtdFilter,
+  type GtdFilter,
+} from './TasksGtd'
 import { useStore, toast, areaById, getState, allTags } from '../lib/store'
 import { REPEATS, repeatLabel, nextDue } from '../lib/repeat'
 import { addTask, setTaskDone, update, remove, restore } from '../lib/db'
@@ -145,38 +155,42 @@ export function TaskRow({ t, onOpen, process }: { t: Task; onOpen: (t: Task) => 
               {goal.title}
             </span>
           )}
-          {t.tags?.filter((x) => x !== 'someday' && !courseOf({ ...t, tags: [x] } as Task)).slice(0, 3).map((x) => <span>#{x}</span>)}
+          {t.tags?.filter((x) => x !== 'someday' && !courseOf({ ...t, tags: [x] } as Task)).slice(0, 3).map((x) => <span>{x.startsWith('@') ? x : `#${x}`}</span>)}
         </div>
+        {!done && !process && <SnoozeBar t={t} />}
         {process && !done && (
-          <div class="process" onClick={(e) => e.stopPropagation()}>
-            <span class="p-l">Do by</span>
-            {BY.map(([l, d]) => (
-              <button
-                type="button"
-                onClick={() => {
-                  const v = d()
-                  file({ due_date: v }, v ? `Do by ${fmtDay(v).toLowerCase() === 'today' ? 'today' : fmtDay(v)}` : 'Filed, no date')
-                }}
-              >
-                {l}
+          <>
+            <InboxClarifyBar t={t} onEdit={() => onOpen(t)} />
+            <div class="process" onClick={(e) => e.stopPropagation()}>
+              <span class="p-l">Do by</span>
+              {BY.map(([l, d]) => (
+                <button
+                  type="button"
+                  onClick={() => {
+                    const v = d()
+                    file({ due_date: v }, v ? `Do by ${fmtDay(v).toLowerCase() === 'today' ? 'today' : fmtDay(v)}` : 'Filed, no date')
+                  }}
+                >
+                  {l}
+                </button>
+              ))}
+              <button type="button" onClick={() => file({ tags: [...(t.tags ?? []), 'someday'] }, 'Moved to someday')}>
+                Someday
               </button>
-            ))}
-            <button type="button" onClick={() => file({ tags: [...(t.tags ?? []), 'someday'] }, 'Moved to someday')}>
-              Someday
-            </button>
-            <span class="p-l">Area</span>
-            {areas.map((ar) => (
-              <button type="button" class={t.area_id === ar.id ? 'on' : ''} onClick={() => file({ area_id: ar.id }, `Filed to ${ar.name}`)}>
-                {ar.name.split(' ')[0]}
-              </button>
-            ))}
-            <span class="p-l">Priority</span>
-            {([[1, 'Low'], [2, 'Med'], [3, 'High']] as const).map(([p, l]) => (
-              <button type="button" class={t.priority === p ? 'on' : ''} onClick={() => update('tasks', t.id, { priority: t.priority === p ? 0 : p }).catch(() => {})}>
-                {l}
-              </button>
-            ))}
-          </div>
+              <span class="p-l">Area</span>
+              {areas.map((ar) => (
+                <button type="button" class={t.area_id === ar.id ? 'on' : ''} onClick={() => file({ area_id: ar.id }, `Filed to ${ar.name}`)}>
+                  {ar.name.split(' ')[0]}
+                </button>
+              ))}
+              <span class="p-l">Priority</span>
+              {([[1, 'Low'], [2, 'Med'], [3, 'High']] as const).map(([p, l]) => (
+                <button type="button" class={t.priority === p ? 'on' : ''} onClick={() => update('tasks', t.id, { priority: t.priority === p ? 0 : p }).catch(() => {})}>
+                  {l}
+                </button>
+              ))}
+            </div>
+          </>
         )}
       </div>
     </div>
@@ -310,13 +324,20 @@ export function TaskSheet({ task, onClose }: { task: Task | null; onClose: () =>
         </div>
       </div>
       <div class="field">
-        <span>Lists / #tags</span>
+        <span>Lists / #tags / @context</span>
         <div class="chips" style="margin-bottom:8px">
           {curTags.map((tag) => (
             <button type="button" class="chip on" style="--c:var(--teal)" onClick={() => removeTag(tag)}>
-              #{tag} <Icon name="x" size={12} />
+              {tag.startsWith('@') ? tag : `#${tag}`} <Icon name="x" size={12} />
             </button>
           ))}
+          {['@campus', '@home', '@computer', '@errands', '15m', '30m', '60m']
+            .filter((x) => !curTags.some((c) => c.toLowerCase() === x.toLowerCase()))
+            .map((ctx) => (
+              <button type="button" class="chip small" onClick={() => addTag(ctx)}>
+                + {ctx}
+              </button>
+            ))}
           {suggestTags.map((tag) => (
             <button type="button" class="chip small" onClick={() => addTag(tag)}>
               + #{tag}
@@ -457,19 +478,30 @@ function Subtasks({ task }: { task: Task }) {
   )
 }
 
-/** Quick add bar: understands dates, times, !priority, repeats, #area and #tags as you type. */
+/** Quick add bar: understands dates, times, !priority, repeats, courses, @context, ~duration, wf:, #area and #tags as you type. */
 export function AddTask({ defaults, placeholder = 'Add a task' }: { defaults?: Partial<Task>; placeholder?: string }) {
   const areas = useStore((s) => s.areas)
   const [v, setV] = useState('')
   const [focus, setFocus] = useState(false)
-  const p = parseQuick(v, areas, allTags())
+  const courses = (peekRows<{ code: string; name?: string | null }>('courses') ?? []).map((c) => ({
+    code: c.code,
+    name: c.name ?? undefined,
+  }))
+  const p = parseQuick(v, areas, allTags(), courses)
   async function add(e: Event) {
     e.preventDefault()
     if (!v.trim()) return
     const title = p.title || v.trim()
     setV('')
     const d = defaults ?? {}
-    const status = d.status === 'inbox' && (p.due_date || p.area_id || p.tags.length) ? 'open' : d.status ?? 'open'
+    const status =
+      p.status_hint === 'waiting'
+        ? 'waiting'
+        : d.status === 'inbox' && (p.due_date || p.area_id || p.tags.length)
+          ? 'open'
+          : d.status ?? 'open'
+    const tagSet = new Set([...(d.tags ?? []), ...p.tags])
+    if (p.estimate_min && ![...tagSet].some((t) => /^\d+m$/i.test(t))) tagSet.add(`${p.estimate_min}m`)
     addTask({
       ...d,
       title,
@@ -479,10 +511,20 @@ export function AddTask({ defaults, placeholder = 'Add a task' }: { defaults?: P
       priority: p.priority || d.priority || 0,
       area_id: p.area_id ?? d.area_id ?? null,
       recurrence: p.recurrence ?? d.recurrence ?? null,
-      tags: [...new Set([...(d.tags ?? []), ...p.tags])],
+      tags: [...tagSet],
     }).catch(() => {})
   }
   const a = areas.find((x) => x.id === p.area_id)
+  const hasParsed = !!(
+    p.due_date ||
+    a ||
+    p.priority ||
+    p.recurrence ||
+    p.tags.length ||
+    p.estimate_min ||
+    p.status_hint ||
+    p.course_tag
+  )
   return (
     <form onSubmit={add} style="margin-bottom:14px">
       <div class="add-row">
@@ -502,8 +544,9 @@ export function AddTask({ defaults, placeholder = 'Add a task' }: { defaults?: P
       </div>
       {(focus || v.trim()) && (
         <p class="hint">
-          {v.trim() && (p.due_date || a || p.priority || p.recurrence || p.tags.length) ? (
+          {v.trim() && hasParsed ? (
             <>
+              {p.status_hint === 'waiting' && <b>Waiting </b>}
               {p.recurrence && (
                 <>
                   <b>{repeatLabel(p.recurrence)}</b>
@@ -518,15 +561,16 @@ export function AddTask({ defaults, placeholder = 'Add a task' }: { defaults?: P
                 </>
               )}
               {a && <><b>{a.name}</b> </>}
+              {p.estimate_min && <b>~{p.estimate_min}m </b>}
               {p.tags.map((tag) => (
                 <>
-                  <b>#{tag}</b>{' '}
+                  <b>{tag.startsWith('@') ? tag : `#${tag}`}</b>{' '}
                 </>
               ))}
-              {p.priority ? <b>{p.priority === 3 ? 'high' : 'medium'} priority</b> : null}
+              {p.priority ? <b>{p.priority === 3 ? 'high' : p.priority === 2 ? 'medium' : 'low'} priority</b> : null}
             </>
           ) : (
-            'Add a day, time, repeat or #area, like “calc hw fri 5pm !! #edu” or “gym every mon”.'
+            'Try “MAT 2010 ch 4 fri 5pm ~30m @campus !!” or “wf: email advisor”.'
           )}
         </p>
       )}
@@ -534,7 +578,7 @@ export function AddTask({ defaults, placeholder = 'Add a task' }: { defaults?: P
   )
 }
 
-type View = 'home' | 'lists' | 'inbox' | 'today' | 'upcoming' | 'someday' | 'done'
+type View = 'home' | 'lists' | 'inbox' | 'today' | 'waiting' | 'upcoming' | 'someday' | 'done'
 
 /** Which class a task belongs to, from a tag like MAT-2010 or the course code in its title. */
 export function courseOf(t: Task): string | null {
@@ -752,16 +796,21 @@ export function Tasks({ initial, areaKey }: { initial?: View; areaKey?: string }
 function TaskLists({ initial }: { initial?: View }) {
   const tasks = useStore((s) => s.tasks)
   const inboxN = tasks.filter((t) => t.status === 'inbox').length
+  const waitingN = tasks.filter((t) => t.status === 'waiting').length
   const [view, setView] = useState<View>(initial ?? 'home')
   const [edit, setEdit] = useState<Task | null>(null)
+  const [filter, setFilter] = useState<GtdFilter>({ context: null, quickWin: false })
   const [sort, setSort] = useSort<SortK>('tasks', 'due')
   const t0 = today()
   const open = tasks.filter(openTask)
-  const active = open.filter((t) => t.status !== 'inbox' && !t.tags?.includes('someday'))
+  const active = open.filter((t) => t.status !== 'inbox' && t.status !== 'waiting' && !t.tags?.includes('someday'))
   const byDue = sortTasks(sort)
   const todayList = active.filter((t) => (t.due_date && t.due_date <= t0) || t.status === 'doing').sort(byDue)
   const upcoming = active.filter((t) => t.due_date && t.due_date > t0).sort(sortTasks('due'))
   const nodate = active.filter((t) => !t.due_date && t.status !== 'doing').sort(sort === 'due' ? sortTasks('priority') : byDue)
+  const shownToday = todayList.filter((t) => matchesGtdFilter(t, filter))
+  const shownNodate = nodate.filter((t) => matchesGtdFilter(t, filter))
+  const shownUpcoming = upcoming.filter((t) => matchesGtdFilter(t, filter))
   const row = (t: Task) => <TaskRow t={t} onOpen={setEdit} process={view === 'inbox'} />
 
   const tabs: [View, string, number?][] = [
@@ -769,6 +818,7 @@ function TaskLists({ initial }: { initial?: View }) {
     ['lists', 'Lists'],
     ['inbox', 'Inbox', inboxN],
     ['today', 'Today', todayList.length],
+    ['waiting', 'Waiting', waitingN],
     ['upcoming', 'Upcoming'],
     ['someday', 'Someday'],
     ['done', 'Done'],
@@ -776,12 +826,13 @@ function TaskLists({ initial }: { initial?: View }) {
   let body
   if (view === 'home') body = <Overview go={setView} />
   else if (view === 'lists') body = <ListTiles />
+  else if (view === 'waiting') body = <WaitingView onOpen={setEdit} />
   else if (view === 'inbox') {
     const inbox = open.filter((t) => t.status === 'inbox').sort(sort === 'due' ? sortTasks('oldest') : byDue)
     body = (
       <section class="card">
         <p class="muted small" style="margin-bottom:6px">
-          Tap a date, area, or priority to file quickly. Tap the task itself for everything else.
+          Clarify quickly: finish &lt;2m tasks immediately, schedule, delegate to Waiting, or file to an area.
         </p>
         {inbox.length ? inbox.map(row) : <p class="empty">Inbox zero. Anything you capture lands here first.</p>}
       </section>
@@ -789,27 +840,35 @@ function TaskLists({ initial }: { initial?: View }) {
   } else if (view === 'today') {
     body = (
       <>
-        <section class="card">{todayList.length ? todayList.map(row) : <p class="empty">Nothing due today. Pick something from below, or enjoy it.</p>}</section>
-        {nodate.length > 0 && (
+        <section class="card">
+          {shownToday.length ? (
+            shownToday.map(row)
+          ) : (
+            <p class="empty">
+              {todayList.length ? 'Nothing matches the current context/duration filter.' : 'Nothing due today. Pick something from below, or enjoy it.'}
+            </p>
+          )}
+        </section>
+        {shownNodate.length > 0 && (
           <section class="card">
             <div class="card-h">
               <h2>Anytime</h2>
-              <span class="faint small">{nodate.length}</span>
+              <span class="faint small">{shownNodate.length}</span>
             </div>
-            {nodate.slice(0, 12).map(row)}
+            {shownNodate.slice(0, 12).map(row)}
           </section>
         )}
       </>
     )
   } else if (view === 'upcoming') {
     const groups = new Map<string, Task[]>()
-    for (const t of upcoming) {
+    for (const t of shownUpcoming) {
       const k = t.due_date!
       groups.set(k, [...(groups.get(k) ?? []), t])
     }
     body = (
       <section class="card">
-        {upcoming.length ? (
+        {shownUpcoming.length ? (
           [...groups].map(([d, ts]) => (
             <>
               <div class="group-h">
@@ -820,7 +879,7 @@ function TaskLists({ initial }: { initial?: View }) {
             </>
           ))
         ) : (
-          <p class="empty">Nothing scheduled ahead.</p>
+          <p class="empty">{upcoming.length ? 'Nothing matches this filter.' : 'Nothing scheduled ahead.'}</p>
         )}
       </section>
     )
@@ -852,8 +911,10 @@ function TaskLists({ initial }: { initial?: View }) {
 
   return (
     <>
-      <PageHead title="Tasks" icon="tasks" color="var(--violet)" />
-      <AddTask defaults={view === 'today' ? { due_date: t0 } : view === 'inbox' ? { status: 'inbox' } : undefined} />
+      <PageHead title="Tasks" icon="tasks" color="var(--violet)" action={<GoogleTasksSyncButton />} />
+      {view !== 'waiting' && (
+        <AddTask defaults={view === 'today' ? { due_date: t0 } : view === 'inbox' ? { status: 'inbox' } : undefined} />
+      )}
       <div class="row" style="gap:8px;margin-bottom:14px;align-items:center">
         <div class="chips scroll grow" style="margin:0">
           {tabs.map(([v, l, n]) => (
@@ -867,8 +928,11 @@ function TaskLists({ initial }: { initial?: View }) {
             </button>
           ))}
         </div>
-        {view !== 'home' && view !== 'lists' && view !== 'upcoming' && view !== 'done' && <SortBtn value={sort} options={TASK_SORTS} onChange={setSort} />}
+        {view !== 'home' && view !== 'lists' && view !== 'waiting' && view !== 'upcoming' && view !== 'done' && (
+          <SortBtn value={sort} options={TASK_SORTS} onChange={setSort} />
+        )}
       </div>
+      {(view === 'today' || view === 'upcoming') && <TaskFilterBar filter={filter} onChange={setFilter} />}
       {body}
       <TaskSheet task={edit} onClose={() => setEdit(null)} />
     </>

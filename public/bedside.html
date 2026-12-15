@@ -6,6 +6,7 @@
 <meta name="color-scheme" content="dark">
 <meta name="referrer" content="no-referrer">
 <meta name="robots" content="noindex, nofollow">
+<link rel="icon" type="image/png" href="/life-system/icon-192.png">
 <title>Bedside · Life System</title>
 <style>
 :root{
@@ -101,12 +102,12 @@ body.peek #shift{filter:brightness(.55)}
 #ckMsg div:last-child{font-size:7vh;font-weight:300;margin-top:2vh}
 
 /* ---------- one-time setup screen ---------- */
-#setup{position:absolute;inset:0;background:var(--bg);z-index:7;display:none;flex-direction:column;justify-content:center;padding:4vh 7vw;overflow-y:auto}
+#setup{position:absolute;inset:0;background:var(--bg);z-index:7;display:none;flex-direction:column;justify-content:center;align-items:center;padding:4vh 7vw;overflow-y:auto}
 #setup.open{display:flex}
-#setupHead{display:flex;align-items:center;justify-content:space-between;margin-bottom:2vh}
+#setupHead{display:flex;align-items:center;justify-content:space-between;margin-bottom:2vh;width:100%;max-width:74vw}
 #setup h1{font-size:7.6vh;font-weight:300}
-#setup p{font-size:4.2vh;color:var(--mute);margin-bottom:2.6vh}
-#setupForm{display:flex;flex-direction:column;gap:2.2vh;max-width:74vw}
+#setup p{font-size:4.2vh;color:var(--mute);margin-bottom:2.6vh;width:100%;max-width:74vw}
+#setupForm{display:flex;flex-direction:column;gap:2.2vh;width:100%;max-width:74vw}
 .sfield label{display:block;font-size:3.8vh;color:var(--mute);margin-bottom:.8vh}
 .sfield input{width:100%;min-height:48px;font-size:4.8vh;padding:1.8vh 1.8vw;border-radius:2vh;border:1px solid var(--line);background:var(--card);color:var(--ink);outline:none;user-select:text;-webkit-user-select:text}
 .sfield input:focus{border-color:var(--purple)}
@@ -131,6 +132,7 @@ body.peek #shift{filter:brightness(.55)}
         </div>
       </div>
       <div id="wx"><div id="wxIcon"></div><div id="wxTemp"></div><div id="wxMeta"></div></div>
+      <div id="ready" style="display:none;margin-top:1.4vh;padding:1.2vh 1.6vh;border-radius:1.8vh;border:1px solid var(--line);border-left:4px solid var(--mint);background:rgba(255,255,255,.04);font-size:3.1vh;line-height:1.28;color:var(--mute)"></div>
     </div>
     <div id="right">
       <div id="next">
@@ -344,7 +346,16 @@ function parseView(v){
   out.tomorrow.sort(function(a,b){return a.s-b.s});
   return out;
 }
-function leaveBy(ev){var m=LEAVE_BY[ev.cal];return m?hm(new Date(ev.s.getTime()-m*60000)):null}
+function leaveBy(ev,v){
+  var cal=ev.cal||'', pr=(v&&v.prefs)||{}, cm=(v&&v.commute)||{}, leg=null, m=0;
+  if(cal==='Classes'){ leg=cm.school; m=(leg&&leg.total_min)||pr.school_min||LEAVE_BY[cal]||0; }
+  else if(cal==='Prime IV'){ leg=cm.work; m=(leg&&leg.total_min)||pr.work_min||LEAVE_BY[cal]||0; }
+  else { m=LEAVE_BY[cal]||0; }
+  if(!m)return null;
+  var out='Leave by '+hm(new Date(ev.s.getTime()-m*60000));
+  if(leg&&leg.weather_extra_min>0) out+=' (+'+leg.weather_extra_min+'m '+(leg.reason||'weather')+')';
+  return out;
+}
 function row(t,n,cls){return '<div class="row'+(cls?' '+cls:'')+'"><span class="t">'+esc(t)+'</span><span class="n">'+esc(n)+'</span></div>'}
 function checkinStatus(v){
   var ci=v.checkins;
@@ -359,7 +370,21 @@ function checkinStatus(v){
   return {morning:!!ci.morning,night:!!ci.night};
 }
 function render(v){
-  var now=new Date(),A=parseView(v),p=period(now.getHours());
+  if(v&&v.prefs){
+    if(v.prefs.night_start!=null) NIGHT_START=Number(v.prefs.night_start);
+    if(v.prefs.night_end!=null) NIGHT_END=Number(v.prefs.night_end);
+  }
+  var now=new Date(),A=parseView(v),p=period(now.getHours()),hr=now.getHours();
+  var rd=$('ready');
+  if(rd && v && v.readiness && hr>=5 && hr<11 && !document.body.classList.contains('night')){
+    var R=v.readiness,bits=[];
+    if(R.recovery_index!=null) bits.push('<b>Rec '+R.recovery_index+'</b>');
+    if(R.sleep_hours!=null) bits.push(Math.floor(R.sleep_hours)+'h '+Math.round((R.sleep_hours%1)*60)+'m'+(R.sleep_delta_min!=null?' ('+(R.sleep_delta_min>=0?'+':'')+R.sleep_delta_min+'m)':''));
+    rd.style.display='';
+    rd.style.borderLeftColor=R.level==='high'?'var(--mint)':(R.level==='low'?'#f87171':'var(--purple)');
+    rd.innerHTML=(bits.length?bits.join(' · ')+'<br>':'')+'<span>'+esc(R.summary||'')+'</span>';
+  }else if(rd){ rd.style.display='none'; }
+
   var lookAhead=(p==='evening'||p==='night'||A.today.length===0);
   var list=lookAhead?A.tomorrow:A.today, dues=lookAhead?A.dueTomorrow:A.dueToday, first=list[0];
   var label,when='',title='',sub='',rest=[];
@@ -369,7 +394,7 @@ function render(v){
     when=isNow?'until '+hm(first.e):hm(first.s);
     if(!lookAhead&&!isNow) when+='<small>'+until(first.s-now)+'</small>';
     title=first.t;
-    var lb=leaveBy(first); if(lb&&!isNow) sub='Leave by '+lb;
+    var lb=leaveBy(first,v); if(lb&&!isNow) sub=lb;
     rest=list.slice(1);
   }else{
     label=lookAhead?'Tomorrow':'Rest of today';
@@ -387,7 +412,7 @@ function render(v){
   $('then').innerHTML=h;
   var nx=$('next'),th=$('then');
   while(nx.scrollHeight>nx.clientHeight+1&&th.lastElementChild){th.removeChild(th.lastElementChild);}
-  var hr=now.getHours(),ci=checkinStatus(v);
+  var ci=checkinStatus(v);
   setBtn('bMorning','☀ Morning',ci.morning,hr>=5&&hr<12);
   setBtn('bNight','☾ Night',ci.night,hr>=20||hr<5);
 }

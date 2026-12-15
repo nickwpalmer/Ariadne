@@ -1,12 +1,13 @@
 /**
  * Data layer for Google Apps Script backend.
- * Reads: one POST ({ action: 'bootstrap' }) loads core tables + live Google Calendar into the store.
- * Writes: optimistic. The store updates immediately, then sends insert/update/delete/upsert_checkin to Apps Script;
- * on failure, the store rolls back and shows a toast.
+ * Reads: hydrates synchronously from SWR cache on boot, then refreshes live data + Google Calendar.
+ * Writes: optimistic UI + offline FIFO queue via enqueueOrSend. Only genuine server rejections roll back.
  */
 import { gasCall } from './gas'
+import { cacheBootstrap, readCachedBootstrap, clearAllCaches } from './cache'
+import { clearQueue, enqueueOrSend, flushQueue, installQueueFlush } from './queue'
 import { getState, setState, toast, emptyData, type Data } from './store'
-import type { Area, CalEvent, Checkin, Goal, JournalEntry, Log, Metric, Note, Person, Profile, Review, Task } from './types'
+import type { Area, CalEvent, Checkin, CommuteBundle, Goal, JournalEntry, Log, Metric, Note, Person, Profile, Review, Task } from './types'
 import { dayKey, fromKey } from './dates'
 import { nextDue, resetChecklist } from './repeat'
 import { aggMode } from './metrics'
@@ -79,7 +80,9 @@ function boolVal(v: unknown, fallback = false): boolean {
   return String(v).toLowerCase() === 'true' || v === 1 || v === '1'
 }
 
-export function hydrateBootstrap(raw: Record<string, unknown>) {
+export function hydrateBootstrap(raw: Record<string, unknown>, persist = true) {
+  if (persist && !isDemo()) cacheBootstrap(raw)
+
   const rawProfile = raw.profile as Record<string, unknown> | null | undefined
   const profile: Profile | null = rawProfile
     ? {
@@ -254,14 +257,18 @@ export function hydrateBootstrap(raw: Record<string, unknown>) {
 
   const events: CalEvent[] = ((raw.events as Record<string, unknown>[] | undefined) ?? []).map((e) => ({
     id: String(e.id),
+    uid: e.uid ? String(e.uid) : undefined,
     title: String(e.title ?? '(Untitled)'),
     starts_at: String(e.starts_at ?? ''),
     ends_at: e.ends_at ? String(e.ends_at) : null,
     all_day: boolVal(e.all_day),
     location: e.location ? String(e.location) : null,
     calendar_name: e.calendar_name ? String(e.calendar_name) : null,
+    writable: e.writable == null ? /^(Main|Classes|Gemini|Claude|Focus)$/i.test(String(e.calendar_name ?? '')) : boolVal(e.writable),
     description: e.description ? String(e.description) : null,
   }))
+
+  const commute = (raw.commute && typeof raw.commute === 'object' ? raw.commute : null) as CommuteBundle | null
 
   lastLoad = Date.now()
   setState({
@@ -278,15 +285,25 @@ export function hydrateBootstrap(raw: Record<string, unknown>) {
     people,
     reviews: [...reviewsByWeek.values()],
     events,
+    commute,
     synced_at: raw.synced_at ? String(raw.synced_at) : new Date().toISOString(),
     loaded: true,
   })
 }
 
+export function hydrateFromCache(): boolean {
+  if (isDemo()) return false
+  const cached = readCachedBootstrap()
+  if (!cached) return false
+  hydrateBootstrap(cached, false)
+  lastLoad = 0 // allow immediate background refresh
+  return true
+}
+
 async function send<T>(action: string, payload: Record<string, unknown> = {}) {
   inflight++
   try {
-    return await gasCall<T>(action, payload)
+    return await enqueueOrSend<T>(action, payload)
   } finally {
     inflight--
   }
@@ -296,6 +313,7 @@ async function send<T>(action: string, payload: Record<string, unknown> = {}) {
 export async function bootstrap(force = false) {
   if (isDemo()) return
   if (!force && (inflight > 0 || Date.now() - lastLoad < 30_000)) return
+  await flushQueue().catch(() => 0)
   lastLoad = Date.now()
   let data: Record<string, unknown>
   try {
@@ -305,16 +323,21 @@ export async function bootstrap(force = false) {
     throw e
   }
   if (inflight > 0) return // a write is mid-flight; next refresh will catch up
-  hydrateBootstrap(data)
+  hydrateBootstrap(data, true)
 }
 
-export function clearData() {
+export function clearData(dropCaches = false) {
   lastLoad = 0
   setState({ ...emptyData(), loaded: false })
+  if (dropCaches) {
+    clearAllCaches()
+    clearQueue()
+  }
 }
 
 /** Refresh when the app comes back to the foreground, so Gemini's writes and live calendar show up. */
 export function installRefresh() {
+  installQueueFlush()
   document.addEventListener('visibilitychange', () => {
     if (document.visibilityState === 'visible' && getState().connected) {
       bootstrap().catch(() => {})
@@ -378,6 +401,87 @@ export async function restore(t: Table, row: Row) {
     await send('insert', { table: t, row })
   } catch (e) {
     toast((e as Error).message)
+  }
+}
+
+// ---------- calendar events CRUD ----------
+export async function createCalEvent(input: {
+  calendar: string
+  title: string
+  starts_at: string
+  ends_at?: string | null
+  all_day?: boolean
+  location?: string | null
+  description?: string | null
+}) {
+  const tempId = `local-${newId()}`
+  const optimistic: CalEvent = {
+    id: tempId,
+    title: input.title,
+    starts_at: input.starts_at,
+    ends_at: input.ends_at ?? null,
+    all_day: !!input.all_day,
+    location: input.location ?? null,
+    calendar_name: input.calendar || 'Main',
+    writable: true,
+    description: input.description ?? null,
+  }
+  setState({
+    events: [...getState().events, optimistic].sort((a, b) => a.starts_at.localeCompare(b.starts_at)),
+  })
+  if (isDemo()) return optimistic
+  try {
+    const out = await send<{ event?: CalEvent }>('create_event', input)
+    if (out.data?.event) {
+      setState({
+        events: getState().events.map((e) => (e.id === tempId ? out.data!.event! : e)).sort((a, b) => a.starts_at.localeCompare(b.starts_at)),
+      })
+      return out.data.event
+    }
+    return optimistic
+  } catch (e) {
+    setState({ events: getState().events.filter((e) => e.id !== tempId) })
+    toast(`Couldn’t save event: ${(e as Error).message}`)
+    throw e
+  }
+}
+
+export async function updateCalEvent(
+  id: string,
+  calendar: string,
+  patch: Partial<{ title: string; starts_at: string; ends_at: string | null; location: string | null; description: string | null }>,
+) {
+  const prev = getState().events.find((e) => e.id === id)
+  setState({
+    events: getState()
+      .events.map((e) => (e.id === id ? { ...e, ...patch } : e))
+      .sort((a, b) => a.starts_at.localeCompare(b.starts_at)),
+  })
+  if (isDemo()) return
+  try {
+    const out = await send<{ event?: CalEvent }>('update_event', { id, calendar, patch })
+    if (out.data?.event) {
+      setState({
+        events: getState().events.map((e) => (e.id === id ? out.data!.event! : e)).sort((a, b) => a.starts_at.localeCompare(b.starts_at)),
+      })
+    }
+  } catch (e) {
+    if (prev) setState({ events: getState().events.map((ev) => (ev.id === id ? prev : ev)) })
+    toast(`Couldn’t update event: ${(e as Error).message}`)
+    throw e
+  }
+}
+
+export async function deleteCalEvent(id: string, calendar: string) {
+  const prev = getState().events.find((e) => e.id === id)
+  setState({ events: getState().events.filter((e) => e.id !== id) })
+  if (isDemo()) return
+  try {
+    await send('delete_event', { id, calendar })
+  } catch (e) {
+    if (prev) setState({ events: [...getState().events, prev].sort((a, b) => a.starts_at.localeCompare(b.starts_at)) })
+    toast(`Couldn’t delete event: ${(e as Error).message}`)
+    throw e
   }
 }
 
@@ -526,10 +630,10 @@ export function setDaily(m: Metric, day: string, value: number | null, text?: st
       try {
         const cur = id ? getState().logs.find((l) => l.id === id) : undefined
         if (!cur) {
-          if (id && !pendingCreate.has(id)) await gasCall('delete', { table: 'logs', id })
+          if (id && !pendingCreate.has(id)) await enqueueOrSend('delete', { table: 'logs', id })
           if (id) pendingCreate.delete(id)
         } else if (pendingCreate.has(cur.id)) {
-          await gasCall('insert', {
+          await enqueueOrSend('insert', {
             table: 'logs',
             row: {
               id: cur.id,
@@ -543,7 +647,7 @@ export function setDaily(m: Metric, day: string, value: number | null, text?: st
           })
           pendingCreate.delete(cur.id)
         } else {
-          await gasCall('update', {
+          await enqueueOrSend('update', {
             table: 'logs',
             id: cur.id,
             patch: {

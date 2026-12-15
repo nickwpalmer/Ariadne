@@ -1,16 +1,20 @@
 import { useEffect, useState } from 'preact/hooks'
-import type { Area, Metric, Task, Log, Checkin, JournalEntry, Note, Goal, Person, Review, CalEvent, Profile } from './types'
+import type { Area, Metric, Task, Log, Checkin, JournalEntry, Note, Goal, Person, Review, CalEvent, Profile, CommuteBundle } from './types'
 
 /**
- * One in-memory store. Everything the app shows is loaded once (one request) and
- * kept here, so screens render instantly; writes update it first, then the server.
+ * One in-memory store. Everything the app shows is loaded immediately from cache or bootstrap
+ * so screens render instantaneously; writes update memory immediately then persist cleanly.
  */
+export type WriteStatus = 'idle' | 'saving' | 'queued' | 'error'
+
 export type Data = {
   profile: Profile | null
   areas: Area[]; metrics: Metric[]; tasks: Task[]; logs: Log[]; checkins: Checkin[]
   journal: JournalEntry[]; notes: Note[]; goals: Goal[]; people: Person[]; reviews: Review[]; events: CalEvent[]
+  commute: CommuteBundle | null
   synced_at: string | null
 }
+
 type State = Data & {
   connected: boolean
   ready: boolean
@@ -25,11 +29,18 @@ type State = Data & {
   sync: import('./sync').SyncItem[] | null
   /** How-you-feel sheet. */
   feel: boolean
+  /** Background write / offline queue status. */
+  writeStatus: WriteStatus
+  pendingWrites: number
+  /** Global Command Palette (Ctrl/Cmd+K), Feedback sheet, and Changelog modal. */
+  searchOpen: boolean
+  feedbackOpen: boolean
+  changelogOpen: boolean
 }
 
 export const emptyData = (): Data => ({
   profile: null, areas: [], metrics: [], tasks: [], logs: [], checkins: [], journal: [], notes: [],
-  goals: [], people: [], reviews: [], events: [], synced_at: null,
+  goals: [], people: [], reviews: [], events: [], commute: null, synced_at: null,
 })
 
 let state: State = {
@@ -43,6 +54,11 @@ let state: State = {
   person: null,
   sync: null,
   feel: false,
+  writeStatus: 'idle',
+  pendingWrites: 0,
+  searchOpen: false,
+  feedbackOpen: false,
+  changelogOpen: false,
 }
 const subs = new Set<() => void>()
 let queued = false
@@ -68,7 +84,7 @@ let toastTimer: number | undefined
 export function toast(text: string, undo?: () => void) {
   window.clearTimeout(toastTimer)
   setState({ toast: { id: Date.now(), text, undo } })
-  toastTimer = window.setTimeout(() => setState({ toast: null }), undo ? 5000 : 2600)
+  toastTimer = window.setTimeout(() => setState({ toast: null }), undo ? 5000 : 2800)
 }
 
 export const areaById = (id: string | null | undefined) => state.areas.find((a) => a.id === id)

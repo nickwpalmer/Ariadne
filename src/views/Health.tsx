@@ -14,6 +14,7 @@ import { RingDashboard, type RingDay } from './Ring'
 import { Breathe, type BreathMode } from './Area'
 import { AddTask, TaskRow, TaskSheet, openTask } from './Tasks'
 import { goalProgress } from './Goals'
+import { computeInsights } from '../lib/insights'
 
 const avg = (xs: (number | null)[]) => {
   const v = xs.filter((x): x is number => x != null)
@@ -187,45 +188,11 @@ function MindDashboard() {
   const tStress = todayMetric('anxiety')
   const tFocus = todayMetric('focus')
 
-  // Patterns linking sleep, Ultrahuman recovery, and meditation to mood
-  const ringByDay = new Map((ringRows ?? []).map((r) => [r.day, r.vals]))
-  const sl = k('sleep_hours') ? dailySeries(k('sleep_hours')!, logs, days) : days.map((d) => ringByDay.get(d)?.sleep_hours ?? null)
-  const patterns: { icon: string; color: string; text: string }[] = []
-
-  const goodSleepMood = avg(mood.map((v, i) => ((sl[i] ?? 0) >= 7 ? v : null)))
-  const shortSleepMood = avg(mood.map((v, i) => (sl[i] != null && sl[i]! < 7 ? v : null)))
-  if (goodSleepMood != null && shortSleepMood != null && mood.filter((v) => v != null).length >= 6 && Math.abs(goodSleepMood - shortSleepMood) >= 0.3) {
-    patterns.push({
-      icon: 'moon',
-      color: 'var(--sky)',
-      text: `After 7h+ sleep, mood averaged ${goodSleepMood.toFixed(1)} vs ${shortSleepMood.toFixed(1)} after shorter nights.`,
-    })
-  }
-
-  const highRecMood = avg(mood.map((v, i) => ((ringByDay.get(days[i]!)?.recovery_index ?? 0) >= 75 ? v : null)))
-  const lowRecMood = avg(
-    mood.map((v, i) => {
-      const r = ringByDay.get(days[i]!)?.recovery_index
-      return r != null && r < 75 ? v : null
-    }),
-  )
-  if (highRecMood != null && lowRecMood != null && Math.abs(highRecMood - lowRecMood) >= 0.3) {
-    patterns.push({
-      icon: 'pulse',
-      color: 'var(--mint)',
-      text: `With 75+ Ring recovery, mood averaged ${highRecMood.toFixed(1)} vs ${lowRecMood.toFixed(1)} on lower-recovery days.`,
-    })
-  }
-
-  const withMed = avg(mood.map((v, i) => ((med[i] ?? 0) > 0 ? v : null)))
-  const withoutMed = avg(mood.map((v, i) => (!((med[i] ?? 0) > 0) ? v : null)))
-  if (withMed != null && withoutMed != null && Math.abs(withMed - withoutMed) >= 0.3) {
-    patterns.push({
-      icon: 'brain',
-      color: 'var(--lilac)',
-      text: `On days you meditated, mood averaged ${withMed.toFixed(1)} vs ${withoutMed.toFixed(1)} on other days.`,
-    })
-  }
+  // Cross-metric patterns linking sleep, Ultrahuman HRV/recovery, meditation, exercise & study to mood/stress
+  const computed = computeInsights({ metrics, logs, ringDays: ringRows ?? [], days })
+  const patterns: { icon: string; color: string; text: string; sub?: string }[] = computed
+    .slice(0, 4)
+    .map((x) => ({ icon: x.icon, color: x.color, text: x.headline, sub: x.detail }))
 
   const recentWins = checkins
     .filter((c) => c.win || c.lesson || (c.gratitude?.length ?? 0) > 0)
@@ -334,7 +301,10 @@ function MindDashboard() {
                 <span class="f-ico">
                   <Icon name={p.icon} size={15} />
                 </span>
-                <span class="small">{p.text}</span>
+                <div class="grow">
+                  <div class="small">{p.text}</div>
+                  {p.sub && <div class="tiny faint" style="margin-top:2px">{p.sub}</div>}
+                </div>
               </div>
             ))}
           </div>

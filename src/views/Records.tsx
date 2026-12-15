@@ -165,6 +165,14 @@ export function Records({ hub }: { hub?: Hub }) {
         <div class="card soft"><p class="muted">Add the things you’d hate to dig for: insurance, car registration, tax returns, W-2s, your lease. Say where each original lives, and add the expiry date if it has one.</p></div>
       ) : (
         <>
+          {attention > 0 && (
+            <div class="alert-banner warn" style="margin-bottom:12px">
+              <Icon name="flame" size={16} />
+              <span class="grow">
+                <b>{attention}</b> document{attention === 1 ? ' needs' : 's need'} renewal attention within 30 days.
+              </span>
+            </div>
+          )}
           <input class="input" style="margin-bottom:12px;border-radius:999px" placeholder="Search documents" value={q} onInput={(e) => setQ((e.target as HTMLInputElement).value)} />
           {used.length > 1 && <div class="chips scroll" style="margin-bottom:14px">
             <button class={`chip ${!cat ? 'on' : ''}`} onClick={() => setCat(null)}>All</button>

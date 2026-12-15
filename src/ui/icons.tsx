@@ -62,6 +62,17 @@ const P: Record<string, JSX.Element> = {
   eye: <><path d="M2 12s3.5-6 10-6 10 6 10 6-3.5 6-10 6-10-6-10-6z" /><circle cx="12" cy="12" r="3" /></>,
   eyeOff: <><path d="M17.9 17.9A10.9 10.9 0 0 1 12 18c-6.5 0-10-6-10-6a18.5 18.5 0 0 1 5.1-5.9M9.9 4.2A10.3 10.3 0 0 1 12 4c6.5 0 10 6 10 6a18.6 18.6 0 0 1-2.2 3.2" /><path d="M14.1 14.1a3 3 0 1 1-4.2-4.2" /><path d="M3 3l18 18" /></>,
   key: <><circle cx="7.5" cy="15.5" r="4.5" /><path d="m21 2-9.6 9.6M15.5 7.5l3 3" /></>,
+  timer: <><circle cx="12" cy="13" r="8" /><path d="M12 9v4l2.5 2.5M9 2h6M12 2v3" /></>,
+  play: <polygon points="7 5 19 12 7 19 7 5" />,
+  pause: <><rect x="6" y="5" width="4" height="14" rx="1" /><rect x="14" y="5" width="4" height="14" rx="1" /></>,
+  stop: <rect x="6" y="6" width="12" height="12" rx="2" />,
+  cloud: <path d="M17.5 19H7a4.5 4.5 0 0 1-.4-9A6 6 0 0 1 18.2 11a3.8 3.8 0 0 1-.7 8z" />,
+  snowflake: <><path d="M12 2v20M4.9 6.5l14.2 11M19.1 6.5 4.9 17.5" /><path d="m10 4 2 2 2-2M10 20l2-2 2 2" /></>,
+  chat: <path d="M21 11.5a8.5 8.5 0 0 1-8.5 8.5 8.4 8.4 0 0 1-3.8-.9L3 21l1.9-5.7A8.4 8.4 0 0 1 4 11.5a8.5 8.5 0 0 1 8.5-8.5h.5A8.5 8.5 0 0 1 21 11.5z" />,
+  external: <><path d="M14 4h6v6M10 14 20 4" /><path d="M19 13v5a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2h5" /></>,
+  wifiOff: <><path d="M2 2l20 20M8.5 16.5a5 5 0 0 1 7 0M5 12.5a10 10 0 0 1 5.2-2.7M16.7 10.6a10 10 0 0 1 2.3 1.9" /><circle cx="12" cy="20" r="1" /></>,
+  mapPin: <><path d="M12 21s-6-5.7-6-10.5a6 6 0 1 1 12 0C18 15.3 12 21 12 21z" /><circle cx="12" cy="10.5" r="2" /></>,
+  send: <><path d="M22 2 11 13" /><path d="M22 2 15 22l-4-9-9-4 20-7z" /></>,
 }
 
 export function Icon({ name, size = 22, stroke = 1.9 }: { name: keyof typeof P | string; size?: number; stroke?: number }) {

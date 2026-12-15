@@ -28,8 +28,31 @@ function SourceRow({ s }: { s: Src }) {
   return href ? <a class="src" href={href} target={s.url ? '_blank' : undefined} rel="noopener">{inner}</a> : <div class="src">{inner}</div>
 }
 
-/** Draws a note body: bullets, short headings, and [n] as tappable pills. */
-function CitedBody({ text, sources }: { text: string; sources: Src[] }) {
+const escRx = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+
+function splitWikiText(str: string, onWiki?: (target: string) => void) {
+  const parts = str.split(/(\[\[[^\]]+\]\])/g)
+  return parts.map((chunk) => {
+    const m = chunk.match(/^\[\[([^\]]+)\]\]$/)
+    if (!m) return chunk
+    const target = m[1]!.trim()
+    return (
+      <button
+        type="button"
+        class="wiki-link"
+        onClick={(e) => {
+          e.stopPropagation()
+          onWiki?.(target)
+        }}
+      >
+        [[{target}]]
+      </button>
+    )
+  })
+}
+
+/** Draws a note body: bullets, short headings, [n] source pills, and clickable [[Wiki-Links]]. */
+function CitedBody({ text, sources, onWiki }: { text: string; sources: Src[]; onWiki?: (target: string) => void }) {
   const [open, setOpen] = useState<{ line: number; n: number } | null>(null)
   const byN = new Map(sources.map((s) => [s.n, s]))
   const lines = text.split('\n')
@@ -44,10 +67,22 @@ function CitedBody({ text, sources }: { text: string; sources: Src[] }) {
         const pop = open?.line === i ? byN.get(open.n) : undefined
         return (
           <div class={bullet ? 'cited-li' : head ? 'cited-h' : 'cited-p'}>
-            {splitCites(line).map((p) => typeof p === 'string' ? p : (
-              <button class={`cite ${open?.line === i && open.n === p ? 'on' : ''}`} aria-label={`Source ${p}`}
-                onClick={(e) => { e.stopPropagation(); setOpen(open?.line === i && open.n === p ? null : { line: i, n: p }) }}>{p}</button>
-            ))}
+            {splitCites(line).map((p) =>
+              typeof p === 'string' ? (
+                splitWikiText(p, onWiki)
+              ) : (
+                <button
+                  class={`cite ${open?.line === i && open.n === p ? 'on' : ''}`}
+                  aria-label={`Source ${p}`}
+                  onClick={(e) => {
+                    e.stopPropagation()
+                    setOpen(open?.line === i && open.n === p ? null : { line: i, n: p })
+                  }}
+                >
+                  {p}
+                </button>
+              ),
+            )}
             {pop && <div class="cite-pop"><SourceRow s={pop} /></div>}
           </div>
         )
@@ -56,23 +91,65 @@ function CitedBody({ text, sources }: { text: string; sources: Src[] }) {
   )
 }
 
-function Reader({ note, onClose, onEdit }: { note: Note | null; onClose: () => void; onEdit: (n: Note) => void }) {
+function Reader({
+  note,
+  allNotes,
+  onOpenNote,
+  onClose,
+  onEdit,
+}: {
+  note: Note | null
+  allNotes: Note[]
+  onOpenNote: (id: string) => void
+  onClose: () => void
+  onEdit: (n: Note) => void
+}) {
   const c = parseCited(note?.body)
   const a = note ? areaById(note.area_id) : null
+  const cleanTitle = note ? note.title.replace(/^Knowledge:\s*/i, '').trim() : ''
+  const rx = cleanTitle ? new RegExp(`\\[\\[${escRx(cleanTitle)}\\]\\]`, 'i') : null
+  const backlinks = note && rx ? allNotes.filter((other) => other.id !== note.id && rx.test(other.body ?? '')) : []
+
+  function handleWiki(target: string) {
+    const tLow = target.toLowerCase()
+    const match = allNotes.find((n) => n.title.replace(/^Knowledge:\s*/i, '').trim().toLowerCase() === tLow)
+    if (match) {
+      onOpenNote(match.id)
+      return
+    }
+    const courseM = target.match(/^([A-Z]{2,5})\s*[- ]?(\d{3,4})$/i)
+    if (courseM) {
+      onClose()
+      location.hash = `#/school/c-${courseM[1]!.toUpperCase()}-${courseM[2]}`
+      return
+    }
+    toast(`No note titled “${target}” yet`)
+  }
+
   return (
     <Sheet open={!!note} onClose={onClose} wide>
       {note && <>
         <div class="reader-h">
           <div style="min-width:0">
-            <h2>{note.title.replace(/^Knowledge:\s*/i, '')}</h2>
+            <h2>{cleanTitle}</h2>
             <p class="muted small">{isKnow(note) ? 'Knowledge' : isIdea(note) ? 'Idea' : 'Note'}{a ? ` · ${a.name}` : ''}{c.sources.length ? ` · ${c.sources.length} source${c.sources.length > 1 ? 's' : ''}` : ''} · updated {new Date(note.updated_at).toLocaleDateString(undefined, { month: 'short', day: 'numeric' })}</p>
           </div>
           <button class="icon-btn" aria-label="Edit" onClick={() => onEdit(note)}><Icon name="edit" size={18} /></button>
         </div>
-        <CitedBody text={c.text} sources={c.sources} />
+        <CitedBody text={c.text} sources={c.sources} onWiki={handleWiki} />
         {c.sources.length > 0 && <>
           <h3 class="src-head">Sources</h3>
           <div class="src-list">{c.sources.map((s) => <SourceRow s={s} />)}</div>
+        </>}
+        {backlinks.length > 0 && <>
+          <h3 class="src-head">Linked from ({backlinks.length})</h3>
+          <div class="chips" style="margin-bottom:8px">
+            {backlinks.map((b) => (
+              <button type="button" class="wiki-link" onClick={() => onOpenNote(b.id)}>
+                {b.title.replace(/^Knowledge:\s*/i, '')}
+              </button>
+            ))}
+          </div>
         </>}
         {isKnow(note) && !c.sources.length && <p class="hint">No sources yet. Tap edit to add them.</p>}
       </>}
@@ -167,14 +244,18 @@ type Kind = 'all' | 'notes' | 'knowledge' | 'ideas'
 
 export function Notes() {
   const notes = useStore((s) => s.notes)
+  const areas = useStore((s) => s.areas.filter((a) => !a.archived))
   const [q, setQ] = useState('')
+  const [areaId, setAreaId] = useState<string | null>(null)
   const [edit, setEdit] = useState<EditTarget>(null)
   const [readId, setReadId] = useState<string | null>(null)
   const h = location.hash
   const [kind, setKind] = useState<Kind>(h.includes('ideas') ? 'ideas' : h.includes('knowledge') ? 'knowledge' : 'all')
   const count = (fn: (n: Note) => boolean) => notes.filter(fn).length
   const match = (n: Note) => kind === 'all' || (kind === 'ideas' ? isIdea(n) : kind === 'knowledge' ? isKnow(n) : !isIdea(n) && !isKnow(n))
-  const list = [...notes].filter(match)
+  const list = [...notes]
+    .filter(match)
+    .filter((n) => !areaId || n.area_id === areaId)
     .filter((n) => !q || `${n.title} ${n.body ?? ''}`.toLowerCase().includes(q.toLowerCase()))
     .sort((a, b) => Number(b.pinned) - Number(a.pinned) || b.updated_at.localeCompare(a.updated_at))
   const reading = readId ? notes.find((n) => n.id === readId) ?? null : null
@@ -183,10 +264,20 @@ export function Notes() {
     <>
       <PageHead title="Notes" sub="Lists, how-tos, cited facts, ideas" back="#/more" icon="note" color="var(--peach)" action={<button class="icon-btn" aria-label="New note" onClick={() => setEdit(kind === 'ideas' ? 'idea' : kind === 'knowledge' ? 'knowledge' : 'new')}><Icon name="plus" /></button>} />
       <input class="input" style="margin-bottom:12px;border-radius:999px" placeholder="Search notes and sources" value={q} onInput={(e) => setQ((e.target as HTMLInputElement).value)} />
-      <div class="chip-scroll" style="margin-bottom:14px">
+      <div class="chip-scroll" style="margin-bottom:8px">
         {chips.map(([k, l]) => <button class={`chip ${kind === k ? 'on' : ''}`} style="--c:var(--peach)" onClick={() => setKind(k)}>{l}</button>)}
       </div>
-      {list.length === 0 ? <div class="card"><p class="empty">{q ? 'Nothing matches.' : kind === 'ideas' ? 'Ideas you jot down land here.' : kind === 'knowledge' ? 'Facts you want to keep, each with where it came from.' : 'Add your first note: class schedule, gym routine, packing list…'}</p></div> : (
+      {areas.length > 0 && (
+        <div class="chips scroll" style="margin-bottom:14px">
+          {areas.map((a) => (
+            <button type="button" class={`chip small ${areaId === a.id ? 'on' : ''}`} style={`--c:${a.color}`} onClick={() => setAreaId(areaId === a.id ? null : a.id)}>
+              <i class="dot" style={`background:${a.color}`} />
+              {a.name}
+            </button>
+          ))}
+        </div>
+      )}
+      {list.length === 0 ? <div class="card"><p class="empty">{q || areaId ? 'Nothing matches.' : kind === 'ideas' ? 'Ideas you jot down land here.' : kind === 'knowledge' ? 'Facts you want to keep, each with where it came from.' : 'Add your first note: class schedule, gym routine, packing list…'}</p></div> : (
         <div class="notes-grid">
           {list.map((n) => { const a = areaById(n.area_id); const c = parseCited(n.body); return (
             <div class="note" style={a ? `--c:${a.color}` : ''} onClick={() => setReadId(n.id)}>
@@ -197,7 +288,7 @@ export function Notes() {
           ) })}
         </div>
       )}
-      <Reader note={reading} onClose={() => setReadId(null)} onEdit={(n) => { setReadId(null); setEdit(n) }} />
+      <Reader note={reading} allNotes={notes} onOpenNote={(id) => setReadId(id)} onClose={() => setReadId(null)} onEdit={(n) => { setReadId(null); setEdit(n) }} />
       <Editor note={edit} onClose={() => setEdit(null)} />
     </>
   )

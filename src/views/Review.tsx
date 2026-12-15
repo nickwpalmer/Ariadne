@@ -1,7 +1,9 @@
 import { useState } from 'preact/hooks'
 import { useStore, toast } from '../lib/store'
+import { useRows } from '../lib/rows'
 import { saveWeeklyReview, update } from '../lib/db'
-import { weekStart, dayKey, addDays, fromKey, fmtShort, fmtDay, today } from '../lib/dates'
+import { computeInsights } from '../lib/insights'
+import { weekStart, dayKey, addDays, fromKey, fmtShort, fmtDay, today, lastNDays, daysUntil } from '../lib/dates'
 import { dailySeries, consistency, fmtValue } from '../lib/metrics'
 import { eventsOn } from '../lib/cal'
 import type { Review, Task } from '../lib/types'
@@ -10,6 +12,8 @@ import { PageHead, Card, ScalePicker, ListInputs, burst, HubTabs, type Hub } fro
 import { Flow, type Step } from '../ui/flow'
 import { TaskRow, TaskSheet, openTask } from './Tasks'
 import { goalProgress } from './Goals'
+import type { RingDay } from './Ring'
+import type { Rec } from './Records'
 
 function targetWeek() {
   return new Date().getDay() === 0 ? dayKey(weekStart()) : dayKey(addDays(weekStart(), -7))
@@ -66,6 +70,8 @@ const avg = (xs: (number | null)[]) => {
 
 export function WeeklyReview({ hub }: { hub?: Hub }) {
   const reviews = useStore((s) => s.reviews)
+  const ringDays = useRows<RingDay>('ring_days') ?? []
+  const records = useRows<Rec>('records') ?? []
   const [ws] = useState(() => targetWeek())
   const existing = reviews.find((r) => r.week_start === ws)
   const [editing, setEditing] = useState(false)
@@ -95,9 +101,17 @@ export function WeeklyReview({ hub }: { hub?: Hub }) {
   const habits = metrics.filter((x) => x.active && x.role === 'habit').map((x) => ({ x, c: consistency(dailySeries(x, logs, elapsed)) }))
   const nightWins = checkins.filter((c) => days.includes(c.day) && c.win).map((c) => c.win!)
 
+  const ringWeek = ringDays.filter((r) => days.includes(r.day))
+  const ringRecAvg = avg(ringWeek.map((r) => r.vals.recovery_index ?? null))
+  const ringHrvAvg = avg(ringWeek.map((r) => r.vals.hrv ?? null))
+  const topInsights = computeInsights({ metrics, logs, ringDays, days: lastNDays(21) }).slice(0, 2)
+
   const inbox = tasks.filter((t) => t.status === 'inbox')
-  const overdue = tasks.filter((t) => openTask(t) && t.status !== 'inbox' && t.due_date && t.due_date < today())
+  const waiting = tasks.filter((t) => t.status === 'waiting')
+  const overdue = tasks.filter((t) => openTask(t) && t.status !== 'inbox' && t.status !== 'waiting' && t.due_date && t.due_date < today())
   const activeGoals = goals.filter((g) => g.status === 'active')
+  const stalledGoals = activeGoals.filter((g) => !g.next_step && !tasks.some((t) => t.goal_id === g.id && openTask(t)))
+  const expiringDocs = records.filter((r) => r.expires_on && daysUntil(r.expires_on) <= 30)
   const ahead = tasks.filter((t) => openTask(t) && t.due_date && nextDays.includes(t.due_date)).sort((a, b) => a.due_date!.localeCompare(b.due_date!))
   const aheadEv = nextDays.flatMap((d) => eventsOn(events, d).map((e) => ({ d, e })))
 
@@ -158,12 +172,31 @@ export function WeeklyReview({ hub }: { hub?: Hub }) {
             <div class="stat" style="--c:var(--pink)"><div class="s-val">{mood != null ? mood.toFixed(1) : '–'}</div><div class="s-lbl">avg mood</div></div>
             <div class="stat" style="--c:var(--sky)"><div class="s-val">{sleep != null ? sleep.toFixed(1) : '–'}</div><div class="s-lbl">avg sleep (h)</div></div>
           </div>
+          {(ringRecAvg != null || ringHrvAvg != null) && (
+            <div class="row wrap faint small" style="gap:8px;margin-bottom:10px">
+              {ringRecAvg != null && <span class="pill" style="--c:var(--mint)">Avg Ring recovery {Math.round(ringRecAvg)}</span>}
+              {ringHrvAvg != null && <span class="pill" style="--c:var(--sky)">Avg HRV {Math.round(ringHrvAvg)} ms</span>}
+            </div>
+          )}
           {habits.length > 0 && (
             <Card title="Habits" icon="flame" accent="var(--violet)">
               {habits.map(({ x, c }) => (
                 <div style="padding:7px 0">
                   <div class="row between small"><span>{x.name}</span><span class="faint">{c.hit}/{c.n} days</span></div>
                   <div class="progress" style="margin-top:6px"><i style={`width:${c.pct * 100}%`} /></div>
+                </div>
+              ))}
+            </Card>
+          )}
+          {topInsights.length > 0 && (
+            <Card title="Signals from your data" icon="sparkle" accent="var(--teal)">
+              {topInsights.map((ins) => (
+                <div class="finding" style={`--c:${ins.color}`}>
+                  <span class="f-ico"><Icon name={ins.icon} size={15} /></span>
+                  <div class="grow">
+                    <div class="small" style="font-weight:600">{ins.headline}</div>
+                    {ins.detail && <div class="tiny faint">{ins.detail}</div>}
+                  </div>
                 </div>
               ))}
             </Card>
@@ -211,8 +244,8 @@ export function WeeklyReview({ hub }: { hub?: Hub }) {
     },
     {
       key: 'triage',
-      q: inbox.length || overdue.length ? `Triage (${inbox.length} inbox · ${overdue.length} overdue)` : 'Tasks are clear',
-      hint: inbox.length || overdue.length ? 'Quickly date, file, or drop what lingered.' : 'Inbox zero and nothing overdue.',
+      q: inbox.length || overdue.length || waiting.length ? `Triage (${inbox.length} inbox · ${overdue.length} overdue${waiting.length ? ` · ${waiting.length} waiting` : ''})` : 'Tasks are clear',
+      hint: inbox.length || overdue.length || waiting.length ? 'Clarify inbox items, reschedule overdue tasks, or nudge waiting items.' : 'Inbox zero, nothing overdue.',
       body: () => (
         <>
           {inbox.length > 0 && (
@@ -225,20 +258,30 @@ export function WeeklyReview({ hub }: { hub?: Hub }) {
               {overdue.map((t) => <TaskRow t={t} onOpen={setEdit} process />)}
             </Card>
           )}
+          {waiting.length > 0 && (
+            <Card title="Waiting on someone" icon="users" accent="var(--gold)">
+              {waiting.map((t) => <TaskRow t={t} onOpen={setEdit} />)}
+            </Card>
+          )}
         </>
       ),
     },
     {
       key: 'goals',
       q: 'Goals: next steps',
+      hint: stalledGoals.length ? `${stalledGoals.length} active goal${stalledGoals.length === 1 ? '' : 's'} need a next physical action.` : undefined,
       body: () =>
         activeGoals.length ? (
           activeGoals.map((g) => {
             const { p, label } = goalProgress(g)
+            const stalled = stalledGoals.some((s) => s.id === g.id)
             return (
               <div class="goal">
                 <div class="row between">
-                  <div class="g-title">{g.title}</div>
+                  <div class="row" style="gap:8px;min-width:0">
+                    <div class="g-title">{g.title}</div>
+                    {stalled && <span class="pill" style="--c:var(--gold)">Stalled</span>}
+                  </div>
                   <span class="faint small">{label}</span>
                 </div>
                 <div class="progress" style="margin:8px 0">
@@ -264,6 +307,15 @@ export function WeeklyReview({ hub }: { hub?: Hub }) {
       q: 'Next week & top 3 focus',
       body: () => (
         <>
+          {expiringDocs.length > 0 && (
+            <div class="alert-banner" style="margin-bottom:12px">
+              <Icon name="layers" size={16} />
+              <span class="grow">
+                <b>{expiringDocs.length}</b> document{expiringDocs.length === 1 ? '' : 's'} expiring within 30 days ({expiringDocs.slice(0, 2).map((r) => r.name).join(', ')}).
+              </span>
+              <a href="#/records" class="btn ghost sm">Check</a>
+            </div>
+          )}
           {(aheadEv.length > 0 || ahead.length > 0) && (
             <Card title="Coming up next week" icon="cal" accent="var(--sky)">
               {aheadEv.slice(0, 6).map(({ d, e }) => (

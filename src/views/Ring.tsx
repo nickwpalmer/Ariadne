@@ -7,6 +7,7 @@ import { lastNDays, addDays, fromKey, dayKey, inDays, fmtShort, relTime, fmtWeek
 import { LineChart, BarChart } from '../ui/charts'
 import { Card, ProgressRing, Sheet } from '../ui/kit'
 import { dailySeries } from '../lib/metrics'
+import { assessReadiness } from '../lib/readiness'
 
 /**
  * Ultrahuman ring metrics: Apps Script pulls them via sync_ring into Ring_Days + Logs.
@@ -137,16 +138,23 @@ export function RingDashboard() {
   const baseHrv = baseOf('hrv')
   const baseRhr = baseOf('resting_hr')
 
+  const readiness = assessReadiness(nights.slice(idx))
   const rec = v.recovery_index
-  const recColor = rec == null ? 'var(--mint)' : rec >= 75 ? 'var(--mint)' : rec >= 55 ? 'var(--gold)' : 'var(--coral)'
-  const recMsg =
-    rec == null
-      ? 'Awaiting recovery score'
-      : rec >= 80
-        ? 'Strong recovery — good day for a harder push'
-        : rec >= 60
-          ? 'Steady readiness — pace yourself cleanly'
-          : 'Low recovery — protect sleep tonight'
+  const recColor =
+    readiness?.level === 'high'
+      ? 'var(--mint)'
+      : readiness?.level === 'steady'
+        ? 'var(--sky)'
+        : readiness?.level === 'low'
+          ? 'var(--coral)'
+          : rec == null
+            ? 'var(--mint)'
+            : rec >= 75
+              ? 'var(--mint)'
+              : rec >= 55
+                ? 'var(--gold)'
+                : 'var(--coral)'
+  const recMsg = readiness?.headline ?? (rec == null ? 'Awaiting recovery score' : 'Based on 14-day baseline')
 
   const sleepTarget = metrics.find((m) => m.key === 'sleep_hours')?.target ?? 8
   const deep = v.deep_h ?? 0
@@ -249,6 +257,29 @@ export function RingDashboard() {
             </div>
           </div>
         </div>
+
+        {readiness && (
+          <div class={`readiness-card ${readiness.level}`} style="margin-top:14px;margin-bottom:0">
+            <div class="row between wrap" style="gap:6px">
+              <span class="pill" style={`--c:${recColor}`}>{readiness.badge}</span>
+              <span class="faint tiny">vs 14-day physiology baseline</span>
+            </div>
+            <div class="small" style="margin-top:6px;line-height:1.45">{readiness.actionTip}</div>
+            {readiness.pills.length > 0 && (
+              <div class="readiness-pills">
+                {readiness.pills.map((p) => (
+                  <div class="rpill">
+                    <b style={p.tone !== 'neutral' ? `color:var(--${p.tone})` : undefined}>{p.value}</b>
+                    <span>
+                      {p.label}
+                      {p.delta ? ` · ${p.delta}` : ''}
+                    </span>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+        )}
 
         {archSum > 0 && (
           <div style="margin-top:16px">

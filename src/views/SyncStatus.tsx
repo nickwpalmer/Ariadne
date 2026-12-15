@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'preact/hooks'
 import { useStore, toast } from '../lib/store'
-import { syncAll, syncRing, sourceTimes, type Times } from '../lib/sync'
+import { syncAll, syncGoogleTasks, syncRing, sourceTimes, type Times } from '../lib/sync'
 import { lastLoadedAt } from '../lib/db'
 import { relTime, daysBetween, today, fmtShort } from '../lib/dates'
 import { Icon } from '../ui/icons'
@@ -15,7 +15,7 @@ export function when(iso: string | null) {
 }
 
 /**
- * Sync Health: live Google Calendar status + Ultrahuman Ring last sync + Google Sheet refresh.
+ * Sync Health: live Google Calendar status + Ultrahuman Ring last sync + Google Sheet + Google Tasks widget.
  */
 export function SyncStatus() {
   const synced = useStore((s) => s.synced_at)
@@ -36,6 +36,13 @@ export function SyncStatus() {
   const ring = async () => {
     setBusy('ring')
     const [, line] = await syncRing().catch(() => ['fail', 'Couldn’t reach the ring sync'] as const)
+    toast(line)
+    await load()
+    setBusy(null)
+  }
+  const gtasks = async () => {
+    setBusy('tasks')
+    const [, line] = await syncGoogleTasks().catch(() => ['fail', 'Couldn’t reach Google Tasks sync'] as const)
     toast(line)
     await load()
     setBusy(null)
@@ -74,6 +81,16 @@ export function SyncStatus() {
     >
       {row('Google Sheet (Life System DB)', 'layers', pulled ? 'ok' : 'off', pulled ? new Date(pulled).toISOString() : null, 'Pulled on open, every 5 minutes while active, and on Sync now.')}
       {row('Google Calendar', 'cal', synced ? 'ok' : 'off', synced, 'Live from Google Calendar on every refresh (Main, Classes, Canvas, Prime IV, Family, Gemini).')}
+      {row(
+        'Google Tasks (“Life System”)',
+        'tasks',
+        synced ? 'ok' : 'off',
+        synced,
+        'Two-way sync for phone lock/home-screen widgets (auto-syncs every 15 min via Apps Script).',
+        <button type="button" class="btn ghost sm" disabled={!!busy} onClick={gtasks}>
+          {busy === 'tasks' ? 'Syncing…' : 'Sync'}
+        </button>,
+      )}
       {row(
         'Ultrahuman ring',
         'pulse',
