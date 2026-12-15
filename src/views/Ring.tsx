@@ -124,7 +124,11 @@ export function RingDashboard() {
     )
   }
 
-  const sorted = [...rows].sort((a, b) => b.day.localeCompare(a.day))
+  const byDayMap = new Map<string, RingDay>()
+  ;[...rows]
+    .sort((a, b) => String(a.fetched_at || '').localeCompare(String(b.fetched_at || '')))
+    .forEach((r) => byDayMap.set(r.day, r))
+  const sorted = [...byDayMap.values()].sort((a, b) => b.day.localeCompare(a.day))
   const sleepNights = sorted.filter((r) => r.vals.sleep_hours != null || r.vals.recovery_index != null)
   const nights = sleepNights.length ? sleepNights : sorted
   const idx = Math.min(nightIdx, nights.length - 1)

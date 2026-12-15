@@ -206,10 +206,13 @@ function buildBedsideView_() {
 
 function buildReadinessSummary_() {
   try {
-    const rows = readSheet_('Ring_Days')
-      .map(r => ({ day: dayKey_(r.day), vals: r.vals || {} }))
+    const byDay = new Map();
+    readSheet_('Ring_Days')
+      .map(r => ({ day: dayKey_(r.day), vals: r.vals || {}, fetched_at: String(r.fetched_at || '') }))
       .filter(r => r.day && (r.vals.sleep_hours != null || r.vals.recovery_index != null))
-      .sort((a, b) => b.day.localeCompare(a.day));
+      .sort((a, b) => a.fetched_at.localeCompare(b.fetched_at))
+      .forEach(r => byDay.set(r.day, r));
+    const rows = Array.from(byDay.values()).sort((a, b) => b.day.localeCompare(a.day));
     if (!rows.length) return null;
     const latest = rows[0];
     const v = latest.vals;
@@ -722,60 +725,157 @@ function setupAutoSync() {
 // ==================== ULTRAHUMAN RING SYNC ====================
 
 function syncUltrahumanRing() {
-  const token = PropertiesService.getScriptProperties().getProperty('ULTRAHUMAN_TOKEN');
+  const props = PropertiesService.getScriptProperties();
+  const token = (props.getProperty('ULTRAHUMAN_TOKEN') || '').trim();
   if (!token) return { ok: true, setup: true, error: 'Set ULTRAHUMAN_TOKEN in Script Properties' };
+  const email = (props.getProperty('ULTRAHUMAN_EMAIL') || '').trim();
 
-  const days = [2, 1, 0].map(offset => {
+  const endpoints = [
+    UH_API,
+    'https://partner.ultrahuman.com/api/v1/metrics'
+  ];
+  const auths = [token, 'Bearer ' + token];
+  const combos = [];
+  endpoints.forEach(url => {
+    auths.forEach(auth => combos.push({ url: url, auth: auth }));
+  });
+
+  const days = [6, 5, 4, 3, 2, 1, 0].map(offset => {
     const d = new Date(Date.now() - offset * 86400000);
     return Utilities.formatDate(d, TZ, 'yyyy-MM-dd');
   });
 
+  let working = null;
   const saved = [];
-  for (const day of days) {
-    const res = UrlFetchApp.fetch(`${UH_API}?date=${day}`, {
-      headers: { Authorization: token.trim(), Accept: 'application/json' },
-      muteHttpExceptions: true
-    });
-    if (res.getResponseCode() !== 200) continue;
-    const body = JSON.parse(res.getContentText());
+  const results = [];
+
+  for (let i = 0; i < days.length; i++) {
+    const day = days[i];
+    const tries = working ? [working] : combos;
+    let body = null;
+    let lastErr = '';
+    let rateLimited = false;
+
+    for (let j = 0; j < tries.length; j++) {
+      const t = tries[j];
+      const url = `${t.url}?date=${encodeURIComponent(day)}${email ? '&email=' + encodeURIComponent(email) : ''}`;
+      const res = UrlFetchApp.fetch(url, {
+        headers: { Authorization: t.auth, Accept: 'application/json' },
+        muteHttpExceptions: true
+      });
+      const code = res.getResponseCode();
+      const text = res.getContentText() || '';
+      if (code === 200) {
+        if (!working) working = t;
+        try {
+          body = JSON.parse(text);
+          break;
+        } catch (err) {
+          lastErr = 'Invalid JSON from Ultrahuman';
+        }
+      } else if (code === 429) {
+        rateLimited = true;
+        lastErr = 'Rate limited by Ultrahuman API';
+        break;
+      } else {
+        lastErr = `HTTP ${code}${text ? ': ' + text.slice(0, 140) : ''}`;
+      }
+    }
+
+    if (rateLimited) {
+      results.push({ day: day, saved: false, note: lastErr });
+      break;
+    }
+    if (!body) {
+      results.push({ day: day, saved: false, note: lastErr || 'Fetch failed' });
+      if (i < days.length - 1) Utilities.sleep(350);
+      continue;
+    }
+
     const vals = normalizeUltrahuman_(body);
-    if (!vals.sleep_hours && !vals.hrv && !vals.steps) continue;
+    if (!('sleep_hours' in vals) && !('hrv' in vals) && !('steps' in vals)) {
+      results.push({ day: day, saved: false, note: 'not synced yet' });
+      if (i < days.length - 1) Utilities.sleep(350);
+      continue;
+    }
 
     upsertRingDay_(day, vals);
-    saved.push({ day: day, sleep_hours: vals.sleep_hours || null });
+    const shHours = vals.sleep_hours != null ? vals.sleep_hours : null;
+    saved.push({ day: day, sleep_hours: shHours });
+    results.push({ day: day, saved: true, sleep_hours: shHours });
+    if (i < days.length - 1) Utilities.sleep(350);
   }
-  return { ok: true, saved: saved };
+
+  const latestSaved = saved
+    .filter(s => s.sleep_hours != null)
+    .sort((a, b) => b.day.localeCompare(a.day))[0];
+  return {
+    ok: true,
+    saved: saved,
+    results: results,
+    latest: latestSaved ? latestSaved.day : null
+  };
 }
 
 function upsertRingDay_(day, vals) {
   const ss = SpreadsheetApp.getActiveSpreadsheet();
   const sh = ss.getSheetByName('Ring_Days');
-  const rows = readSheet_('Ring_Days');
   const dKey = dayKey_(day);
-  const idx = rows.findIndex(r => dayKey_(r.day) === dKey);
   const nowIso = new Date().toISOString();
 
-  if (idx >= 0) {
-    sh.getRange(idx + 2, 4, 1, 2).setValues([[JSON.stringify(vals), nowIso]]);
-  } else {
-    sh.appendRow([`rd-${dKey}`, dKey, 'ultrahuman', JSON.stringify(vals), nowIso]);
+  const ringData = sh.getDataRange().getValues();
+  const ringHeaders = ringData[0] || [];
+  const dayCol = ringHeaders.indexOf('day') >= 0 ? ringHeaders.indexOf('day') : 1;
+  const valsCol = ringHeaders.indexOf('vals') >= 0 ? ringHeaders.indexOf('vals') : 3;
+  const fetchedCol = ringHeaders.indexOf('fetched_at') >= 0 ? ringHeaders.indexOf('fetched_at') : 4;
+
+  const matches = [];
+  for (let i = 1; i < ringData.length; i++) {
+    if (dayKey_(ringData[i][dayCol]) === dKey) matches.push(i + 1);
   }
 
-  // Mirror headline metrics into Logs so daily charts work seamlessly
+  if (matches.length > 0) {
+    const keepRow = matches[0];
+    sh.getRange(keepRow, dayCol + 1).setNumberFormat('@').setValue(dKey);
+    sh.getRange(keepRow, valsCol + 1).setNumberFormat('@').setValue(JSON.stringify(vals));
+    sh.getRange(keepRow, fetchedCol + 1).setValue(nowIso);
+    for (let m = matches.length - 1; m >= 1; m--) {
+      sh.deleteRow(matches[m]);
+    }
+  } else {
+    const nextRow = Math.max(sh.getLastRow() + 1, 2);
+    if (nextRow > sh.getMaxRows()) sh.insertRowsAfter(sh.getMaxRows(), 1);
+    sh.getRange(nextRow, 1, 1, 4).setNumberFormat('@');
+    sh.getRange(nextRow, 1, 1, 5).setValues([[`rd-${dKey}`, dKey, 'ultrahuman', JSON.stringify(vals), nowIso]]);
+  }
+
+  // Mirror headline metrics into Logs using exact 1-based sheet row indices
   const metrics = readSheet_('Metrics');
   const logsSh = ss.getSheetByName('Logs');
-  const existingLogs = readSheet_('Logs');
-  const headline = ['sleep_hours', 'sleep_score', 'hrv', 'resting_hr', 'steps'];
+  const logsData = logsSh.getDataRange().getValues();
+  const logsHeaders = logsData[0] || [];
+  const valCol = logsHeaders.indexOf('value_num') >= 0 ? logsHeaders.indexOf('value_num') : 2;
+  const srcCol = logsHeaders.indexOf('source') >= 0 ? logsHeaders.indexOf('source') : 6;
+  const extCol = logsHeaders.indexOf('external_id') >= 0 ? logsHeaders.indexOf('external_id') : 7;
 
+  const logRowByExtId = {};
+  for (let i = 1; i < logsData.length; i++) {
+    const ext = String(logsData[i][extCol] || '').trim();
+    if (ext && !(ext in logRowByExtId)) {
+      logRowByExtId[ext] = { rowNum: i + 1, source: String(logsData[i][srcCol] || '') };
+    }
+  }
+
+  const headline = ['sleep_hours', 'sleep_score', 'hrv', 'resting_hr', 'steps'];
   for (const key of headline) {
     if (vals[key] == null) continue;
     const m = metrics.find(x => x.key === key);
     if (!m) continue;
-    const extId = `ring:${key}:${day}`;
-    const logIdx = existingLogs.findIndex(l => l.external_id === extId);
-    if (logIdx >= 0) {
-      if (existingLogs[logIdx].source !== 'fixed') {
-        logsSh.getRange(logIdx + 2, 3).setValue(vals[key]);
+    const extId = `ring:${key}:${dKey}`;
+    const hit = logRowByExtId[extId];
+    if (hit) {
+      if (hit.source !== 'fixed') {
+        logsSh.getRange(hit.rowNum, valCol + 1).setValue(vals[key]);
       }
     } else {
       logsSh.appendRow([
@@ -783,11 +883,12 @@ function upsertRingDay_(day, vals) {
         m.id,
         vals[key],
         '',
-        `${day}T17:00:00Z`,
+        `${dKey}T17:00:00Z`,
         '',
         'ring',
         extId
       ]);
+      logRowByExtId[extId] = { rowNum: logsSh.getLastRow(), source: 'ring' };
     }
   }
 }
@@ -960,6 +1061,7 @@ function upsertCheckin_(row) {
 
 function dayKey_(v) {
   if (v == null || v === '') return '';
+  if (v instanceof Date) return Utilities.formatDate(v, TZ, 'yyyy-MM-dd');
   return String(v).trim().slice(0, 10);
 }
 
@@ -988,45 +1090,137 @@ function jsonOut_(obj) {
 }
 
 function normalizeUltrahuman_(body) {
+  function num(x) {
+    if (typeof x === 'number' && Number.isFinite(x)) return x;
+    if (typeof x === 'string' && /^-?\d+(\.\d+)?$/.test(x.trim())) return Number(x);
+    return null;
+  }
+
+  function scalar(v, key) {
+    const n = num(v);
+    if (n != null) return n;
+    if (Array.isArray(v)) {
+      const xs = v
+        .map(p => num(p && typeof p === 'object' ? p.value : p))
+        .filter(x => x != null);
+      if (!xs.length) return null;
+      const sum = xs.reduce((a, b) => a + b, 0);
+      return /step/.test(key) ? sum : sum / xs.length;
+    }
+    if (!v || typeof v !== 'object') return null;
+    const keys = ['value', 'total', 'avg', 'average', 'score', 'minutes', 'seconds'];
+    for (let i = 0; i < keys.length; i++) {
+      const k = keys[i];
+      const n2 = num(v[k]);
+      if (n2 != null) return k === 'seconds' ? n2 / 60 : n2;
+    }
+    if (Array.isArray(v.values)) return scalar(v.values, key);
+    return null;
+  }
+
   const found = {};
-  function walk(node, depth) {
+  function collect(node, depth) {
     if (!node || typeof node !== 'object' || depth > 8) return;
-    if (Array.isArray(node)) { node.forEach(x => walk(x, depth + 1)); return; }
-    if (typeof node.type === 'string' && node.object) {
-      const o = node.object;
-      const v = o.total ?? o.value ?? o.avg ?? o.score ?? (o.seconds ? o.seconds / 60 : null);
-      if (typeof v === 'number' && !(node.type in found)) found[node.type] = v;
-      walk(o, depth + 1);
+    if (Array.isArray(node)) {
+      node.forEach(x => collect(x, depth + 1));
       return;
+    }
+    if (typeof node.type === 'string' && node.object !== undefined) {
+      const o = node.object;
+      let daily = null;
+      let multiDay = false;
+      if (o && Array.isArray(o.values) && o.day_start_timestamp != null) {
+        daily = o.values.find(p => p && p.timestamp === o.day_start_timestamp) || null;
+        multiDay = o.values.some(p => p && p.timestamp < o.day_start_timestamp);
+      }
+      const v = daily
+        ? num(daily.value)
+        : (multiDay && o.avg == null ? null : scalar(o, node.type));
+      if (v != null && !(node.type in found)) found[node.type] = v;
+      collect(node.object, depth + 1);
+      return;
+    }
+    if (typeof node.type === 'string' && node.object === undefined) {
+      const v = num(node.value);
+      if (v != null && !(node.type in found)) found[node.type] = v;
     }
     Object.keys(node).forEach(k => {
       const v = node[k];
-      if (typeof v === 'number' && !(k in found)) found[k] = v;
-      else if (v && typeof v === 'object') walk(v, depth + 1);
+      const s = scalar(v, k);
+      if (s != null && !(k in found)) found[k] = s;
+      if (v && typeof v === 'object') collect(v, depth + 1);
     });
   }
-  walk(body, 0);
-  const toH = x => (x == null ? null : x > 1440 ? +(x / 3600).toFixed(2) : x > 24 ? +(x / 60).toFixed(2) : +x.toFixed(2));
+
+  collect(body, 0);
+
+  function pick() {
+    for (let i = 0; i < arguments.length; i++) {
+      const n = arguments[i];
+      if (n in found) return found[n];
+    }
+    return null;
+  }
+
+  function hours(x) {
+    if (x == null) return null;
+    return x > 1440 ? x / 3600 : x > 24 ? x / 60 : x;
+  }
+
+  function r1(x, d) {
+    if (x == null) return null;
+    const dec = d == null ? 1 : d;
+    const mult = Math.pow(10, dec);
+    return Math.round(x * mult) / mult;
+  }
+
   const out = {
-    sleep_hours: toH(found.total_sleep ?? found.sleep_duration),
-    sleep_efficiency: found.sleep_efficiency ?? null,
-    time_in_bed_h: toH(found.time_in_bed),
-    sleep_score: found.sleep_score ?? null,
-    hrv: found.avg_sleep_hrv ?? found.hrv ?? null,
-    resting_hr: found.night_rhr ?? found.sleep_rhr ?? null,
-    sleep_hr: found.avg_sleep_hr ?? found.sleep_hr ?? null,
-    hr_avg: found.hr ?? found.hr_avg ?? null,
-    steps: found.steps ?? null,
-    active_minutes: found.active_minutes != null ? Math.round(found.active_minutes) : null,
-    deep_h: toH(found.deep_sleep),
-    rem_h: toH(found.rem_sleep),
-    light_h: toH(found.light_sleep),
-    temp_deviation: found.temp_deviation ?? found.skin_temperature_deviation ?? null,
-    recovery_index: found.recovery_index ?? null,
-    movement_index: found.movement_index ?? null,
-    vo2_max: found.vo2_max ?? null,
-    spo2: found.spo2 ?? null
+    sleep_hours: r1(hours(pick('total_sleep', 'total_duration_minutes', 'sleep_duration', 'total_sleep_minutes')), 2),
+    sleep_score: r1(pick('sleep_score')),
+    hrv: r1(pick('avg_sleep_hrv', 'sleep_hrv')),
+    resting_hr: r1(pick('night_rhr', 'sleep_rhr', 'night_resting_heart_rate', 'resting_hr')),
+    steps: r1(pick('steps', 'total_steps'), 0),
+    deep_h: r1(hours(pick('deep_sleep', 'deep_minutes')), 2),
+    rem_h: r1(hours(pick('rem_sleep', 'rem_minutes')), 2),
+    light_h: r1(hours(pick('light_sleep', 'light_minutes')), 2),
+    time_in_bed_h: r1(hours(pick('time_in_bed')), 2),
+    sleep_hr: r1(pick('avg_hr', 'avg_sleep_hr', 'sleep_hr')),
+    sleep_efficiency: r1(pick('sleep_efic', 'sleep_efficiency', 'efficiency')),
+    recovery_index: r1(pick('recovery_index', 'recovery_score', 'recovery')),
+    movement_index: r1(pick('movement_index')),
+    vo2_max: r1(pick('vo2_max')),
+    temp_deviation: r1(pick('temperature_deviation', 'temp_deviation', 'skin_temperature_deviation'), 2),
+    spo2: r1(pick('spo2')),
+    active_minutes: r1(pick('active_minutes'), 0),
+    hr_avg: r1(pick('hr', 'heart_rate', 'hr_avg'))
   };
-  Object.keys(out).forEach(k => { if (out[k] == null) delete out[k]; });
+
+  if (out.steps === 0) delete out.steps;
+
+  const sane = {
+    sleep_hours: [0.5, 16],
+    deep_h: [0, 8],
+    rem_h: [0, 8],
+    light_h: [0, 14],
+    time_in_bed_h: [0.5, 18],
+    sleep_score: [0, 100],
+    hrv: [5, 300],
+    resting_hr: [25, 130],
+    steps: [0, 100000],
+    sleep_efficiency: [0, 100],
+    recovery_index: [0, 100],
+    movement_index: [0, 100],
+    vo2_max: [10, 90],
+    spo2: [70, 100],
+    temp_deviation: [-5, 5]
+  };
+
+  Object.keys(out).forEach(k => {
+    const x = out[k];
+    if (x == null || (sane[k] && (x < sane[k][0] || x > sane[k][1]))) {
+      delete out[k];
+    }
+  });
+
   return out;
 }
