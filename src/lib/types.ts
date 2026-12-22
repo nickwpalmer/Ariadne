@@ -124,3 +124,29 @@ export type CourseMeta = {
   syllabus_url?: string
   links?: { label: string; url: string }[]
 }
+
+export type FileRedundancy = {
+  id: string
+  logged_at: string | null
+  source_location: string | null
+  source_name: string | null
+  source_url: string | null
+  copy_location: string | null
+  copy_name: string | null
+  copy_url: string | null
+  category: string | null
+  status: 'pending_review' | 'kept_both' | 'reviewed' | string
+  notes: string | null
+}
+
+export type VehicleSpecs = {
+  year?: string | null
+  make?: string | null
+  model?: string | null
+  trim?: string | null
+  vin?: string | null
+  plate?: string | null
+  registration_expires?: string | null
+  color?: string | null
+}
+

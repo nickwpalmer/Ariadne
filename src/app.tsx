@@ -422,7 +422,7 @@ export function App() {
         } else {
           setState({ loaded: true })
         }
-        toast(msg)
+        toast(msg, 'error')
       })
     } else {
       setState({ connected: false, ready: true })

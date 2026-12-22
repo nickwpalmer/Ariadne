@@ -23,6 +23,7 @@ export type RowTable =
   | 'edu_courses'
   | 'ring_days'
   | 'feedback'
+  | 'file_redundancies'
 
 type Row = { id: string | number } & Record<string, unknown>
 const cache = new Map<RowTable, Row[]>()
@@ -44,6 +45,7 @@ const ORDER: Record<RowTable, [string, boolean]> = {
   edu_courses: ['term_order', true],
   ring_days: ['day', false],
   feedback: ['created_at', false],
+  file_redundancies: ['logged_at', false],
 }
 
 const DATE_FIELDS = ['day', 'expires_on', 'done_on', 'started_on', 'finished_on', 'starts_on', 'ends_on', 'deadline', 'decision_on', 'acquired_on']
@@ -116,7 +118,7 @@ export function loadRows(t: RowTable, force = false) {
       set(t, sortRows(t, normalized), true)
     } catch (e) {
       if (!cache.has(t)) {
-        toast(`Couldn’t load: ${(e as Error).message}`)
+        toast(`Couldn’t load: ${(e as Error).message}`, 'error')
         set(t, [], false)
       }
     }
@@ -148,7 +150,7 @@ export async function addRow<T extends Record<string, unknown>>(t: RowTable, row
     await enqueueOrSend('insert', { table: t, row: full })
   } catch (e) {
     set(t, (cache.get(t) ?? []).filter((r) => r.id !== full.id))
-    toast(`Couldn’t save: ${(e as Error).message}`)
+    toast(`Couldn’t save: ${(e as Error).message}`, 'error')
     throw e
   }
   return full
@@ -162,7 +164,7 @@ export async function patchRow(t: RowTable, id: string | number, patch: Record<s
     await enqueueOrSend('update', { table: t, id, patch })
   } catch (e) {
     if (prev) set(t, (cache.get(t) ?? []).map((r) => (r.id === id ? prev : r)))
-    toast(`Couldn’t save: ${(e as Error).message}`)
+    toast(`Couldn’t save: ${(e as Error).message}`, 'error')
     throw e
   }
 }
@@ -175,7 +177,7 @@ export async function dropRow(t: RowTable, id: string | number) {
     await enqueueOrSend('delete', { table: t, id })
   } catch (e) {
     set(t, prev)
-    toast(`Couldn’t delete: ${(e as Error).message}`)
+    toast(`Couldn’t delete: ${(e as Error).message}`, 'error')
     throw e
   }
 }

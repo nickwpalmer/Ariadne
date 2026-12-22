@@ -20,7 +20,7 @@ type State = Data & {
   ready: boolean
   loaded: boolean
   demo: boolean
-  toast: { id: number; text: string; undo?: () => void } | null
+  toast: { id: number; text: string; tone?: 'ok' | 'error' | 'info'; undo?: () => void } | null
   /** Capture sheet: false, true, or the mode to open it in. */
   capture: boolean | 'task' | 'journal' | 'note' | 'mood'
   /** Person sheet: the id of the person to show, from anywhere their name appears. */
@@ -81,10 +81,19 @@ export function useStore<T>(pick: (s: State) => T): T {
 }
 
 let toastTimer: number | undefined
-export function toast(text: string, undo?: () => void) {
+export function toast(text: string, arg?: (() => void) | 'ok' | 'error' | 'info') {
   window.clearTimeout(toastTimer)
-  setState({ toast: { id: Date.now(), text, undo } })
-  toastTimer = window.setTimeout(() => setState({ toast: null }), undo ? 5000 : 2800)
+  const undo = typeof arg === 'function' ? arg : undefined
+  const tone: 'ok' | 'error' | 'info' =
+    typeof arg === 'string'
+      ? arg
+      : undo
+        ? 'ok'
+        : /^(couldn['’]t|could not|failed|error|unauthorized|cannot read)/i.test(text.trim())
+          ? 'error'
+          : 'ok'
+  setState({ toast: { id: Date.now(), text, tone, undo } })
+  toastTimer = window.setTimeout(() => setState({ toast: null }), undo ? 5000 : tone === 'error' ? 4800 : 2800)
 }
 
 export const areaById = (id: string | null | undefined) => state.areas.find((a) => a.id === id)

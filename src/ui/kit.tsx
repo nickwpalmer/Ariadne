@@ -7,7 +7,7 @@ import { goBack, isTabRoot, parentOf, replaceRoute } from '../lib/nav'
 import { haptic } from '../lib/haptics'
 
 /** Bottom sheet on phones, centered card on wide screens. Esc closes. */
-export function Sheet({ open, onClose, children, title, wide }: { open: boolean; onClose: () => void; children: ComponentChildren; title?: string; wide?: boolean }) {
+export function Sheet({ open, onClose, children, title, wide, drawer }: { open: boolean; onClose: () => void; children: ComponentChildren; title?: string; wide?: boolean; drawer?: boolean }) {
   const [shown, setShown] = useState(open)
   const [leaving, setLeaving] = useState(false)
   useEffect(() => {
@@ -43,7 +43,7 @@ export function Sheet({ open, onClose, children, title, wide }: { open: boolean;
   return createPortal(
     <>
       <div class={`scrim ${leaving ? 'out' : ''}`} onClick={onClose} />
-      <div class={`sheet ${wide ? 'wide' : ''} ${leaving ? 'out' : ''}`} role="dialog" aria-modal="true" onTouchStart={onTouchStart} onTouchMove={onTouchMove} onTouchEnd={onTouchEnd}>
+      <div class={`sheet ${wide ? 'wide' : ''} ${drawer ? 'drawer' : ''} ${leaving ? 'out' : ''}`} role="dialog" aria-modal="true" onTouchStart={onTouchStart} onTouchMove={onTouchMove} onTouchEnd={onTouchEnd}>
         <div class="grabber" />
         {title && <div class="sheet-h"><h2>{title}</h2><button class="icon-btn sm" aria-label="Close" onClick={onClose}><Icon name="x" size={18} /></button></div>}
         {children}
@@ -128,11 +128,17 @@ export function ProgressRing({
 export function Toast() {
   const t = useStore((s) => s.toast)
   if (!t) return null
+  const isErr = t.tone === 'error'
   return (
-    <div class="toast" key={t.id} role="status">
-      {!t.undo && <Icon name="check" size={16} />}
+    <div class={`toast ${isErr ? 'is-error' : ''}`} key={t.id} role={isErr ? 'alert' : 'status'} aria-live={isErr ? 'assertive' : 'polite'}>
+      {isErr ? <Icon name="alert" size={16} /> : !t.undo && <Icon name="check" size={16} />}
       <span>{t.text}</span>
-      {t.undo && <button onClick={() => { t.undo!(); setState({ toast: null }) }}>Undo</button>}
+      {t.undo && <button type="button" onClick={() => { t.undo!(); setState({ toast: null }) }}>Undo</button>}
+      {isErr && !t.undo && (
+        <button type="button" class="toast-x" aria-label="Dismiss" onClick={() => setState({ toast: null })}>
+          <Icon name="x" size={14} />
+        </button>
+      )}
     </div>
   )
 }

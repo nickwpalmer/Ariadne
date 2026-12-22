@@ -151,7 +151,7 @@ export function syncAll(quiet = false) {
       hideTimer = window.setTimeout(() => setState({ sync: null }), 7000)
     })
     .catch(() => {
-      if (!quiet) toast('Couldn’t sync. Check your connection.')
+      if (!quiet) toast('Couldn’t sync. Check your connection.', 'error')
     })
     .finally(() => {
       running = null

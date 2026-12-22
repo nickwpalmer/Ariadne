@@ -361,7 +361,7 @@ export async function insert<T extends Record<string, unknown>>(t: Table, row: T
     await send('insert', { table: t, row: full })
   } catch (e) {
     put(t, list(t).filter((r) => r.id !== full.id))
-    toast(`Couldn’t save: ${(e as Error).message}`)
+    toast(`Couldn’t save: ${(e as Error).message}`, 'error')
     throw e
   }
   return full
@@ -375,7 +375,7 @@ export async function update(t: Table, id: string, patch: Record<string, unknown
     await send('update', { table: t, id, patch })
   } catch (e) {
     if (prev) put(t, list(t).map((r) => (r.id === id ? prev : r)))
-    toast(`Couldn’t save: ${(e as Error).message}`)
+    toast(`Couldn’t save: ${(e as Error).message}`, 'error')
     throw e
   }
 }
@@ -388,7 +388,7 @@ export async function remove(t: Table, id: string) {
     await send('delete', { table: t, id })
   } catch (e) {
     if (prev) put(t, [...list(t), prev])
-    toast(`Couldn’t delete: ${(e as Error).message}`)
+    toast(`Couldn’t delete: ${(e as Error).message}`, 'error')
     throw e
   }
 }
@@ -400,7 +400,7 @@ export async function restore(t: Table, row: Row) {
   try {
     await send('insert', { table: t, row })
   } catch (e) {
-    toast((e as Error).message)
+    toast((e as Error).message, 'error')
   }
 }
 
@@ -441,7 +441,7 @@ export async function createCalEvent(input: {
     return optimistic
   } catch (e) {
     setState({ events: getState().events.filter((e) => e.id !== tempId) })
-    toast(`Couldn’t save event: ${(e as Error).message}`)
+    toast(`Couldn’t save event: ${(e as Error).message}`, 'error')
     throw e
   }
 }
@@ -467,7 +467,7 @@ export async function updateCalEvent(
     }
   } catch (e) {
     if (prev) setState({ events: getState().events.map((ev) => (ev.id === id ? prev : ev)) })
-    toast(`Couldn’t update event: ${(e as Error).message}`)
+    toast(`Couldn’t update event: ${(e as Error).message}`, 'error')
     throw e
   }
 }
@@ -480,7 +480,7 @@ export async function deleteCalEvent(id: string, calendar: string) {
     await send('delete_event', { id, calendar })
   } catch (e) {
     if (prev) setState({ events: [...getState().events, prev].sort((a, b) => a.starts_at.localeCompare(b.starts_at)) })
-    toast(`Couldn’t delete event: ${(e as Error).message}`)
+    toast(`Couldn’t delete event: ${(e as Error).message}`, 'error')
     throw e
   }
 }
@@ -548,7 +548,7 @@ export async function saveCheckin(c: Checkin) {
   try {
     await send('upsert_checkin', { row: { ...rest, id: row.id } })
   } catch (e) {
-    toast(`Couldn’t save: ${(e as Error).message}`)
+    toast(`Couldn’t save: ${(e as Error).message}`, 'error')
     throw e
   }
 }
@@ -575,7 +575,7 @@ export async function saveWeeklyReview(
       },
     })
   } catch (e) {
-    toast(`Couldn’t save: ${(e as Error).message}`)
+    toast(`Couldn’t save: ${(e as Error).message}`, 'error')
     throw e
   }
 }
@@ -660,7 +660,7 @@ export function setDaily(m: Metric, day: string, value: number | null, text?: st
           })
         }
       } catch (e) {
-        toast(`Couldn’t save ${m.name.toLowerCase()}: ${(e as Error).message}`)
+        toast(`Couldn’t save ${m.name.toLowerCase()}: ${(e as Error).message}`, 'error')
       } finally {
         inflight--
       }

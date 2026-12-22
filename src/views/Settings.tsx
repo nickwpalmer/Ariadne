@@ -50,7 +50,7 @@ function MetricEditor({ open, metric, onClose }: { open: boolean; metric: Metric
       })
       onClose()
     } catch (e) {
-      toast((e as Error).message)
+      toast((e as Error).message, 'error')
     }
   }
   return (
@@ -136,7 +136,7 @@ function AreaEditor({ open, area, onClose }: { open: boolean; area: Area | null;
       await saveArea({ id: f.id, name: f.name.trim(), color: f.color ?? null, archived: !!f.archived })
       onClose()
     } catch (e) {
-      toast((e as Error).message)
+      toast((e as Error).message, 'error')
     }
   }
   return (
@@ -461,7 +461,7 @@ function Connections() {
     const t = token.trim()
     const u = url.trim() || DEFAULT_GAS_URL
     if (!t) {
-      toast('Enter an API token')
+      toast('Enter an API token', 'error')
       return
     }
     setBusy(true)
@@ -472,7 +472,7 @@ function Connections() {
       setEditing(false)
       toast('Connection updated')
     } catch (err) {
-      toast((err as Error).message)
+      toast((err as Error).message, 'error')
     } finally {
       setBusy(false)
     }

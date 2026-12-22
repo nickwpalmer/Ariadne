@@ -83,7 +83,7 @@ export function SyncRing() {
       toast(msg)
       if (st === 'off') location.hash = '#/help/ring'
     } catch (e) {
-      toast(`Couldn’t reach the ring sync: ${(e as Error).message}`)
+      toast(`Couldn’t reach the ring sync: ${(e as Error).message}`, 'error')
     } finally {
       setBusy(false)
     }

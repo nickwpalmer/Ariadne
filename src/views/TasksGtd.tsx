@@ -283,7 +283,7 @@ export function GoogleTasksSyncButton() {
       const [, msg] = await syncGoogleTasks()
       toast(msg || 'Synced Google Tasks widget')
     } catch (e) {
-      toast(`Tasks sync: ${(e as Error).message}`)
+      toast(`Tasks sync: ${(e as Error).message}`, 'error')
     } finally {
       setBusy(false)
     }

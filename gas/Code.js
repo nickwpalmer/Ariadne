@@ -52,7 +52,35 @@ const TABLE_SHEETS = {
   edu_courses: 'Edu_Courses',
   ring_days: 'Ring_Days',
   logs: 'Logs',
-  feedback: 'Feedback'
+  feedback: 'Feedback',
+  file_redundancies: 'File_Redundancies'
+};
+
+const DEFAULT_SHEET_HEADERS = {
+  Config: ['id', 'display_name', 'timezone', 'settings'],
+  Areas: ['id', 'key', 'name', 'color', 'icon', 'sort', 'archived'],
+  Metrics: ['id', 'area_id', 'key', 'name', 'kind', 'unit', 'role', 'target', 'target_period', 'higher_is_better', 'icon', 'sort', 'active', 'show_today'],
+  Tasks: ['id', 'area_id', 'goal_id', 'parent_id', 'title', 'notes', 'status', 'priority', 'due_date', 'due_time', 'scheduled_for', 'recurrence', 'tags', 'source', 'completed_at', 'created_at', 'updated_at'],
+  Checkins: ['id', 'kind', 'day', 'mood', 'energy', 'stress', 'focus', 'sleep_quality', 'intention', 'top_three', 'gratitude', 'win', 'lesson', 'reflection', 'data', 'created_at', 'updated_at'],
+  Goals: ['id', 'area_id', 'title', 'why', 'status', 'target_date', 'suggested', 'next_step', 'progress', 'sort', 'horizon', 'created_at', 'updated_at'],
+  Journal: ['id', 'area_id', 'title', 'body', 'mood', 'tags', 'author', 'occurred_at', 'created_at', 'updated_at'],
+  Notes: ['id', 'area_id', 'title', 'body', 'pinned', 'tags', 'created_at', 'updated_at'],
+  Records: ['id', 'asset_id', 'name', 'category', 'issuer', 'details', 'location', 'link', 'login_hint', 'expires_on', 'renews', 'pinned', 'notes'],
+  Assets: ['id', 'name', 'kind', 'tag', 'details', 'inventory_list', 'notes', 'sort', 'meta'],
+  Asset_Logs: ['id', 'asset_id', 'done_on', 'what', 'miles', 'cost', 'where_done', 'notes'],
+  Books: ['id', 'title', 'author', 'status', 'rating', 'pages', 'current_page', 'started_on', 'finished_on', 'notes', 'sort', 'created_at', 'updated_at'],
+  People: ['id', 'name', 'relation', 'birthday', 'contact_every_days', 'last_contact', 'notes', 'phone', 'email', 'org', 'created_at', 'updated_at'],
+  Inventories: ['id', 'list', 'name', 'qty', 'category', 'location', 'value', 'acquired_on', 'notes', 'created_at', 'updated_at'],
+  Courses: ['id', 'code', 'name', 'term', 'credits', 'instructor', 'meets', 'status', 'grade', 'starts_on', 'ends_on', 'sort', 'meta'],
+  Degree_Reqs: ['id', 'program', 'group', 'title', 'credits', 'status', 'course_code', 'notes', 'sort'],
+  Scholarships: ['id', 'name', 'provider', 'amount', 'deadline', 'status', 'decision_on', 'url', 'notes'],
+  Key_Dates: ['id', 'title', 'day', 'kind', 'term', 'done', 'notes'],
+  Edu_Schools: ['id', 'name', 'kind', 'city', 'state', 'status', 'started_on', 'ends_on', 'gpa', 'notes', 'sort'],
+  Edu_Courses: ['id', 'school_id', 'term', 'term_order', 'code', 'title', 'credits', 'grade', 'status', 'notes'],
+  Ring_Days: ['id', 'day', 'source', 'vals', 'fetched_at'],
+  Logs: ['id', 'metric_id', 'value_num', 'value_text', 'occurred_at', 'note', 'source', 'external_id'],
+  Feedback: ['id', 'status', 'kind', 'route', 'context', 'message', 'resolution', 'created_at', 'updated_at'],
+  File_Redundancies: ['id', 'logged_at', 'source_location', 'source_name', 'source_url', 'copy_location', 'copy_name', 'copy_url', 'category', 'status', 'notes']
 };
 
 const JSON_COLS = new Set(['settings', 'tags', 'top_three', 'gratitude', 'data', 'vals', 'meta', 'context']);
@@ -818,8 +846,7 @@ function syncUltrahumanRing() {
 }
 
 function upsertRingDay_(day, vals) {
-  const ss = SpreadsheetApp.getActiveSpreadsheet();
-  const sh = ss.getSheetByName('Ring_Days');
+  const sh = getOrCreateSheet_('Ring_Days');
   const dKey = dayKey_(day);
   const nowIso = new Date().toISOString();
 
@@ -851,7 +878,7 @@ function upsertRingDay_(day, vals) {
 
   // Mirror headline metrics into Logs using exact 1-based sheet row indices
   const metrics = readSheet_('Metrics');
-  const logsSh = ss.getSheetByName('Logs');
+  const logsSh = getOrCreateSheet_('Logs');
   const logsData = logsSh.getDataRange().getValues();
   const logsHeaders = logsData[0] || [];
   const valCol = logsHeaders.indexOf('value_num') >= 0 ? logsHeaders.indexOf('value_num') : 2;
@@ -908,7 +935,7 @@ function importHistoricalFromDrive() {
     ringCount++;
   }
 
-  const logsSh = SpreadsheetApp.getActiveSpreadsheet().getSheetByName('Logs');
+  const logsSh = getOrCreateSheet_('Logs');
   const existingIds = new Set(readSheet_('Logs').map(l => l.id));
   let logCount = 0;
   for (const l of (data.logs || [])) {
@@ -945,9 +972,7 @@ function importJournalAndNotesFromDrive() {
 }
 
 function importTabFromExport_(sheetName, items) {
-  const ss = SpreadsheetApp.getActiveSpreadsheet();
-  const sh = ss.getSheetByName(sheetName);
-  if (!sh) throw new Error('Sheet not found: ' + sheetName);
+  const sh = getOrCreateSheet_(sheetName);
   const headers = sh.getRange(1, 1, 1, sh.getLastColumn()).getValues()[0];
   const existingIds = new Set(readSheet_(sheetName).map(r => String(r.id || '')).filter(Boolean));
 
@@ -979,6 +1004,42 @@ function importTabFromExport_(sheetName, items) {
 
 // ==================== GENERIC SHEET CRUD ====================
 
+function getOrCreateSheet_(sheetName, expectedHeaders) {
+  const ss = SpreadsheetApp.getActiveSpreadsheet();
+  let sh = ss.getSheetByName(sheetName);
+  const defaults = expectedHeaders || DEFAULT_SHEET_HEADERS[sheetName] || ['id', 'created_at', 'updated_at'];
+  if (!sh) {
+    sh = ss.insertSheet(sheetName);
+  }
+  if (sh.getLastRow() === 0 || sh.getLastColumn() === 0) {
+    if (sh.getMaxColumns() < defaults.length) {
+      sh.insertColumnsAfter(sh.getMaxColumns(), defaults.length - sh.getMaxColumns());
+    }
+    sh.getRange(1, 1, 1, defaults.length).setValues([defaults]).setFontWeight('bold');
+    if (typeof sh.setFrozenRows === 'function') sh.setFrozenRows(1);
+  }
+  return sh;
+}
+
+function ensureSheetColumns_(sh, sheetName, rowObj) {
+  const lastCol = Math.max(sh.getLastColumn(), 0);
+  const headers = lastCol > 0 ? sh.getRange(1, 1, 1, lastCol).getValues()[0].slice() : [];
+  const defaults = DEFAULT_SHEET_HEADERS[sheetName] || [];
+  if (!rowObj || typeof rowObj !== 'object' || !defaults.length) return headers;
+
+  const missing = defaults.filter(col => !headers.includes(col) && Object.prototype.hasOwnProperty.call(rowObj, col) && rowObj[col] !== undefined);
+  if (missing.length > 0) {
+    const startCol = headers.length + 1;
+    const neededCols = headers.length + missing.length;
+    if (neededCols > sh.getMaxColumns()) {
+      sh.insertColumnsAfter(sh.getMaxColumns(), neededCols - sh.getMaxColumns());
+    }
+    sh.getRange(1, startCol, 1, missing.length).setValues([missing]).setFontWeight('bold');
+    missing.forEach(c => headers.push(c));
+  }
+  return headers;
+}
+
 function readSheet_(sheetName) {
   const sh = SpreadsheetApp.getActiveSpreadsheet().getSheetByName(sheetName);
   if (!sh) return [];
@@ -1002,9 +1063,9 @@ function readSheet_(sheetName) {
 function insertRow_(table, row) {
   const sheetName = TABLE_SHEETS[table];
   if (!sheetName) throw new Error('Unknown table: ' + table);
-  const sh = SpreadsheetApp.getActiveSpreadsheet().getSheetByName(sheetName);
-  const headers = sh.getRange(1, 1, 1, sh.getLastColumn()).getValues()[0];
+  const sh = getOrCreateSheet_(sheetName);
   const rec = Object.assign({ id: Utilities.getUuid(), created_at: new Date().toISOString(), updated_at: new Date().toISOString() }, row);
+  const headers = ensureSheetColumns_(sh, sheetName, rec);
   const values = headers.map(h => serializeCell_(h, rec[h]));
   const nextRow = Math.max(sh.getLastRow() + 1, 2);
   if (nextRow > sh.getMaxRows()) sh.insertRowsAfter(sh.getMaxRows(), nextRow - sh.getMaxRows());
@@ -1018,14 +1079,16 @@ function insertRow_(table, row) {
 function updateRow_(table, id, patch) {
   const sheetName = TABLE_SHEETS[table];
   if (!sheetName) throw new Error('Unknown table: ' + table);
-  const sh = SpreadsheetApp.getActiveSpreadsheet().getSheetByName(sheetName);
+  const sh = getOrCreateSheet_(sheetName);
+  const updated = Object.assign({}, patch, { updated_at: new Date().toISOString() });
+  const headers = ensureSheetColumns_(sh, sheetName, updated);
   const data = sh.getDataRange().getValues();
-  const headers = data[0];
+  if (data.length < 2) throw new Error('Row not found');
   const idCol = headers.indexOf('id');
+  if (idCol < 0) throw new Error('Missing id column in ' + sheetName);
   const rowIdx = data.findIndex((r, i) => i > 0 && String(r[idCol]) === String(id));
   if (rowIdx < 0) throw new Error('Row not found');
 
-  const updated = Object.assign({}, patch, { updated_at: new Date().toISOString() });
   headers.forEach((h, c) => {
     if (h !== 'id' && h in updated) {
       const val = serializeCell_(h, updated[h]);
@@ -1041,8 +1104,10 @@ function deleteRow_(table, id) {
   const sheetName = TABLE_SHEETS[table];
   if (!sheetName) throw new Error('Unknown table: ' + table);
   const sh = SpreadsheetApp.getActiveSpreadsheet().getSheetByName(sheetName);
+  if (!sh || sh.getLastRow() < 2) return { ok: true };
   const data = sh.getDataRange().getValues();
   const idCol = data[0].indexOf('id');
+  if (idCol < 0) return { ok: true };
   const rowIdx = data.findIndex((r, i) => i > 0 && String(r[idCol]) === String(id));
   if (rowIdx > 0) sh.deleteRow(rowIdx + 1);
   return { ok: true };
