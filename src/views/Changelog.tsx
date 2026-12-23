@@ -78,7 +78,7 @@ export function ChangelogModal({ ready }: { ready: boolean }) {
               <span class="pill" style="--c:var(--lilac)">
                 Updated to {APP_VERSION}
               </span>
-              <h2 style="margin:4px 0 0;font-size:20px">What’s new in Life System</h2>
+              <h2 style="margin:4px 0 0;font-size:20px">What’s new in Ariadne</h2>
             </div>
           </div>
           <button type="button" class="icon-btn sm" aria-label="Close" onClick={dismiss}>

@@ -1,8 +1,8 @@
 /**
  * App version & automatic "What's New" changelog shown once after updates.
  */
-export const APP_VERSION = 'v3.0'
-const SEEN_KEY = 'life_v3_seen_version'
+export const APP_VERSION = 'v4.0'
+const SEEN_KEY = 'ariadne_seen_version'
 
 export type ChangelogRelease = {
   version: string
@@ -12,6 +12,29 @@ export type ChangelogRelease = {
 }
 
 export const CHANGELOG: ChangelogRelease[] = [
+  {
+    version: 'v4.0',
+    date: 'Dec 23, 2026',
+    headline: 'Ariadne rebrand, Atlas mind-map archive viewer & live Drive Vault sync',
+    sections: [
+      {
+        title: 'Atlas — Interactive Drive Archive Viewer',
+        items: [
+          'Explore My Drive › Ariadne in a nested Mind Map (with zoom, pan, and expandable branches) or switch to fast mobile Tree view.',
+          'Browse any folder, search across Ariadne, open files directly in Google Drive, upload PDFs/photos straight into Records, create standalone reference Google Docs, and triage Inbox drops without ever auto-deleting.',
+          'Every file change automatically regenerates Ariadne / System & Admin / System Index.md.',
+        ],
+      },
+      {
+        title: 'Yearly Journal, Records & Streamlined Calendars',
+        items: [
+          'Journal entries now mirror directly to Ariadne / Records / Journal / <YYYY> Journal (auto-rolling over each January 1).',
+          'Records cards link straight to their real Google Drive files & folders, plus an integrated Drive file picker inside the Record editor.',
+          'Calendars streamlined to Main, Classes, and live read-only Connecteam shifts across web, mobile, and Echo Show 5 bedside.',
+        ],
+      },
+    ],
+  },
   {
     version: 'v3.0',
     date: 'Dec 15, 2026',

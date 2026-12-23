@@ -1,18 +1,19 @@
 import { Inventories } from './Inventory'
 import { AssetsStrip, VehicleSpecsSheet, deriveVehicleSpecs, type Asset } from './Assets'
+import { DriveFilePickerSheet } from './Atlas'
 import { useEffect, useState } from 'preact/hooks'
 import { useRows, addRow, patchRow, dropRow, registerDemo } from '../lib/rows'
-import { toast } from '../lib/store'
-import { daysUntil, fmtShort, fromKey, inDays } from '../lib/dates'
+import { toast, useStore } from '../lib/store'
+import { daysUntil, fmtShort, fromKey, inDays, relTime } from '../lib/dates'
 import type { FileRedundancy } from '../lib/types'
 import { Icon } from '../ui/icons'
 import { Sheet, PageHead, Switch, haptic, type Hub } from '../ui/kit'
 
 /**
  * Records: the documents and facts you need to find fast (insurance, permits, car, taxes, IDs, leases).
- * Overview cards stay glanceable (title, category/issuer, expiry/renewal, quick open link).
+ * Overview cards stay glanceable (title, category/issuer, expiry/renewal, direct Google Drive open link).
  * Secondary fields (details, notes, location, login hints, full URLs) live in the detail drawer.
- * Copy-never-move rule: leave originals where Nick expects them; copy into Google Drive › Life System / Records and link the copy.
+ * Unified vault: all files live inside Google Drive › Ariadne / Records (zero auto-deletes).
  */
 export type Rec = {
   id: string; name: string; category: string; issuer: string | null; details: string | null; location: string | null
@@ -91,27 +92,26 @@ function TextWithLinks({ text }: { text: string }) {
 }
 
 registerDemo('records', () => [
-  { id: 'r1', name: 'Health insurance (2027)', category: 'insurance', issuer: 'Priority Health', details: 'MyPriority Essential Bronze (HMO, HSA-eligible, Plan ID: 29698MI0541258). $214.78/mo after $141/mo APTC. Deductible $9,000 / OOPM $12,000. Effective 2027-01-01. Phone: 1-800-528-8762.', location: 'member.priorityhealth.com / healthcare.gov', link: 'https://member.priorityhealth.com/login', login_hint: 'Member account setup once ID arrives', expires_on: inDays(374), renews: true, notes: 'Keep prior end-of-coverage letter on file. See Notes tab for 2027 income watchlist.', pinned: true },
-  { id: 'r2', name: 'WSU Parking Pass (Winter 2027 — Structure 2)', category: 'permit', issuer: 'Wayne State University Parking & Transportation', details: 'Student Parking for Winter 2027 Non-Premium [DPONL18694]. Facility: P46-PS2-Structure 2. Vehicle: 2015 Ford (Plate 3NSG82). Paid $230.00 (CC Receipt #3521867).', location: 'Google Drive: Life System / Records', link: 'https://drive.google.com/file/d/example-ps2/view', login_hint: 'wayne.t2hosted.com (WSU AccessID)', expires_on: inDays(135), renews: false, notes: 'Printable permit: https://wayne.t2hosted.com/cmn/viewPrintablePermit.aspx | Service Center: (313) 577-2273', pinned: true, asset_id: 'as1' },
-  { id: 'r3', name: 'Car insurance', category: 'insurance', issuer: 'Progressive', details: 'Michigan Auto policy (6-month lump sum ~$692). Current term Jul 14, 2026 to Jan 14, 2027.', location: 'Progressive app (declarations page)', link: null, login_hint: null, expires_on: inDays(23), renews: true, notes: 'Renews every 6 months.', pinned: false, asset_id: 'as1' },
-  { id: 'r4', name: 'Renters insurance', category: 'insurance', issuer: 'Lemonade', details: 'Elizabeth Lake Estates apartment ($174/yr).', location: 'Lemonade app', link: null, login_hint: null, expires_on: inDays(280), renews: true, notes: 'Annual renewal.', pinned: false, asset_id: 'as2' },
-  { id: 'r5', name: 'Dental membership plan (planned)', category: 'insurance', issuer: 'Fienman Dental PLLC (Clerri LLC)', details: 'Adult Complete (14+): $33/mo or $396/yr. Includes 2 cleanings, 2 exams, 2 fluoride, X-rays, and 15% off in-office procedures. NOT insurance.', location: 'member.clerri.com', link: 'https://member.clerri.com/?slug=KW9E', login_hint: 'Enroll ~June 2027 when booking next cleaning.', expires_on: null, renews: false, notes: 'Annual contract with auto-renewal.', pinned: false },
-  { id: 'r6', name: 'Driver’s license', category: 'identity', issuer: 'Secretary of State', details: null, location: 'Wallet', link: null, login_hint: null, expires_on: inDays(-3), renews: true, notes: null, pinned: false },
+  { id: 'r1', name: 'Health insurance', category: 'insurance', issuer: 'Sample Health Plan', details: 'Bronze HSA-eligible plan. Effective Jan 1.', location: 'Google Drive: Ariadne / Records / Health & Medical / Health Insurance', link: 'https://drive.google.com/drive/folders/demo-hins', login_hint: 'Member portal', expires_on: inDays(365), renews: true, notes: 'Plan summary PDF saved in Drive.', pinned: true },
+  { id: 'r2', name: 'Campus Parking Pass', category: 'permit', issuer: 'University Parking', details: 'Semester Structure Pass.', location: 'Google Drive: Ariadne / Records / Home & Auto / Vehicle', link: 'https://drive.google.com/file/d/demo-pass/view', login_hint: 'Campus parking portal', expires_on: inDays(135), renews: false, notes: 'Receipt archived in Vehicle folder.', pinned: true, asset_id: 'as1' },
+  { id: 'r3', name: 'Car insurance', category: 'insurance', issuer: 'Auto Mutual', details: '6-month auto policy.', location: 'Google Drive: Ariadne / Records / Home & Auto / Vehicle', link: 'https://drive.google.com/drive/folders/demo-veh', login_hint: null, expires_on: inDays(23), renews: true, notes: 'Renews every 6 months.', pinned: false, asset_id: 'as1' },
+  { id: 'r4', name: 'Renters insurance', category: 'insurance', issuer: 'Home Shield', details: 'Annual renters policy.', location: 'Google Drive: Ariadne / Records / Home & Auto / Housing / Renters Insurance', link: 'https://drive.google.com/drive/folders/demo-housing', login_hint: null, expires_on: inDays(280), renews: true, notes: 'Annual renewal.', pinned: false, asset_id: 'as2' },
+  { id: 'r5', name: 'Driver’s license', category: 'identity', issuer: 'State DMV', details: null, location: 'Google Drive: Ariadne / Records / Identity & Legal / Credentials', link: 'https://drive.google.com/drive/folders/demo-cred', login_hint: null, expires_on: inDays(-3), renews: true, notes: null, pinned: false },
 ] as never)
 
 registerDemo('file_redundancies', () => [
   {
     id: 'dup-demo-1',
     logged_at: new Date().toISOString(),
-    source_location: 'My Mac / Downloads (synced via Google Drive)',
-    source_name: 'Wayne State University - Payment Receipt.pdf',
-    source_url: 'https://drive.google.com/file/d/example-orig/view',
-    copy_location: 'Google Drive: Life System / Records',
-    copy_name: 'WSU Winter 2027 Parking Pass Receipt (PS2).pdf',
-    copy_url: 'https://drive.google.com/file/d/example-ps2/view',
+    source_location: 'My Mac / Downloads',
+    source_name: 'Payment Receipt.pdf',
+    source_url: 'https://drive.google.com/file/d/demo-orig/view',
+    copy_location: 'Google Drive: Ariadne / Records / Home & Auto / Vehicle',
+    copy_name: 'Parking Pass Receipt.pdf',
+    copy_url: 'https://drive.google.com/file/d/demo-pass/view',
     category: 'permit',
     status: 'pending_review',
-    notes: 'Original kept in Downloads; categorized copy is linked in Records.',
+    notes: 'Original kept untouched; filed copy linked in Records.',
   },
 ] as never)
 
@@ -121,6 +121,7 @@ const looksSecret = (s: string) => /\b\d{3}-\d{2}-\d{4}\b|password\s*[:=]|pwd\s*
 
 export function RecordEditor({ rec, onClose }: { rec: Rec | Partial<Rec> | null; onClose: () => void }) {
   const [f, setF] = useState<Partial<Rec>>(blank())
+  const [pickDrive, setPickDrive] = useState(false)
   useEffect(() => { if (rec) setF({ ...blank(), ...rec }) }, [rec])
   const isNew = !rec || !('id' in rec) || !rec.id
   const set = (k: keyof Rec, v: unknown) => setF({ ...f, [k]: v })
@@ -143,26 +144,48 @@ export function RecordEditor({ rec, onClose }: { rec: Rec | Partial<Rec> | null;
     onClose(); await dropRow('records', (rec as Rec).id).catch(() => {})
   }
   return (
-    <Sheet open={!!rec} onClose={onClose} title={isNew ? 'New record' : 'Edit record'} wide>
-      {isNew && !f.name && <div class="chips" style="margin-bottom:14px">{STARTERS.map(([n, c, r]) => <button class="chip" style={`--c:${catOf(c).c}`} onClick={() => setF({ ...f, name: n, category: c, renews: r })}>{n}</button>)}</div>}
-      {text('name', 'Name', 'Health insurance, car registration…')}
-      <div class="field"><span>Kind</span><div class="chips">{CATS.map((c) => <button class={`chip ${f.category === c.k ? 'on' : ''}`} style={`--c:${c.c}`} onClick={() => set('category', c.k)}>{c.label}</button>)}</div></div>
-      {text('issuer', 'From', 'Insurer, university, state, employer…')}
-      <label class="field"><span>Key details</span><textarea class="input" rows={3} placeholder="Plan, policy or receipt ID, what it covers, contact phone…" value={f.details ?? ''} onInput={(e) => set('details', (e.target as HTMLTextAreaElement).value)} /></label>
-      {text('location', 'Where the copy lives', 'Google Drive: Life System / Records (or Glove box, Wallet…)')}
-      {text('link', 'Google Drive or portal link (optional)', 'https://drive.google.com/…', 'url')}
-      <p class="faint tiny" style="margin:-8px 2px 12px">Copy originals into <b>Google Drive › Life System / Records</b> rather than moving them, and link the copy here.</p>
-      {text('login_hint', 'Username / portal hint (optional)', 'Username or email, and which site or app')}
-      <div class="row">
-        <label class="field grow"><span>Expires (optional)</span><input class="input" type="date" value={f.expires_on ?? ''} onInput={(e) => set('expires_on', (e.target as HTMLInputElement).value || null)} /></label>
-        {f.expires_on && <button class="btn ghost sm" style="margin-top:8px" onClick={() => set('expires_on', null)}>Clear</button>}
-      </div>
-      {f.expires_on && <div class="row between" style="margin:-4px 2px 14px"><span>Renews (registration, license, policy)</span><Switch label="Renews" on={!!f.renews} onChange={(v) => set('renews', v)} /></div>}
-      <label class="field"><span>Notes</span><textarea class="input" rows={2} value={f.notes ?? ''} onInput={(e) => set('notes', (e.target as HTMLTextAreaElement).value)} /></label>
-      <div class="row between" style="margin:0 2px 16px"><span>Pin to top</span><Switch label="Pin" on={!!f.pinned} onChange={(v) => set('pinned', v)} /></div>
-      <button class="btn primary block" onClick={save}>Save</button>
-      {!isNew && <button class="btn ghost danger block" style="margin-top:8px" onClick={del}><Icon name="trash" size={18} /> Delete</button>}
-    </Sheet>
+    <>
+      <Sheet open={!!rec} onClose={onClose} title={isNew ? 'New record' : 'Edit record'} wide>
+        {isNew && !f.name && <div class="chips" style="margin-bottom:14px">{STARTERS.map(([n, c, r]) => <button class="chip" style={`--c:${catOf(c).c}`} onClick={() => setF({ ...f, name: n, category: c, renews: r })}>{n}</button>)}</div>}
+        {text('name', 'Name', 'Health insurance, car registration…')}
+        <div class="field"><span>Kind</span><div class="chips">{CATS.map((c) => <button class={`chip ${f.category === c.k ? 'on' : ''}`} style={`--c:${c.c}`} onClick={() => set('category', c.k)}>{c.label}</button>)}</div></div>
+        {text('issuer', 'From', 'Insurer, university, state, employer…')}
+        <label class="field"><span>Key details</span><textarea class="input" rows={3} placeholder="Plan, policy or receipt ID, what it covers, contact phone…" value={f.details ?? ''} onInput={(e) => set('details', (e.target as HTMLTextAreaElement).value)} /></label>
+        <div class="row between" style="margin:2px 2px 6px">
+          <span class="small w6">Google Drive archive link</span>
+          <button type="button" class="btn ghost sm" onClick={() => setPickDrive(true)}>
+            <Icon name="folder" size={14} /> Pick from Ariadne Drive
+          </button>
+        </div>
+        {text('location', 'Where the file lives', 'Google Drive: Ariadne / Records / Health & Medical / Health Insurance')}
+        {text('link', 'Google Drive or portal link (optional)', 'https://drive.google.com/…', 'url')}
+        <p class="faint tiny" style="margin:-8px 2px 12px">Store records inside <b>Google Drive › Ariadne / Records</b> and pick or paste the Drive link here.</p>
+        {text('login_hint', 'Username / portal hint (optional)', 'Username or email, and which site or app')}
+        <div class="row">
+          <label class="field grow"><span>Expires (optional)</span><input class="input" type="date" value={f.expires_on ?? ''} onInput={(e) => set('expires_on', (e.target as HTMLInputElement).value || null)} /></label>
+          {f.expires_on && <button class="btn ghost sm" style="margin-top:8px" onClick={() => set('expires_on', null)}>Clear</button>}
+        </div>
+        {f.expires_on && <div class="row between" style="margin:-4px 2px 14px"><span>Renews (registration, license, policy)</span><Switch label="Renews" on={!!f.renews} onChange={(v) => set('renews', v)} /></div>}
+        <label class="field"><span>Notes</span><textarea class="input" rows={2} value={f.notes ?? ''} onInput={(e) => set('notes', (e.target as HTMLTextAreaElement).value)} /></label>
+        <div class="row between" style="margin:0 2px 16px"><span>Pin to top</span><Switch label="Pin" on={!!f.pinned} onChange={(v) => set('pinned', v)} /></div>
+        <button class="btn primary block" onClick={save}>Save</button>
+        {!isNew && <button class="btn ghost danger block" style="margin-top:8px" onClick={del}><Icon name="trash" size={18} /> Delete</button>}
+      </Sheet>
+      <DriveFilePickerSheet
+        open={pickDrive}
+        onClose={() => setPickDrive(false)}
+        onPick={(picked) => {
+          setF((cur) => ({
+            ...cur,
+            name: cur.name?.trim() ? cur.name : picked.name,
+            category: cur.category && cur.category !== 'other' ? cur.category : (picked.category || 'other'),
+            location: picked.location,
+            link: picked.link,
+          }))
+          toast('Linked from Ariadne Drive')
+        }}
+      />
+    </>
   )
 }
 
@@ -181,7 +204,7 @@ export function RecordDetailSheet({
   const cat = rec ? catOf(rec.category) : null
   const st = rec ? expState(rec) : 'none'
   const cls = st === 'ok' ? 'fine' : st
-  const isLifeSysFolder = rec?.location && /life system/i.test(rec.location)
+  const isDriveFolder = rec?.location && /(ariadne|google drive|life system)/i.test(rec.location)
 
   return (
     <Sheet open={!!rec} onClose={onClose} title={rec?.name ?? 'Record'} drawer>
@@ -231,7 +254,7 @@ export function RecordDetailSheet({
               <span class="rec-detail-k">File &amp; location</span>
               {rec.location && (
                 <div class="row" style="gap:7px;margin-top:4px;font-size:13.5px">
-                  <Icon name={isLifeSysFolder ? 'folder' : 'mapPin'} size={15} />
+                  <Icon name={isDriveFolder ? 'folder' : 'mapPin'} size={15} />
                   <span>{rec.location}</span>
                 </div>
               )}
@@ -261,7 +284,7 @@ export function RecordDetailSheet({
           )}
 
           {!rec.details && !rec.location && !rec.link && !rec.login_hint && !rec.notes && (
-            <p class="faint small" style="margin:8px 0 16px">No extra details saved yet. Tap Edit to add policy IDs, location, or a Google Drive copy link.</p>
+            <p class="faint small" style="margin:8px 0 16px">No extra details saved yet. Tap Edit to add policy IDs, location, or link a file from Ariadne Drive.</p>
           )}
 
           <div class="row" style="gap:8px;margin-top:18px;padding-top:14px;border-top:1px solid var(--line)">
@@ -284,6 +307,7 @@ export function RecordDetailSheet({
 export function RecCard({ r, onOpen, preview }: { r: Rec; onOpen?: () => void; preview?: string }) {
   const st = expState(r), cat = catOf(r.category)
   const cls = st === 'ok' ? 'fine' : st // .ok is a global style; don't pick it up here
+  const isDrive = !!r.link && /drive\.google\.com|docs\.google\.com/i.test(r.link)
   return (
     <article class={`rec ${cls}`} style={`--c:${cat.c}`}>
       {preview && <span class="rec-tag">{preview}</span>}
@@ -326,10 +350,10 @@ export function RecCard({ r, onOpen, preview }: { r: Rec; onOpen?: () => void; p
             href={r.link}
             target="_blank"
             rel="noopener noreferrer"
-            aria-label={`Open ${r.name}`}
+            aria-label={`Open ${r.name} in ${isDrive ? 'Google Drive' : 'browser'}`}
           >
-            <Icon name="external" size={13} />
-            <span>Open</span>
+            <Icon name={isDrive ? 'folder' : 'external'} size={13} />
+            <span>{isDrive ? 'Drive' : 'Open'}</span>
           </a>
         )}
       </footer>
@@ -403,7 +427,7 @@ function RedundanciesSheet({
   return (
     <Sheet open={open} onClose={onClose} title="File duplicates review" drawer>
       <p class="faint small" style="margin:-4px 0 14px">
-        Copy-never-move rule: originals are always left where you expect them and never deleted automatically. Review categorized copies inside <b>Life System / Records</b> here.
+        Copy-never-move guardrail: originals are always left untouched and never auto-deleted. Review categorized copies inside <b>Ariadne / Records</b> here.
       </p>
       {pending.length > 0 ? (
         <div style="display:grid;gap:10px">{pending.map((f) => renderRow(f, true))}</div>
@@ -427,6 +451,7 @@ function RedundanciesSheet({
 }
 
 export function Records({ hub }: { hub?: Hub }) {
+  const drive = useStore((s) => s.drive)
   const rows = useRows<Rec>('records')
   const assets = useRows<Asset>('assets')
   const redundancies = useRows<FileRedundancy>('file_redundancies')
@@ -450,10 +475,34 @@ export function Records({ hub }: { hub?: Hub }) {
 
   return (
     <div class="rec-page">
-      <PageHead hub={hub} title="Documents" sub={attention ? `${attention} need${attention === 1 ? 's' : ''} a look` : 'IDs, insurance, permits, and quick-find facts'} back="#/more" icon="layers" color="var(--peach)"
+      <PageHead hub={hub} title="Documents" sub={attention ? `${attention} need${attention === 1 ? 's' : ''} a look` : 'IDs, insurance, permits, and direct Drive links'} back="#/more" icon="layers" color="var(--peach)"
         action={<button class="btn primary sm" onClick={() => setEdit(blank())}><Icon name="plus" size={16} />Add</button>} />
+
+      {/* Ariadne Drive Archive & Atlas quick bar */}
+      <div class="vault-strip" style="margin-bottom:14px">
+        <span class="m-ico" style="--c:var(--orange)"><Icon name="branch" size={16} /></span>
+        <div class="grow" style="min-width:0">
+          <div class="small w6">My Drive › Ariadne / Records</div>
+          <div class="faint tiny">
+            {drive
+              ? `${drive.inbox_count} in Inbox · ${drive.record_categories} categories${drive.index_updated_at ? ` · Indexed ${relTime(drive.index_updated_at)}` : ''}`
+              : 'Explore your nested archive map, upload files, or triage Inbox'}
+          </div>
+        </div>
+        <div class="row wrap" style="gap:6px">
+          <a class="btn sm primary" href="#/records/atlas">
+            <Icon name="branch" size={13} /> Open Atlas
+          </a>
+          {drive?.records_url && (
+            <a class="btn sm ghost" href={drive.records_url} target="_blank" rel="noopener noreferrer">
+              <Icon name="external" size={13} /> Drive
+            </a>
+          )}
+        </div>
+      </div>
+
       {rows === null ? <div class="skeleton" /> : !rows.length ? (
-        <div class="card soft"><p class="muted">Add the things you’d hate to dig for: insurance, car registration, parking pass, tax returns, W-2s, your lease. Click any card for full details.</p></div>
+        <div class="card soft"><p class="muted">Add the things you’d hate to dig for: insurance, car registration, parking pass, tax returns, W-2s, your lease. Click any card for full details or pick files from Ariadne Drive.</p></div>
       ) : (
         <>
           {attention > 0 && (

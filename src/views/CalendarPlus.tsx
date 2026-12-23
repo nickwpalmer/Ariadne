@@ -9,7 +9,7 @@ import type { CalEvent, CommuteBundle, Task } from '../lib/types'
 import { Icon } from '../ui/icons'
 import { Sheet, Switch, haptic } from '../ui/kit'
 
-const WRITABLE_CALS = ['Main', 'Classes', 'Gemini'] as const
+const WRITABLE_CALS = ['Main', 'Classes'] as const
 
 const eventHour = (iso: string) => {
   const d = new Date(iso)
@@ -33,7 +33,7 @@ function localTimeStr(iso: string): string {
 
 export type DraftCalEvent = Partial<CalEvent> & { _date?: string; _start?: string; _end?: string }
 
-/** Create / Edit / Delete Google Calendar event sheet (or read-only inspector for Canvas/Prime IV). */
+/** Create / Edit / Delete Google Calendar event sheet (or read-only inspector for Connecteam shifts). */
 export function EventSheet({
   event,
   onClose,
@@ -256,7 +256,7 @@ export function WeekTimelineView({
   let lastEnd: Record<'classes' | 'work', number | null> = { classes: null, work: null }
   for (const ev of timedEvents) {
     const cal = ev.calendar_name
-    const kind = cal === 'Classes' ? 'classes' : cal === 'Prime IV' ? 'work' : null
+    const kind = cal === 'Classes' ? 'classes' : (cal === 'Connecteam' || cal === 'Work') ? 'work' : null
     if (!kind) continue
     const drive = kind === 'work' ? workDrive : classDrive
     const stH = eventHour(ev.starts_at)

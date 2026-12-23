@@ -6,8 +6,8 @@
 <meta name="color-scheme" content="dark">
 <meta name="referrer" content="no-referrer">
 <meta name="robots" content="noindex, nofollow">
-<link rel="icon" type="image/png" href="/life-system/icon-192.png">
-<title>Bedside · Life System</title>
+<link rel="icon" type="image/png" href="/ariadne/icon-192.png">
+<title>Bedside · Ariadne</title>
 <style>
 :root{
   color-scheme:dark;
@@ -163,7 +163,7 @@ body.peek #shift{filter:brightness(.55)}
 
 <div id="setup" role="dialog" aria-modal="true" aria-labelledby="setupTitle">
   <div id="setupHead">
-    <h1 id="setupTitle">Connect Bedside Display</h1>
+    <h1 id="setupTitle">Connect Ariadne Bedside</h1>
     <button type="button" class="ico" id="setupCancel" aria-label="Close setup" onclick="closeSetup()" style="display:none">✕</button>
   </div>
   <p>Enter your personal API token once. It stays in local storage on this Echo Show 5.</p>
@@ -190,8 +190,8 @@ var DEFAULT_GAS_URL = 'https://script.google.com/macros/s/AKfycby6JXn5Na6R7kzUXR
 var LAT = 42.66, LON = -83.38;                 // Waterford, MI
 var NIGHT_START = 22, NIGHT_END = 6;           // dim clock-only hours
 var EVENING_START = 18;                        // after this, agenda looks ahead to tomorrow
-var LEAVE_BY = {'Classes':50, 'Prime IV':45};  // minutes before start to leave
-var DUE_CALS = {'Canvas':1};                   // calendars representing deadlines
+var LEAVE_BY = {'Classes':50, 'Connecteam':45, 'Work':45}; // minutes before start to leave
+var DUE_CALS = {};                             // action items & renewals live in Tasks/Ariadne DB
 var BRIGHT = {day:110, night:1};               // Fully Kiosk Browser screen brightness (0-255)
 
 function ls(k,v){try{if(v===undefined)return localStorage.getItem(k)||'';if(v===null)localStorage.removeItem(k);else localStorage.setItem(k,v);return v||'';}catch(e){return ''}}
@@ -349,7 +349,7 @@ function parseView(v){
 function leaveBy(ev,v){
   var cal=ev.cal||'', pr=(v&&v.prefs)||{}, cm=(v&&v.commute)||{}, leg=null, m=0;
   if(cal==='Classes'){ leg=cm.school; m=(leg&&leg.total_min)||pr.school_min||LEAVE_BY[cal]||0; }
-  else if(cal==='Prime IV'){ leg=cm.work; m=(leg&&leg.total_min)||pr.work_min||LEAVE_BY[cal]||0; }
+  else if(cal==='Connecteam'||cal==='Work'){ leg=cm.work; m=(leg&&leg.total_min)||pr.work_min||LEAVE_BY[cal]||0; }
   else { m=LEAVE_BY[cal]||0; }
   if(!m)return null;
   var out='Leave by '+hm(new Date(ev.s.getTime()-m*60000));

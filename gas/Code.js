@@ -1,31 +1,54 @@
 /**
- * Life System v3.0 — Google Workspace Backend (Apps Script)
- * Bound to: Life System DB (Google Sheet)
+ * Ariadne v4.0 — Google Workspace Backend (Apps Script)
+ * Bound to: Ariadne DB (Google Sheet inside My Drive / Ariadne/)
  *
  * Script Properties to set (Project Settings -> Script Properties):
  *   API_TOKEN         = <generate a long random string, e.g. 40+ chars>
  *   ULTRAHUMAN_TOKEN  = <your Ultrahuman Personal API Token>
  *
- * One-time setup in Apps Script Editor after v3 deploy:
- *   Run `setupAutoSync()` once to authorize Google Tasks + Maps and install
- *   automatic triggers for Ultrahuman Ring sync & Google Tasks widget sync.
+ * One-time setup in Apps Script Editor after v4 deploy:
+ *   Run `setupAutoSync()` once to authorize Drive, Docs, Calendar, Google Tasks,
+ *   and Maps, install automatic triggers, and build System Index.md.
  */
 
 const TZ = 'America/Detroit';
 const UH_API = 'https://partner.ultrahuman.com/api/v1/partner/daily_metrics';
 const WEATHER_API = 'https://api.open-meteo.com/v1/forecast?latitude=42.66&longitude=-83.38&current=temperature_2m,precipitation,snowfall,weather_code,wind_speed_10m&hourly=weather_code,snowfall,precipitation_probability&temperature_unit=fahrenheit&wind_speed_unit=mph&precipitation_unit=inch&timezone=America%2FDetroit&forecast_days=1';
-const COMMUTE_CACHE_KEY = 'ls_commute_v3';
+const COMMUTE_CACHE_KEY = 'ariadne_commute_v4';
+const DRIVE_SUMMARY_CACHE_KEY = 'ariadne_drive_summary_v4';
+const DRIVE_TREE_CACHE_KEY = 'ariadne_drive_tree_v4';
 
-// Calendar display names mapped to clean roles for the PWA & Echo
-const CAL_MAP = [
-  { match: /^Main$/i, role: 'Main', writable: true },
-  { match: /^nicholaswesleypalmer@gmail\.com$/i, role: 'Main', writable: true },
-  { match: /^Classes$/i, role: 'Classes', writable: true },
-  { match: /Canvas/i, role: 'Canvas', writable: false },
-  { match: /Connecteam|^Work$/i, role: 'Prime IV', writable: false },
-  { match: /^Family$/i, role: 'Family', writable: false },
-  { match: /^(Gemini|Claude|Focus)$/i, role: 'Gemini', writable: true }
-];
+const ARIADNE_ROOT_NAME = 'Ariadne';
+const SYSTEM_INDEX_NAME = 'System Index.md';
+const MAX_UPLOAD_BYTES = 8 * 1024 * 1024; // 8 MB safe Apps Script POST cap
+
+/**
+ * Standardized 3 active calendars:
+ *   1. Main (personal & ad-hoc commitments, writable)
+ *   2. Classes (semester lectures/labs, writable)
+ *   3. Connecteam-Shelby Township, MI (read-only live work shifts; may appear as "Work" via summaryOverride)
+ * Retired manual "Prime IV" calendar and legacy feeds are explicitly excluded.
+ */
+function matchCalendar_(cal) {
+  const raw = String(cal.getName() || '').trim();
+  const id = String(cal.getId() || '').trim();
+  const owned = typeof cal.isOwnedByMe === 'function' ? cal.isOwnedByMe() : true;
+
+  if (/^Prime IV$/i.test(raw)) return null; // Retired manual calendar
+  if (/^Main$/i.test(raw) || cal.isMyPrimaryCalendar()) {
+    return { role: 'Main', writable: true };
+  }
+  if (/^Classes$/i.test(raw)) {
+    return { role: 'Classes', writable: true };
+  }
+  if (/Connecteam/i.test(raw) || (/^Work$/i.test(raw) && !owned) || /@import\.calendar\.google\.com$/i.test(id)) {
+    // Only treat an imported feed as Connecteam shifts when its name matches Connecteam or Work
+    if (/Connecteam|^Work$/i.test(raw)) {
+      return { role: 'Connecteam', writable: false };
+    }
+  }
+  return null;
+}
 
 const TABLE_SHEETS = {
   config: 'Config',
@@ -95,6 +118,11 @@ function doGet(e) {
 
     if (action === 'bootstrap') return jsonOut_(buildBootstrap_());
     if (action === 'bedside_view') return jsonOut_(buildBedsideView_());
+    if (action === 'drive_tree') return jsonOut_(buildDriveTree_(params.force === '1'));
+    if (action === 'drive_folder') return jsonOut_(listDriveFolder_(params.folder_id, params.path));
+    if (action === 'drive_search') return jsonOut_(searchAriadneDrive_(params.query));
+    if (action === 'drive_read_index') return jsonOut_(readSystemIndex_());
+    if (action === 'journal_doc_info') return jsonOut_(getJournalDocInfo_());
     if (action === 'rows') {
       const sheetName = TABLE_SHEETS[params.table];
       if (!sheetName) throw new Error('Unknown table');
@@ -120,7 +148,13 @@ function doPost(e) {
       if (!sheetName) throw new Error('Unknown table: ' + body.table);
       return jsonOut_({ ok: true, rows: readSheet_(sheetName) });
     }
-    if (action === 'insert') return jsonOut_(insertRow_(body.table, body.row));
+    if (action === 'insert') {
+      const res = insertRow_(body.table, body.row);
+      if ((body.table === 'journal' || body.table === 'journal_entries') && res.ok && res.row) {
+        try { appendJournalEntryToDoc_(res.row); } catch (_) {}
+      }
+      return jsonOut_(res);
+    }
     if (action === 'update') {
       const res = updateRow_(body.table, body.id, body.patch);
       if (body.table === 'config' || body.table === 'profiles') {
@@ -136,6 +170,18 @@ function doPost(e) {
     if (action === 'create_event') return jsonOut_(createCalEvent_(body));
     if (action === 'update_event') return jsonOut_(updateCalEvent_(body.id, body.calendar, body.patch));
     if (action === 'delete_event') return jsonOut_(deleteCalEvent_(body.id, body.calendar));
+
+    // Ariadne Drive Vault, Atlas, Yearly Journal Doc & System Index actions (strictly zero deletes)
+    if (action === 'drive_tree') return jsonOut_(buildDriveTree_(!!body.force));
+    if (action === 'drive_folder') return jsonOut_(listDriveFolder_(body.folder_id, body.path));
+    if (action === 'drive_search') return jsonOut_(searchAriadneDrive_(body.query));
+    if (action === 'drive_read_index') return jsonOut_(readSystemIndex_());
+    if (action === 'drive_rebuild_index') return jsonOut_(rebuildSystemIndex_('Ariadne Web App'));
+    if (action === 'drive_create_doc') return jsonOut_(createDriveDoc_(body.folder_id, body.path, body.title, body.body));
+    if (action === 'drive_upload') return jsonOut_(uploadDriveFile_(body.folder_id, body.path, body.filename, body.mime_type, body.data_base64));
+    if (action === 'drive_move_file') return jsonOut_(moveDriveFile_(body.file_id, body.target_folder_id, body.target_path));
+    if (action === 'journal_doc_info') return jsonOut_(getJournalDocInfo_());
+    if (action === 'journal_append_doc') return jsonOut_(appendJournalEntryToDoc_(body.entry || {}));
 
     throw new Error('Unknown POST action: ' + action);
   } catch (err) {
@@ -156,6 +202,8 @@ function buildBootstrap_() {
   const { cfg, prefs } = readConfigPrefs_();
   const events = fetchLiveCalendarEvents_(-14, 60);
   const commuteBundle = computeCommute_(prefs);
+  let driveSummary = null;
+  try { driveSummary = getDriveSummaryCached_(false); } catch (_) {}
 
   return {
     ok: true,
@@ -171,6 +219,7 @@ function buildBootstrap_() {
     notes: readSheet_('Notes'),
     events: events,
     commute: commuteBundle,
+    drive: driveSummary,
     synced_at: new Date().toISOString()
   };
 }
@@ -464,7 +513,7 @@ function findCalendarForRole_(roleOrName) {
   const cals = CalendarApp.getAllCalendars();
   for (const cal of cals) {
     const raw = cal.getName();
-    const mapped = CAL_MAP.find(m => m.match.test(raw));
+    const mapped = matchCalendar_(cal);
     if (mapped && mapped.writable && (mapped.role.toLowerCase() === target.toLowerCase() || raw.toLowerCase() === target.toLowerCase())) {
       return { cal: cal, role: mapped.role };
     }
@@ -480,7 +529,7 @@ function findWritableEvent_(id, roleOrName) {
 
   const cands = [];
   for (const cal of CalendarApp.getAllCalendars()) {
-    const mapped = CAL_MAP.find(m => m.match.test(cal.getName()));
+    const mapped = matchCalendar_(cal);
     if (mapped && mapped.writable) cands.push({ cal: cal, role: mapped.role });
   }
   cands.sort((a, b) => {
@@ -508,8 +557,7 @@ function fetchLiveCalendarEvents_(daysBack, daysAhead) {
   const out = [];
 
   for (const cal of CalendarApp.getAllCalendars()) {
-    const rawName = cal.getName();
-    const mapped = CAL_MAP.find(m => m.match.test(rawName));
+    const mapped = matchCalendar_(cal);
     if (!mapped) continue;
 
     for (const ev of cal.getEvents(start, end)) {
@@ -577,17 +625,17 @@ function deleteCalEvent_(id, calendar) {
 // ==================== GOOGLE TASKS WIDGET SYNC ====================
 
 function extractLsId_(notes) {
-  const m = String(notes || '').match(/\[ls:([A-Za-z0-9-]+)\]/);
+  const m = String(notes || '').match(/\[(?:ar|ls):([A-Za-z0-9-]+)\]/);
   return m ? m[1] : null;
 }
 
 function stripLsId_(notes) {
-  return String(notes || '').replace(/\s*\[ls:[A-Za-z0-9-]+\]/g, '').trim();
+  return String(notes || '').replace(/\s*\[(?:ar|ls):[A-Za-z0-9-]+\]/g, '').trim();
 }
 
 function withLsId_(notes, id) {
   const clean = stripLsId_(notes);
-  return clean ? `${clean}\n[ls:${id}]` : `[ls:${id}]`;
+  return clean ? `${clean}\n[ar:${id}]` : `[ar:${id}]`;
 }
 
 function syncGoogleTasks() {
@@ -601,8 +649,19 @@ function syncGoogleTasks() {
   try {
     const listsRes = Tasks.Tasklists.list({ maxResults: 50 });
     const lists = (listsRes && listsRes.items) || [];
-    let list = lists.find(l => l.title === 'Life System');
-    if (!list) list = Tasks.Tasklists.insert({ title: 'Life System' });
+    let list = lists.find(l => l.title === 'Ariadne');
+    if (!list) {
+      const legacy = lists.find(l => l.title === 'Life System');
+      if (legacy) {
+        try {
+          list = Tasks.Tasklists.patch({ title: 'Ariadne' }, legacy.id);
+        } catch (_) {
+          list = legacy;
+        }
+      } else {
+        list = Tasks.Tasklists.insert({ title: 'Ariadne' });
+      }
+    }
 
     const gTasks = [];
     let pageToken;
@@ -704,7 +763,7 @@ function syncGoogleTasks() {
       }
     }
 
-    return { ok: true, list: 'Life System', day: todayStr, pushed: pushed, completed: completed, imported: imported };
+    return { ok: true, list: 'Ariadne', day: todayStr, pushed: pushed, completed: completed, imported: imported };
   } catch (err) {
     if (/not enabled|access|scope|permission|Tasks/i.test(err.message)) {
       return { ok: true, setup: true, error: 'Run setupAutoSync() once in Apps Script Editor to authorize Google Tasks: ' + err.message };
@@ -714,18 +773,24 @@ function syncGoogleTasks() {
 }
 
 /**
- * ONE-TIME SETUP: Run this once in the Apps Script Editor after deploying v3.
- * Authorizes Google Tasks & Maps scopes and sets up automated sync triggers.
+ * ONE-TIME SETUP: Run this once in the Apps Script Editor after deploying v4.
+ * Authorizes Drive, Docs, Calendar, Google Tasks & Maps scopes, installs triggers,
+ * ensures the current year's Journal Google Doc exists, and builds System Index.md.
  */
 function setupAutoSync() {
-  // Verify Google Tasks + Maps access during interactive run
   const tl = Tasks.Tasklists.list({ maxResults: 5 });
   Maps.newDirectionFinder()
     .setOrigin('Waterford, MI 48328')
     .setDestination('Wayne State University, Detroit, MI 48202')
     .getDirections();
 
-  const managed = new Set(['syncUltrahumanRing', 'syncGoogleTasks']);
+  // Touch Drive + DocumentApp so interactive run authorizes both scopes
+  const root = resolveAriadneRoot_();
+  const yr = Number(Utilities.formatDate(new Date(), TZ, 'yyyy'));
+  const jDoc = getOrCreateYearlyJournalDoc_(yr, false);
+  try { DocumentApp.openById(jDoc.getId()).getName(); } catch (_) {}
+
+  const managed = new Set(['syncUltrahumanRing', 'syncGoogleTasks', 'rebuildSystemIndexScheduled']);
   ScriptApp.getProjectTriggers().forEach(tr => {
     if (managed.has(tr.getHandlerFunction())) ScriptApp.deleteTrigger(tr);
   });
@@ -744,10 +809,767 @@ function setupAutoSync() {
     .everyMinutes(15)
     .create();
 
+  ScriptApp.newTrigger('rebuildSystemIndexScheduled')
+    .timeBased()
+    .everyDays(1)
+    .atHour(3)
+    .inTimezone(TZ)
+    .create();
+
   const tasksRes = syncGoogleTasks();
-  Logger.log('Auto-sync configured: Ultrahuman (7a/11a/5p), Google Tasks (every 15m). Lists found: %s. Initial sync: %s',
-    (tl.items || []).length, JSON.stringify(tasksRes));
-  return { ok: true, tasks: tasksRes };
+  const idxRes = rebuildSystemIndex_('Ariadne Setup');
+  Logger.log(
+    'Ariadne v4 auto-sync configured. Root: %s. Journal: %s. Lists: %s. Tasks: %s. Index: %s',
+    root.getName(),
+    jDoc.getName(),
+    (tl.items || []).length,
+    JSON.stringify(tasksRes),
+    JSON.stringify(idxRes)
+  );
+  return { ok: true, tasks: tasksRes, index: idxRes };
+}
+
+function rebuildSystemIndexScheduled() {
+  return rebuildSystemIndex_('Ariadne Scheduled Sync');
+}
+
+// ==================== ARIADNE DRIVE VAULT, ATLAS & SYSTEM INDEX ====================
+
+function resolveAriadneRoot_() {
+  try {
+    const ssFile = DriveApp.getFileById(SpreadsheetApp.getActiveSpreadsheet().getId());
+    const parents = ssFile.getParents();
+    while (parents.hasNext()) {
+      const p = parents.next();
+      if (p.getName() === ARIADNE_ROOT_NAME) return p;
+    }
+  } catch (_) {}
+
+  const it = DriveApp.getFoldersByName(ARIADNE_ROOT_NAME);
+  while (it.hasNext()) {
+    const f = it.next();
+    if (!f.isTrashed()) return f;
+  }
+  throw new Error('Could not find Google Drive folder "' + ARIADNE_ROOT_NAME + '"');
+}
+
+function findChildFolder_(parent, name) {
+  const it = parent.getFoldersByName(name);
+  while (it.hasNext()) {
+    const f = it.next();
+    if (!f.isTrashed()) return f;
+  }
+  return null;
+}
+
+function getOrCreateChildFolder_(parent, name) {
+  return findChildFolder_(parent, name) || parent.createFolder(name);
+}
+
+function resolveDrivePath_(pathStr, createMissing) {
+  const root = resolveAriadneRoot_();
+  const clean = String(pathStr || '')
+    .replace(/^\/+|\/+$/g, '')
+    .replace(/^Ariadne\s*\/\s*/i, '');
+  if (!clean) return root;
+  const parts = clean.split('/').map(s => s.trim()).filter(Boolean);
+  let cur = root;
+  for (let i = 0; i < parts.length; i++) {
+    const next = createMissing ? getOrCreateChildFolder_(cur, parts[i]) : findChildFolder_(cur, parts[i]);
+    if (!next) throw new Error('Folder not found: ' + parts.slice(0, i + 1).join(' / '));
+    cur = next;
+  }
+  return cur;
+}
+
+function isInsideAriadne_(folderOrFile, rootId) {
+  const visited = new Set();
+  const queue = [folderOrFile];
+  let hops = 0;
+  while (queue.length && hops < 40) {
+    hops++;
+    const cur = queue.shift();
+    const id = cur.getId();
+    if (id === rootId) return true;
+    if (visited.has(id)) continue;
+    visited.add(id);
+    const parents = cur.getParents();
+    while (parents.hasNext()) {
+      queue.push(parents.next());
+    }
+  }
+  return false;
+}
+
+function buildFolderPath_(folder, rootId) {
+  const parts = [];
+  let cur = folder;
+  let guard = 0;
+  while (cur && guard < 12) {
+    guard++;
+    if (cur.getId() === rootId) {
+      parts.unshift(ARIADNE_ROOT_NAME);
+      return parts.join(' / ');
+    }
+    parts.unshift(cur.getName());
+    const parents = cur.getParents();
+    cur = parents.hasNext() ? parents.next() : null;
+  }
+  return parts.join(' / ');
+}
+
+function fileKindFromMime_(mime, name) {
+  const m = String(mime || '').toLowerCase();
+  const n = String(name || '').toLowerCase();
+  if (m === 'application/vnd.google-apps.folder') return 'folder';
+  if (m === 'application/vnd.google-apps.document') return 'doc';
+  if (m === 'application/vnd.google-apps.spreadsheet') return 'sheet';
+  if (m === 'application/vnd.google-apps.presentation') return 'slides';
+  if (m === 'application/pdf' || n.endsWith('.pdf')) return 'pdf';
+  if (m.indexOf('image/') === 0 || /\.(png|jpe?g|webp|heic|gif|svg)$/.test(n)) return 'image';
+  if (m.indexOf('video/') === 0 || /\.(mp4|mov|m4v)$/.test(n)) return 'video';
+  if (m.indexOf('zip') >= 0 || /\.(zip|7z|tar|gz|rar)$/.test(n)) return 'archive';
+  if (m.indexOf('text/') === 0 || /\.(md|txt|csv|json|py|ts|js)$/.test(n)) return 'text';
+  return 'file';
+}
+
+function serializeDriveFile_(file, folderPath) {
+  const mime = file.getMimeType();
+  const name = file.getName();
+  return {
+    id: file.getId(),
+    name: name,
+    mimeType: mime,
+    kind: fileKindFromMime_(mime, name),
+    url: file.getUrl(),
+    size: typeof file.getSize === 'function' ? file.getSize() : 0,
+    updated_at: file.getLastUpdated().toISOString(),
+    path: folderPath || null
+  };
+}
+
+function countDirectFiles_(folder) {
+  let n = 0;
+  const it = folder.getFiles();
+  while (it.hasNext()) {
+    const f = it.next();
+    if (!f.isTrashed()) n++;
+  }
+  return n;
+}
+
+function invalidateDriveCaches_() {
+  try {
+    CacheService.getScriptCache().removeAll([DRIVE_SUMMARY_CACHE_KEY, DRIVE_TREE_CACHE_KEY]);
+  } catch (_) {}
+}
+
+function findSystemIndexFile_(sysFolder) {
+  if (!sysFolder) return null;
+  const it = sysFolder.getFilesByName(SYSTEM_INDEX_NAME);
+  while (it.hasNext()) {
+    const f = it.next();
+    if (!f.isTrashed()) return f;
+  }
+  return null;
+}
+
+function getDriveSummaryCached_(force) {
+  if (!force) {
+    try {
+      const cached = CacheService.getScriptCache().get(DRIVE_SUMMARY_CACHE_KEY);
+      if (cached) return JSON.parse(cached);
+    } catch (_) {}
+  }
+  const root = resolveAriadneRoot_();
+  const inbox = findChildFolder_(root, 'Inbox');
+  const records = findChildFolder_(root, 'Records');
+  const libraries = findChildFolder_(root, 'Libraries');
+  const sysAdmin = findChildFolder_(root, 'System & Admin');
+  const idxFile = findSystemIndexFile_(sysAdmin);
+
+  const yr = Number(Utilities.formatDate(new Date(), TZ, 'yyyy'));
+  let journalUrl = null;
+  try {
+    const jFolder = records ? findChildFolder_(records, 'Journal') : null;
+    if (jFolder) {
+      const jit = jFolder.getFilesByName(`${yr} Journal`);
+      if (jit.hasNext()) journalUrl = jit.next().getUrl();
+    }
+  } catch (_) {}
+
+  let recordCats = 0;
+  if (records) {
+    const subIt = records.getFolders();
+    while (subIt.hasNext()) {
+      if (!subIt.next().isTrashed()) recordCats++;
+    }
+  }
+
+  const summary = {
+    root_id: root.getId(),
+    root_url: root.getUrl(),
+    inbox_id: inbox ? inbox.getId() : null,
+    inbox_url: inbox ? inbox.getUrl() : null,
+    inbox_count: inbox ? countDirectFiles_(inbox) : 0,
+    records_id: records ? records.getId() : null,
+    records_url: records ? records.getUrl() : null,
+    record_categories: recordCats,
+    libraries_id: libraries ? libraries.getId() : null,
+    libraries_url: libraries ? libraries.getUrl() : null,
+    system_id: sysAdmin ? sysAdmin.getId() : null,
+    system_url: sysAdmin ? sysAdmin.getUrl() : null,
+    index_id: idxFile ? idxFile.getId() : null,
+    index_url: idxFile ? idxFile.getUrl() : null,
+    index_updated_at: idxFile ? idxFile.getLastUpdated().toISOString() : null,
+    journal_year: yr,
+    journal_url: journalUrl
+  };
+
+  try {
+    CacheService.getScriptCache().put(DRIVE_SUMMARY_CACHE_KEY, JSON.stringify(summary), 300);
+  } catch (_) {}
+  return summary;
+}
+
+function walkFolderGraph_(folder, pathPrefix, depth, maxDepth) {
+  const directFiles = countDirectFiles_(folder);
+  const children = [];
+  let totalFiles = directFiles;
+  let totalFolders = 0;
+
+  if (depth < maxDepth) {
+    const subs = [];
+    const it = folder.getFolders();
+    while (it.hasNext()) {
+      const sf = it.next();
+      if (!sf.isTrashed()) subs.push(sf);
+    }
+    subs.sort((a, b) => a.getName().localeCompare(b.getName()));
+    for (let i = 0; i < subs.length; i++) {
+      const sf = subs[i];
+      const nextPath = pathPrefix ? `${pathPrefix} / ${sf.getName()}` : sf.getName();
+      const childNode = walkFolderGraph_(sf, nextPath, depth + 1, maxDepth);
+      children.push(childNode);
+      totalFiles += childNode.total_files;
+      totalFolders += 1 + childNode.total_folders;
+    }
+  } else {
+    const it = folder.getFolders();
+    while (it.hasNext()) {
+      if (!it.next().isTrashed()) totalFolders++;
+    }
+  }
+
+  return {
+    id: folder.getId(),
+    name: folder.getName(),
+    path: pathPrefix || folder.getName(),
+    url: folder.getUrl(),
+    depth: depth,
+    direct_files: directFiles,
+    total_files: totalFiles,
+    total_folders: totalFolders,
+    children: children
+  };
+}
+
+function buildDriveTree_(force) {
+  if (!force) {
+    try {
+      const cached = CacheService.getScriptCache().get(DRIVE_TREE_CACHE_KEY);
+      if (cached) return JSON.parse(cached);
+    } catch (_) {}
+  }
+
+  const root = resolveAriadneRoot_();
+  const rootFiles = [];
+  const rfIt = root.getFiles();
+  while (rfIt.hasNext()) {
+    const f = rfIt.next();
+    if (!f.isTrashed()) rootFiles.push(serializeDriveFile_(f, ARIADNE_ROOT_NAME));
+  }
+  rootFiles.sort((a, b) => a.name.localeCompare(b.name));
+
+  // Preferred ordering for Ariadne's 4 top-level pillars
+  const ORDER = { Inbox: 0, Records: 1, Libraries: 2, 'System & Admin': 3 };
+  const topFolders = [];
+  const tfIt = root.getFolders();
+  while (tfIt.hasNext()) {
+    const sf = tfIt.next();
+    if (!sf.isTrashed()) topFolders.push(sf);
+  }
+  topFolders.sort((a, b) => {
+    const oa = a.getName() in ORDER ? ORDER[a.getName()] : 99;
+    const ob = b.getName() in ORDER ? ORDER[b.getName()] : 99;
+    return oa - ob || a.getName().localeCompare(b.getName());
+  });
+
+  const children = topFolders.map(sf => {
+    // Walk Records deeper (depth 3) for Atlas nested mind map; Libraries & System shallower to stay fast
+    const maxD = sf.getName() === 'Records' ? 3 : 2;
+    return walkFolderGraph_(sf, `${ARIADNE_ROOT_NAME} / ${sf.getName()}`, 1, maxD);
+  });
+
+  const inboxFolder = findChildFolder_(root, 'Inbox');
+  const inboxFiles = [];
+  if (inboxFolder) {
+    const ifIt = inboxFolder.getFiles();
+    while (ifIt.hasNext() && inboxFiles.length < 100) {
+      const f = ifIt.next();
+      if (!f.isTrashed()) inboxFiles.push(serializeDriveFile_(f, `${ARIADNE_ROOT_NAME} / Inbox`));
+    }
+    inboxFiles.sort((a, b) => b.updated_at.localeCompare(a.updated_at));
+  }
+
+  const sysAdmin = findChildFolder_(root, 'System & Admin');
+  const idxFile = findSystemIndexFile_(sysAdmin);
+
+  const tree = {
+    id: root.getId(),
+    name: ARIADNE_ROOT_NAME,
+    path: ARIADNE_ROOT_NAME,
+    url: root.getUrl(),
+    depth: 0,
+    direct_files: rootFiles.length,
+    total_files: rootFiles.length + children.reduce((s, c) => s + c.total_files, 0),
+    total_folders: children.reduce((s, c) => s + 1 + c.total_folders, 0),
+    children: children
+  };
+
+  const payload = {
+    ok: true,
+    tree: tree,
+    root_files: rootFiles,
+    inbox_files: inboxFiles,
+    index: idxFile
+      ? { id: idxFile.getId(), name: idxFile.getName(), url: idxFile.getUrl(), updated_at: idxFile.getLastUpdated().toISOString() }
+      : null,
+    built_at: new Date().toISOString()
+  };
+
+  try {
+    const json = JSON.stringify(payload);
+    if (json.length < 95000) {
+      CacheService.getScriptCache().put(DRIVE_TREE_CACHE_KEY, json, 600);
+    }
+  } catch (_) {}
+
+  return payload;
+}
+
+function listDriveFolder_(folderId, pathStr) {
+  const root = resolveAriadneRoot_();
+  let folder;
+  if (folderId) {
+    folder = DriveApp.getFolderById(String(folderId));
+    if (!isInsideAriadne_(folder, root.getId())) {
+      throw new Error('Folder is outside the Ariadne archive');
+    }
+  } else {
+    folder = resolveDrivePath_(pathStr || 'Records', false);
+  }
+
+  const fullPath = buildFolderPath_(folder, root.getId());
+  const folders = [];
+  const fIt = folder.getFolders();
+  while (fIt.hasNext() && folders.length < 150) {
+    const sf = fIt.next();
+    if (!sf.isTrashed()) {
+      folders.push({
+        id: sf.getId(),
+        name: sf.getName(),
+        url: sf.getUrl(),
+        path: `${fullPath} / ${sf.getName()}`,
+        direct_files: countDirectFiles_(sf),
+        updated_at: sf.getLastUpdated().toISOString()
+      });
+    }
+  }
+  folders.sort((a, b) => a.name.localeCompare(b.name));
+
+  const files = [];
+  const it = folder.getFiles();
+  while (it.hasNext() && files.length < 250) {
+    const f = it.next();
+    if (!f.isTrashed()) files.push(serializeDriveFile_(f, fullPath));
+  }
+  files.sort((a, b) => b.updated_at.localeCompare(a.updated_at));
+
+  return {
+    ok: true,
+    folder: {
+      id: folder.getId(),
+      name: folder.getName(),
+      path: fullPath,
+      url: folder.getUrl()
+    },
+    folders: folders,
+    files: files
+  };
+}
+
+function searchAriadneDrive_(query) {
+  const q = String(query || '').trim();
+  if (q.length < 2) return { ok: true, results: [] };
+  const root = resolveAriadneRoot_();
+  const rootId = root.getId();
+  const safe = q.replace(/\\/g, '\\\\').replace(/'/g, "\\'");
+  const results = [];
+
+  const fileIt = DriveApp.searchFiles(`title contains '${safe}' and trashed = false`);
+  let scanned = 0;
+  while (fileIt.hasNext() && results.length < 35 && scanned < 120) {
+    scanned++;
+    const f = fileIt.next();
+    if (!isInsideAriadne_(f, rootId)) continue;
+    const pIt = f.getParents();
+    const pFolder = pIt.hasNext() ? pIt.next() : null;
+    const fPath = pFolder ? buildFolderPath_(pFolder, rootId) : ARIADNE_ROOT_NAME;
+    results.push(serializeDriveFile_(f, fPath));
+  }
+
+  return { ok: true, query: q, results: results };
+}
+
+function createDriveDoc_(folderId, pathStr, title, bodyText) {
+  const cleanTitle = String(title || '').trim();
+  if (!cleanTitle) throw new Error('Document title required');
+  const root = resolveAriadneRoot_();
+  const folder = folderId ? DriveApp.getFolderById(String(folderId)) : resolveDrivePath_(pathStr || 'Records', true);
+  if (!isInsideAriadne_(folder, root.getId())) {
+    throw new Error('Target folder must be inside Ariadne');
+  }
+
+  const doc = DocumentApp.create(cleanTitle);
+  const body = doc.getBody();
+  const lines = String(bodyText || '').split('\n');
+  lines.forEach((line, idx) => {
+    if (idx === 0) body.setText(line);
+    else body.appendParagraph(line);
+  });
+  doc.saveAndClose();
+
+  const file = DriveApp.getFileById(doc.getId());
+  file.moveTo(folder);
+  const fullPath = buildFolderPath_(folder, root.getId());
+
+  invalidateDriveCaches_();
+  let indexRes = null;
+  try { indexRes = rebuildSystemIndex_('Ariadne Create Doc'); } catch (_) {}
+
+  return {
+    ok: true,
+    file: serializeDriveFile_(file, fullPath),
+    index_updated: !!(indexRes && indexRes.ok)
+  };
+}
+
+function uploadDriveFile_(folderId, pathStr, filename, mimeType, dataBase64) {
+  const cleanName = String(filename || '').trim().replace(/[\/\\]+/g, '-');
+  if (!cleanName) throw new Error('Filename required');
+  if (!dataBase64 || typeof dataBase64 !== 'string') throw new Error('File payload required');
+
+  const rawB64 = dataBase64.replace(/^data:[^;]+;base64,/, '');
+  const approxBytes = Math.floor((rawB64.length * 3) / 4);
+  if (approxBytes > MAX_UPLOAD_BYTES) {
+    throw new Error('File exceeds 8 MB direct upload limit — drop larger files into Google Drive › Ariadne / Inbox.');
+  }
+
+  const root = resolveAriadneRoot_();
+  const folder = folderId ? DriveApp.getFolderById(String(folderId)) : resolveDrivePath_(pathStr || 'Records', true);
+  if (!isInsideAriadne_(folder, root.getId())) {
+    throw new Error('Target folder must be inside Ariadne');
+  }
+
+  const bytes = Utilities.base64Decode(rawB64);
+  const blob = Utilities.newBlob(bytes, String(mimeType || 'application/octet-stream'), cleanName);
+  const file = folder.createFile(blob);
+  const fullPath = buildFolderPath_(folder, root.getId());
+
+  invalidateDriveCaches_();
+  let indexRes = null;
+  try { indexRes = rebuildSystemIndex_('Ariadne Upload'); } catch (_) {}
+
+  return {
+    ok: true,
+    file: serializeDriveFile_(file, fullPath),
+    index_updated: !!(indexRes && indexRes.ok)
+  };
+}
+
+function moveDriveFile_(fileId, targetFolderId, targetPath) {
+  if (!fileId) throw new Error('file_id required');
+  const root = resolveAriadneRoot_();
+  const rootId = root.getId();
+  const file = DriveApp.getFileById(String(fileId));
+  if (!isInsideAriadne_(file, rootId)) {
+    throw new Error('File is outside Ariadne');
+  }
+  const dest = targetFolderId
+    ? DriveApp.getFolderById(String(targetFolderId))
+    : resolveDrivePath_(targetPath || 'Records', false);
+  if (!isInsideAriadne_(dest, rootId)) {
+    throw new Error('Destination folder must be inside Ariadne');
+  }
+
+  // Strictly moves inside Ariadne — zero deletes or trashing
+  file.moveTo(dest);
+  const fullPath = buildFolderPath_(dest, rootId);
+
+  invalidateDriveCaches_();
+  let indexRes = null;
+  try { indexRes = rebuildSystemIndex_('Ariadne Inbox Triage'); } catch (_) {}
+
+  return {
+    ok: true,
+    file: serializeDriveFile_(file, fullPath),
+    index_updated: !!(indexRes && indexRes.ok)
+  };
+}
+
+function rebuildSystemIndex_(sourceLabel) {
+  const root = resolveAriadneRoot_();
+  const sysAdmin = getOrCreateChildFolder_(root, 'System & Admin');
+  const nowStr = Utilities.formatDate(new Date(), TZ, 'yyyy-MM-dd HH:mm:ss z');
+  const src = sourceLabel || 'Ariadne';
+
+  const lines = [
+    '# Ariadne — System Index',
+    '',
+    `_Last updated: ${nowStr} (${src})_`,
+    '',
+    '## Root Files',
+    ''
+  ];
+
+  const rfIt = root.getFiles();
+  const rFiles = [];
+  while (rfIt.hasNext()) {
+    const f = rfIt.next();
+    if (!f.isTrashed()) rFiles.push(f);
+  }
+  rFiles.sort((a, b) => a.getName().localeCompare(b.getName()));
+  rFiles.forEach(f => lines.push(`- [${f.getName()}](${f.getUrl()})`));
+
+  const inbox = findChildFolder_(root, 'Inbox');
+  const inboxCount = inbox ? countDirectFiles_(inbox) : 0;
+  lines.push('', '## Inbox', '', `- **Pending items:** ${inboxCount}${inbox ? ` ([Open Inbox](${inbox.getUrl()}))` : ''}`);
+
+  function appendFolderRows(parent, prefix, depth, maxDepth, rows) {
+    const subs = [];
+    const it = parent.getFolders();
+    while (it.hasNext()) {
+      const sf = it.next();
+      if (!sf.isTrashed()) subs.push(sf);
+    }
+    subs.sort((a, b) => a.getName().localeCompare(b.getName()));
+    subs.forEach(sf => {
+      const label = prefix ? `${prefix} / ${sf.getName()}` : sf.getName();
+      let subCount = 0;
+      const sit = sf.getFolders();
+      while (sit.hasNext()) {
+        if (!sit.next().isTrashed()) subCount++;
+      }
+      rows.push(`| [${label}](${sf.getUrl()}) | ${countDirectFiles_(sf)} | ${subCount} |`);
+      if (depth < maxDepth && subCount > 0) {
+        appendFolderRows(sf, label, depth + 1, maxDepth, rows);
+      }
+    });
+  }
+
+  const records = findChildFolder_(root, 'Records');
+  if (records) {
+    const rows = [];
+    appendFolderRows(records, '', 1, 3, rows);
+    lines.push('', '## Records (Unified Vault & Knowledge Base)', '', '| Folder | Direct Files | Subfolders |', '|---|---:|---:|');
+    Array.prototype.push.apply(lines, rows);
+  }
+
+  const libraries = findChildFolder_(root, 'Libraries');
+  if (libraries) {
+    const rows = [];
+    appendFolderRows(libraries, '', 1, 2, rows);
+    lines.push('', '## Libraries', '', '| Folder | Direct Files | Subfolders |', '|---|---:|---:|');
+    Array.prototype.push.apply(lines, rows);
+  }
+
+  const content = lines.join('\n') + '\n';
+  let idxFile = findSystemIndexFile_(sysAdmin);
+  if (idxFile) {
+    idxFile.setContent(content);
+  } else {
+    idxFile = sysAdmin.createFile(SYSTEM_INDEX_NAME, content, MimeType.PLAIN_TEXT);
+  }
+
+  invalidateDriveCaches_();
+  return {
+    ok: true,
+    id: idxFile.getId(),
+    name: idxFile.getName(),
+    url: idxFile.getUrl(),
+    inbox_count: inboxCount,
+    updated_at: idxFile.getLastUpdated().toISOString()
+  };
+}
+
+function readSystemIndex_() {
+  const root = resolveAriadneRoot_();
+  const sysAdmin = findChildFolder_(root, 'System & Admin');
+  const idxFile = findSystemIndexFile_(sysAdmin);
+  if (!idxFile) {
+    const built = rebuildSystemIndex_('Ariadne Auto-Init');
+    const created = DriveApp.getFileById(built.id);
+    return {
+      ok: true,
+      id: created.getId(),
+      url: created.getUrl(),
+      updated_at: created.getLastUpdated().toISOString(),
+      content: created.getBlob().getDataAsString()
+    };
+  }
+  return {
+    ok: true,
+    id: idxFile.getId(),
+    url: idxFile.getUrl(),
+    updated_at: idxFile.getLastUpdated().toISOString(),
+    content: idxFile.getBlob().getDataAsString()
+  };
+}
+
+// ==================== YEARLY JOURNAL GOOGLE DOC SYNC ====================
+
+function getOrCreateYearlyJournalDoc_(year, triggerIndexOnCreate) {
+  const y = Number(year) || Number(Utilities.formatDate(new Date(), TZ, 'yyyy'));
+  const journalFolder = resolveDrivePath_('Records / Journal', true);
+  const docName = `${y} Journal`;
+  const it = journalFolder.getFilesByName(docName);
+  while (it.hasNext()) {
+    const f = it.next();
+    if (!f.isTrashed() && f.getMimeType() === 'application/vnd.google-apps.document') {
+      return f;
+    }
+  }
+
+  const doc = DocumentApp.create(docName);
+  const body = doc.getBody();
+  body.setText(docName);
+  body.getParagraphs()[0].setHeading(DocumentApp.ParagraphHeading.TITLE);
+  const intro = body.appendParagraph(
+    'Yearly journal for Ariadne. New entries are appended under Heading 2 (YYYY-MM-DD) in reverse chronological order (newest first).'
+  );
+  intro.editAsText().setItalic(true);
+  doc.saveAndClose();
+
+  const file = DriveApp.getFileById(doc.getId());
+  file.moveTo(journalFolder);
+  invalidateDriveCaches_();
+  if (triggerIndexOnCreate !== false) {
+    try { rebuildSystemIndex_('Ariadne Yearly Journal Rollover'); } catch (_) {}
+  }
+  return file;
+}
+
+function getJournalDocInfo_() {
+  const currentYear = Number(Utilities.formatDate(new Date(), TZ, 'yyyy'));
+  const journalFolder = resolveDrivePath_('Records / Journal', true);
+  const activeFile = getOrCreateYearlyJournalDoc_(currentYear, true);
+
+  const years = [];
+  const it = journalFolder.getFiles();
+  while (it.hasNext()) {
+    const f = it.next();
+    if (f.isTrashed() || f.getMimeType() !== 'application/vnd.google-apps.document') continue;
+    const m = f.getName().match(/^(\d{4})\s+Journal$/i);
+    if (m) {
+      years.push({
+        year: Number(m[1]),
+        id: f.getId(),
+        name: f.getName(),
+        url: f.getUrl(),
+        updated_at: f.getLastUpdated().toISOString()
+      });
+    }
+  }
+  years.sort((a, b) => b.year - a.year);
+
+  return {
+    ok: true,
+    year: currentYear,
+    id: activeFile.getId(),
+    name: activeFile.getName(),
+    url: activeFile.getUrl(),
+    folder_url: journalFolder.getUrl(),
+    years: years
+  };
+}
+
+function appendJournalEntryToDoc_(entry) {
+  const e = entry || {};
+  const bodyText = String(e.body || '').trim();
+  if (!bodyText) return { ok: true, skipped: true };
+
+  const when = e.occurred_at ? new Date(e.occurred_at) : new Date();
+  const validWhen = isNaN(when.getTime()) ? new Date() : when;
+  const year = Number(Utilities.formatDate(validWhen, TZ, 'yyyy'));
+  const dayStr = Utilities.formatDate(validWhen, TZ, 'yyyy-MM-dd');
+
+  const file = getOrCreateYearlyJournalDoc_(year, true);
+  const doc = DocumentApp.openById(file.getId());
+  const body = doc.getBody();
+
+  // Locate or insert YYYY-MM-DD date heading right below the intro (newest first)
+  let insertIdx = Math.min(2, body.getNumChildren());
+  let foundDayIdx = -1;
+  for (let i = 0; i < body.getNumChildren(); i++) {
+    const child = body.getChild(i);
+    if (child.getType() === DocumentApp.ElementType.PARAGRAPH) {
+      const p = child.asParagraph();
+      const txt = p.getText().trim();
+      if (txt === dayStr) {
+        foundDayIdx = i;
+        break;
+      }
+      if (/^\d{4}-\d{2}-\d{2}$/.test(txt) && txt < dayStr) {
+        insertIdx = i;
+        break;
+      }
+    }
+  }
+
+  let cursor;
+  if (foundDayIdx >= 0) {
+    cursor = foundDayIdx + 1;
+  } else {
+    const dayH = body.insertParagraph(insertIdx, dayStr);
+    dayH.setHeading(DocumentApp.ParagraphHeading.HEADING2);
+    cursor = insertIdx + 1;
+  }
+
+  const title = String(e.title || 'Journal Entry').trim();
+  const entryH = body.insertParagraph(cursor++, title);
+  entryH.setHeading(DocumentApp.ParagraphHeading.HEADING3);
+
+  const metaParts = [`Author: ${e.author || 'nick'}`];
+  if (e.mood != null && e.mood !== '') metaParts.push(`Mood: ${e.mood}`);
+  const tags = Array.isArray(e.tags) ? e.tags.filter(Boolean) : [];
+  if (tags.length) metaParts.push(`Tags: ${tags.join(', ')}`);
+  const metaP = body.insertParagraph(cursor++, metaParts.join(' | '));
+  metaP.editAsText().setItalic(true);
+
+  const paras = bodyText.split(/\n+/).map(s => s.trim()).filter(Boolean);
+  paras.forEach(line => {
+    body.insertParagraph(cursor++, line);
+  });
+
+  doc.saveAndClose();
+  return {
+    ok: true,
+    year: year,
+    day: dayStr,
+    doc_id: file.getId(),
+    doc_url: file.getUrl()
+  };
 }
 
 // ==================== ULTRAHUMAN RING SYNC ====================

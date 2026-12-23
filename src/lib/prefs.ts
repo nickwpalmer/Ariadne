@@ -144,7 +144,7 @@ export function calRole(p: Prefs, name: string | null): CalRole {
   if (p.calRoles[n]) return p.calRoles[n]
   if (/canvas|assignment|homework/i.test(n)) return 'assignments'
   if (/class|school|course|lecture/i.test(n)) return 'classes'
-  if (/work|shift|job|prime/i.test(n)) return 'work'
-  if (/gemini|important|deadline|focus/i.test(n)) return 'important'
+  if (/connecteam|work|shift|job/i.test(n)) return 'work'
+  if (/important|deadline|focus/i.test(n)) return 'important'
   return 'personal'
 }

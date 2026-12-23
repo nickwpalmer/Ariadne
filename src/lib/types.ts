@@ -150,3 +150,64 @@ export type VehicleSpecs = {
   color?: string | null
 }
 
+export type DriveFileKind = 'folder' | 'doc' | 'sheet' | 'slides' | 'pdf' | 'image' | 'video' | 'archive' | 'text' | 'file'
+
+export type DriveFileItem = {
+  id: string
+  name: string
+  mimeType: string
+  kind: DriveFileKind
+  url: string
+  size: number
+  updated_at: string
+  path: string | null
+}
+
+export type DriveFolderNode = {
+  id: string
+  name: string
+  path: string
+  url: string
+  depth: number
+  direct_files: number
+  total_files: number
+  total_folders: number
+  children: DriveFolderNode[]
+}
+
+export type DriveSummary = {
+  root_id: string
+  root_url: string
+  inbox_id: string | null
+  inbox_url: string | null
+  inbox_count: number
+  records_id: string | null
+  records_url: string | null
+  record_categories: number
+  libraries_id: string | null
+  libraries_url: string | null
+  system_id: string | null
+  system_url: string | null
+  index_id: string | null
+  index_url: string | null
+  index_updated_at: string | null
+  journal_year: number
+  journal_url: string | null
+}
+
+export type DriveTreePayload = {
+  tree: DriveFolderNode
+  root_files: DriveFileItem[]
+  inbox_files: DriveFileItem[]
+  index: { id: string; name: string; url: string; updated_at: string } | null
+  built_at: string
+}
+
+export type JournalDocInfo = {
+  year: number
+  id: string
+  name: string
+  url: string
+  folder_url: string
+  years: { year: number; id: string; name: string; url: string; updated_at: string }[]
+}

@@ -655,7 +655,7 @@ export function Calendar({ mode: m }: { mode?: string }) {
       )}
       {(mode === 'week' || mode === 'month') && (
         <p class="faint small" style="text-align:center">
-          Events come live from Google Calendar. Assignments are hidden unless switched on; exams always show.
+          Live from Main, Classes, and Connecteam. Action items and renewal reminders live in Tasks &amp; Ariadne DB.
         </p>
       )}
       <EventSheet event={editEv} onClose={() => setEditEv(null)} />

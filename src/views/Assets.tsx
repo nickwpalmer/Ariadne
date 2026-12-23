@@ -30,16 +30,16 @@ const KIND = {
 registerDemo('assets', () => [
   {
     id: 'as1',
-    name: '2015 Ford C-Max Hybrid',
+    name: '2018 Compact Hybrid',
     kind: 'vehicle',
     tag: 'car',
-    details: 'Radiator mount broken (held with wire/clamps); occasional 12V battery & starting issues; overdue for oil change.',
+    details: 'Commuter hatchback; keep routine oil & tire logs here.',
     inventory_list: null,
     notes: null,
     sort: 1,
-    meta: { year: '2015', make: 'Ford', model: 'C-Max Hybrid', plate: '3NSG82', vin: '1FADP5AU0FL100000', registration_expires: inDays(42), color: null, trim: null },
+    meta: { year: '2018', make: 'Sample', model: 'Hybrid', plate: 'ABC123', vin: '1SAMPLE0000000000', registration_expires: inDays(42), color: null, trim: null },
   },
-  { id: 'as2', name: 'Elizabeth Lake Estates', kind: 'home', tag: 'apartment', details: '2BR/1.5BA apartment in Waterford, MI (Dietz Property Group).', inventory_list: 'Apartment', notes: null, sort: 2, meta: null },
+  { id: 'as2', name: 'Main Apartment', kind: 'home', tag: 'apartment', details: '2BR apartment lease & utility records.', inventory_list: 'Apartment', notes: null, sort: 2, meta: null },
 ] as never)
 registerDemo('asset_logs', () => [
   { id: 'al1', asset_id: 'as1', done_on: inDays(-60), what: 'Oil change', miles: 112400, cost: 54, where_done: 'Quick lube', notes: null },

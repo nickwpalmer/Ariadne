@@ -262,7 +262,24 @@ export function Notes() {
   const chips: [Kind, string][] = [['all', 'All'], ['notes', 'Notes'], ['knowledge', `Knowledge${count(isKnow) ? ` · ${count(isKnow)}` : ''}`], ['ideas', `Ideas${count(isIdea) ? ` · ${count(isIdea)}` : ''}`]]
   return (
     <>
-      <PageHead title="Notes" sub="Lists, how-tos, cited facts, ideas" back="#/more" icon="note" color="var(--peach)" action={<button class="icon-btn" aria-label="New note" onClick={() => setEdit(kind === 'ideas' ? 'idea' : kind === 'knowledge' ? 'knowledge' : 'new')}><Icon name="plus" /></button>} />
+      <PageHead
+        title="Notes"
+        sub="Quick notes, ideas & cited facts — long-form docs live in Ariadne / Records"
+        back="#/more"
+        icon="note"
+        color="var(--peach)"
+        action={
+          <div class="row" style="gap:6px">
+            <a class="btn ghost sm" href="#/records/atlas" title="Browse reference docs in Atlas">
+              <Icon name="folder" size={14} />
+              <span class="hide-sm">Atlas</span>
+            </a>
+            <button class="icon-btn" aria-label="New note" onClick={() => setEdit(kind === 'ideas' ? 'idea' : kind === 'knowledge' ? 'knowledge' : 'new')}>
+              <Icon name="plus" />
+            </button>
+          </div>
+        }
+      />
       <input class="input" style="margin-bottom:12px;border-radius:999px" placeholder="Search notes and sources" value={q} onInput={(e) => setQ((e.target as HTMLInputElement).value)} />
       <div class="chip-scroll" style="margin-bottom:8px">
         {chips.map(([k, l]) => <button class={`chip ${kind === k ? 'on' : ''}`} style="--c:var(--peach)" onClick={() => setKind(k)}>{l}</button>)}

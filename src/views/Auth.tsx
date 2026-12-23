@@ -63,8 +63,8 @@ export function AuthScreen() {
       <div class="morph" aria-hidden="true"><i /><i /><i /></div>
       <div class="auth">
         <img class="logo still" src={logoUrl(savedLogo())} alt="" />
-        <h1>Connect device</h1>
-        <p class="muted small">Link this device to your Google Workspace backend. Your token stays in local browser storage only.</p>
+        <h1>Connect to Ariadne</h1>
+        <p class="muted small">Link this device to your Ariadne Google Workspace backend. Your token stays in local browser storage only.</p>
 
         {err && (
           <p id="connect-err" class="err" role="alert" aria-live="polite" style="margin-top:14px">
@@ -138,7 +138,7 @@ export function AuthScreen() {
                 value={url}
                 onInput={(e) => setUrl((e.target as HTMLInputElement).value)}
               />
-              <span class="hint">Leave blank to use the default Life System Web App URL.</span>
+              <span class="hint">Leave blank to use the default Ariadne Web App URL.</span>
             </div>
           )}
 

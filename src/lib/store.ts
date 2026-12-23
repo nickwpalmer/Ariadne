@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'preact/hooks'
-import type { Area, Metric, Task, Log, Checkin, JournalEntry, Note, Goal, Person, Review, CalEvent, Profile, CommuteBundle } from './types'
+import type { Area, Metric, Task, Log, Checkin, JournalEntry, Note, Goal, Person, Review, CalEvent, Profile, CommuteBundle, DriveSummary } from './types'
 
 /**
  * One in-memory store. Everything the app shows is loaded immediately from cache or bootstrap
@@ -12,6 +12,7 @@ export type Data = {
   areas: Area[]; metrics: Metric[]; tasks: Task[]; logs: Log[]; checkins: Checkin[]
   journal: JournalEntry[]; notes: Note[]; goals: Goal[]; people: Person[]; reviews: Review[]; events: CalEvent[]
   commute: CommuteBundle | null
+  drive: DriveSummary | null
   synced_at: string | null
 }
 
@@ -40,7 +41,7 @@ type State = Data & {
 
 export const emptyData = (): Data => ({
   profile: null, areas: [], metrics: [], tasks: [], logs: [], checkins: [], journal: [], notes: [],
-  goals: [], people: [], reviews: [], events: [], commute: null, synced_at: null,
+  goals: [], people: [], reviews: [], events: [], commute: null, drive: null, synced_at: null,
 })
 
 let state: State = {

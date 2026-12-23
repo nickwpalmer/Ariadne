@@ -20,6 +20,7 @@ import { Insights } from './views/Insights'
 import { More } from './views/More'
 import { Notes } from './views/Notes'
 import { Records, Things } from './views/Records'
+import { Atlas } from './views/Atlas'
 import { Reading } from './views/Reading'
 import { FeelSheet } from './views/Feel'
 import { AssetPage } from './views/Assets'
@@ -209,7 +210,7 @@ export const NAV: NavItem[] = [
   { r: 'goals', icon: 'target', label: 'Goals', c: 'var(--gold)', group: 'plan', sub: 'What you’re building' },
   { r: 'review', icon: 'review', label: 'Review', c: 'var(--lilac)', group: 'plan', sub: 'Weekly review and patterns' },
   { r: 'people', icon: 'users', label: 'People', c: 'var(--coral)', group: 'ref', sub: 'Birthdays, keeping in touch' },
-  { r: 'records', icon: 'layers', label: 'Records', c: 'var(--peach)', group: 'ref', sub: 'Documents, car, apartment, inventories' },
+  { r: 'records', icon: 'layers', label: 'Records', c: 'var(--peach)', group: 'ref', sub: 'Documents, Atlas Drive archive, things' },
   { r: 'notes', icon: 'note', label: 'Notes', c: 'var(--gold)', group: 'ref', sub: 'Lists, how-tos, cited facts, ideas' },
   { r: 'settings', icon: 'gear', label: 'Settings', c: 'var(--muted)', group: 'system', sub: 'Preferences and connections' },
   { r: 'help', icon: 'help', label: 'Help', c: 'var(--sky)', group: 'system', sub: 'How things work' },
@@ -222,6 +223,7 @@ export const tabPicks = (t: string[]) => {
 
 function Sidebar({ base }: { base: string }) {
   const inbox = useStore((s) => s.tasks.filter((t) => t.status === 'inbox').length)
+  const driveInbox = useStore((s) => s.drive?.inbox_count ?? 0)
   const synced = useStore((s) => s.synced_at)
   const syncing = useStore((s) => !!s.sync && s.sync.some((i) => i.state === 'wait'))
   const [mini, setMini] = useState(() => {
@@ -253,6 +255,7 @@ function Sidebar({ base }: { base: string }) {
       </span>
       <span class="s-txt">{n.label}</span>
       {n.r === 'tasks' && inbox > 0 && <span class="badge">{inbox}</span>}
+      {n.r === 'records' && driveInbox > 0 && <span class="badge" title={`${driveInbox} in Drive Inbox`}>{driveInbox}</span>}
     </a>
   )
   const group = (g: NavItem['group'], label?: string) => (
@@ -270,7 +273,7 @@ function Sidebar({ base }: { base: string }) {
       <div class="brand-row">
         <a class="brand" href="#/today">
           <img src={logoUrl(usePrefs().logo)} alt="" />
-          <span class="s-txt">Life</span>
+          <span class="s-txt">Ariadne</span>
         </a>
         <button
           class="icon-btn sm side-toggle"
@@ -484,7 +487,16 @@ export function App() {
         view = <Notes />
         break
       case 'records':
-        view = sub === 'things' ? <Things hub={recordsHub('things')} /> : sub ? <AssetPage key={sub} ref_={sub} /> : <Records hub={recordsHub('docs')} />
+        view =
+          sub === 'atlas' ? (
+            <Atlas hub={recordsHub('atlas')} />
+          ) : sub === 'things' ? (
+            <Things hub={recordsHub('things')} />
+          ) : sub ? (
+            <AssetPage key={sub} ref_={sub} />
+          ) : (
+            <Records hub={recordsHub('docs')} />
+          )
         break
       case 'reading':
         view = <Reading />

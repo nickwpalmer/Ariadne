@@ -57,9 +57,10 @@ export function CommandPalette() {
       { id: 'n-mind', group: 'Navigate', title: 'Mind & Breathing', sub: 'Mood, stress patterns & guided breath', icon: 'brain', color: 'var(--pink)', go: () => (location.hash = '#/health/mind') },
       { id: 'n-goals', group: 'Navigate', title: 'Goals', sub: 'Targets & milestones', icon: 'target', color: 'var(--gold)', go: () => (location.hash = '#/goals') },
       { id: 'n-review', group: 'Navigate', title: 'Weekly Review', sub: 'Guided GTD weekly clarity pass', icon: 'layers', color: 'var(--orange)', go: () => (location.hash = '#/review') },
-      { id: 'n-notes', group: 'Navigate', title: 'Cited Notes', sub: 'Wiki-links, citations & study notes', icon: 'note', color: 'var(--teal)', go: () => (location.hash = '#/notes') },
-      { id: 'n-journal', group: 'Navigate', title: 'Journal', sub: 'Reflections & entries', icon: 'book', color: 'var(--mint)', go: () => (location.hash = '#/journal') },
-      { id: 'n-records', group: 'Navigate', title: 'Documents & Assets', sub: 'IDs, car maintenance & inventories', icon: 'car', color: 'var(--peach)', go: () => (location.hash = '#/records') },
+      { id: 'n-notes', group: 'Navigate', title: 'Notes', sub: 'Quick lists, cited facts & wiki-links', icon: 'note', color: 'var(--teal)', go: () => (location.hash = '#/notes') },
+      { id: 'n-journal', group: 'Navigate', title: 'Journal', sub: 'Yearly Google Doc & reflections', icon: 'book', color: 'var(--mint)', go: () => (location.hash = '#/journal') },
+      { id: 'n-records', group: 'Navigate', title: 'Documents & Records', sub: 'Insurance, IDs, permits & Drive links', icon: 'layers', color: 'var(--peach)', go: () => (location.hash = '#/records') },
+      { id: 'n-atlas', group: 'Navigate', title: 'Atlas (Drive Archive)', sub: 'Nested mind-map, uploads & Inbox triage', icon: 'folder', color: 'var(--orange)', go: () => (location.hash = '#/records/atlas') },
       { id: 'n-settings', group: 'Navigate', title: 'Settings', sub: 'Commute addresses, Echo, theme & sync', icon: 'settings', color: 'var(--muted)', go: () => (location.hash = '#/settings') },
     ]
 
@@ -98,7 +99,7 @@ export function CommandPalette() {
         id: 'a-gtasks',
         group: 'Actions',
         title: 'Sync Google Tasks widget',
-        sub: 'Two-way sync with “Life System” task list',
+        sub: 'Two-way sync with “Ariadne” task list',
         icon: 'history',
         color: 'var(--mint)',
         go: () => {

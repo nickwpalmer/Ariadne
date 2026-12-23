@@ -266,9 +266,18 @@ export function useGaps() {
   const checkins = useStore((s) => s.checkins)
   const tasks = useStore((s) => s.tasks)
   const reviews = useStore((s) => s.reviews)
+  const drive = useStore((s) => s.drive)
   const recs = useRows<Rec>('records')
   const t = today()
   const out: { icon: string; text: string; href: string; c: string }[] = []
+  if (drive && drive.inbox_count > 0) {
+    out.push({
+      icon: 'folder',
+      c: 'var(--orange)',
+      href: '#/records/atlas',
+      text: `${drive.inbox_count} file${drive.inbox_count === 1 ? '' : 's'} waiting in Ariadne / Inbox to triage into Records.`,
+    })
+  }
   for (const r of recs ?? []) {
     if (r.expires_on && daysUntil(r.expires_on) < 0 && daysUntil(r.expires_on) >= -90) {
       out.push({

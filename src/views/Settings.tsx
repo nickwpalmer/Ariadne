@@ -197,7 +197,7 @@ function Appearance() {
           ))}
         </div>
       </div>
-      <p class="faint small">A new icon shows on your Home Screen once you remove Life from it and add it again from Safari. Your data stays put.</p>
+      <p class="faint small">A new icon shows on your Home Screen once you remove Ariadne from it and add it again from Safari. Your data stays put.</p>
       <div class="row between" style="margin:14px 2px 0">
         <span>
           Tap feel (haptics)
@@ -556,12 +556,12 @@ function Connections() {
           </p>
         </div>
       </Conn>
-      <Conn name="Google Workspace" icon="layers" state="ok" sub="Google Sheets (Life System DB) + live Google Calendar via Apps Script" />
+      <Conn name="Google Workspace" icon="layers" state="ok" sub="Ariadne DB (Sheets) + Ariadne Archive (Drive) + live Google Calendar via Apps Script" />
       <Conn name="Gemini" icon="sparkle" state="ok" sub="Reads and writes your Google Workspace data natively" />
-      <Conn name="GitHub Pages" icon="link" state="ok" sub="Hosts this PWA and your Echo Show 5 bedside display">
+      <Conn name="GitHub Pages" icon="link" state="ok" sub="Hosts Ariadne and your Echo Show 5 bedside display">
         <div class="conn-body">
           <div class="row wrap" style="gap:8px">
-            <a class="btn ghost sm" href="https://github.com/nickwpalmer/life-system" target="_blank" rel="noopener noreferrer">
+            <a class="btn ghost sm" href="https://github.com/nickwpalmer/ariadne" target="_blank" rel="noopener noreferrer">
               Open repository
             </a>
             <a class="btn ghost sm" href={`${import.meta.env.BASE_URL}bedside.html`} target="_blank" rel="noopener noreferrer">
@@ -630,7 +630,7 @@ export function Settings() {
         </span>
         <span class="grow">
           <h3>Help</h3>
-          <p class="muted small">The ring, updates, undoing a check-in</p>
+          <p class="muted small">The ring, Atlas archive, updates, undoing a check-in</p>
         </span>
         <Icon name="chev" />
       </a>
@@ -682,7 +682,7 @@ export function Settings() {
         ))}
       </Sheet>
       <p class="faint small" style="text-align:center;margin-top:16px">
-        Life {VERSION}
+        Ariadne {VERSION}
       </p>
 
       <MetricEditor open={mEdit.open} metric={mEdit.m} onClose={() => setMEdit({ open: false, m: null })} />

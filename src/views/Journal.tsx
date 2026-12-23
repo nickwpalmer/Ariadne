@@ -131,15 +131,27 @@ export function JournalEditor({ open, entry, onClose }: { open: boolean; entry: 
   )
 }
 
+import { fetchJournalDocInfo } from '../lib/drive'
+import type { JournalDocInfo } from '../lib/types'
+
 export function Journal() {
   const items = useStore((s) => [...s.journal].sort((a, b) => b.occurred_at.localeCompare(a.occurred_at)))
   const areas = useStore((s) => s.areas.filter((a) => !a.archived))
   const checkins = useStore((s) => s.checkins)
+  const drive = useStore((s) => s.drive)
+  const [docInfo, setDocInfo] = useState<JournalDocInfo | null>(null)
   const [q, setQ] = useState('')
   const [who, setWho] = useState<'all' | 'nick' | 'ai'>('all')
   const [areaId, setAreaId] = useState<string | null>(null)
   const [moodF, setMoodF] = useState<'all' | 'high' | 'low'>('all')
   const [edit, setEdit] = useState<{ open: boolean; entry: JournalEntry | null }>({ open: false, entry: null })
+
+  useEffect(() => {
+    fetchJournalDocInfo().then(setDocInfo).catch(() => {})
+  }, [])
+
+  const currentYear = docInfo?.year ?? drive?.journal_year ?? new Date().getFullYear()
+  const docUrl = docInfo?.url ?? drive?.journal_url ?? null
   const both = items.some(isAi) && items.some((j) => !isAi(j))
   const shown = items
     .filter((j) => who === 'all' || (who === 'ai') === isAi(j))
@@ -151,21 +163,53 @@ export function Journal() {
     <>
       <PageHead
         title="Journal"
+        sub={`Mirrors to Ariadne / Records / Journal / ${currentYear} Journal`}
         icon="book"
         color="var(--mint)"
         action={
-          <button type="button" class="icon-btn" aria-label="New entry" onClick={() => setEdit({ open: true, entry: null })}>
-            <Icon name="plus" />
-          </button>
+          <div class="row" style="gap:6px">
+            {docUrl && (
+              <a class="btn ghost sm" href={docUrl} target="_blank" rel="noopener noreferrer" title={`Open ${currentYear} Journal in Google Docs`}>
+                <Icon name="external" size={14} />
+                <span class="hide-sm">{currentYear} Doc</span>
+              </a>
+            )}
+            <button type="button" class="icon-btn" aria-label="New entry" onClick={() => setEdit({ open: true, entry: null })}>
+              <Icon name="plus" />
+            </button>
+          </div>
         }
       />
+      <div class="vault-strip" style="margin-bottom:12px">
+        <span class="m-ico" style="--c:var(--mint)"><Icon name="book" size={16} /></span>
+        <div class="grow" style="min-width:0">
+          <div class="small w6">{currentYear} Journal</div>
+          <div class="faint tiny">Ariadne / Records / Journal · Auto-rolls over to {currentYear + 1} Journal on Jan 1</div>
+        </div>
+        <div class="row wrap" style="gap:6px">
+          {docInfo?.years && docInfo.years.length > 1 && docInfo.years.slice(1, 3).map((y) => (
+            <a key={y.id} class="btn ghost sm" href={y.url} target="_blank" rel="noopener noreferrer">
+              {y.year}
+            </a>
+          ))}
+          {docUrl ? (
+            <a class="btn sm ghost" href={docUrl} target="_blank" rel="noopener noreferrer">
+              <Icon name="external" size={13} /> Open Doc
+            </a>
+          ) : (
+            <a class="btn sm ghost" href="#/records/atlas">
+              <Icon name="folder" size={13} /> Open Atlas
+            </a>
+          )}
+        </div>
+      </div>
       <button type="button" class="card soft prompt" style="width:100%;text-align:left" onClick={() => setEdit({ open: true, entry: null })}>
         <span class="orb">
           <Icon name="sparkle" size={22} />
         </span>
         <span class="grow">
           <h3>Write something</h3>
-          <p class="muted small">No rules. A line counts.</p>
+          <p class="muted small">No rules. A line counts — saves to Ariadne DB &amp; {currentYear} Journal.</p>
         </span>
       </button>
       <div class="grid-2">

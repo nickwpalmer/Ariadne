@@ -269,13 +269,13 @@ export function WaitingView({ onOpen }: { onOpen: (t: Task) => void }) {
   )
 }
 
-/** Header action button in Tasks to trigger two-way Google Tasks "Life System" phone widget sync. */
+/** Header action button in Tasks to trigger two-way Google Tasks "Ariadne" phone widget sync. */
 export function GoogleTasksSyncButton() {
   const [busy, setBusy] = useState(false)
   const run = async () => {
     if (busy) return
     if (getState().demo) {
-      toast('Google Tasks “Life System” list synced (demo)')
+      toast('Google Tasks “Ariadne” list synced (demo)')
       return
     }
     setBusy(true)
@@ -289,7 +289,7 @@ export function GoogleTasksSyncButton() {
     }
   }
   return (
-    <button type="button" class={`btn ghost sm ${busy ? 'busy' : ''}`} onClick={run} disabled={busy} title="Sync two-way with Google Tasks “Life System” widget list">
+    <button type="button" class={`btn ghost sm ${busy ? 'busy' : ''}`} onClick={run} disabled={busy} title="Sync two-way with Google Tasks “Ariadne” widget list">
       <Icon name="history" size={14} />
       <span>{busy ? 'Syncing…' : 'Sync widget'}</span>
     </button>

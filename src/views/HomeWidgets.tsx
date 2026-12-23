@@ -23,7 +23,7 @@ export function HomeHeaderTools() {
       <button
         type="button"
         class="btn ghost sm"
-        aria-label="Search life system (Ctrl+K)"
+        aria-label="Search Ariadne (Ctrl+K)"
         onClick={() => setState({ searchOpen: true })}
       >
         <Icon name="search" size={16} />

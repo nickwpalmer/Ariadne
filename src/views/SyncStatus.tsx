@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'preact/hooks'
 import { useStore, toast } from '../lib/store'
 import { syncAll, syncGoogleTasks, syncRing, sourceTimes, type Times } from '../lib/sync'
+import { rebuildDriveIndex } from '../lib/drive'
 import { lastLoadedAt } from '../lib/db'
 import { relTime, daysBetween, today, fmtShort } from '../lib/dates'
 import { Icon } from '../ui/icons'
@@ -15,10 +16,11 @@ export function when(iso: string | null) {
 }
 
 /**
- * Sync Health: live Google Calendar status + Ultrahuman Ring last sync + Google Sheet + Google Tasks widget.
+ * Sync Health: Ariadne DB + Google Drive System Index + live Google Calendar + Google Tasks + Ultrahuman Ring.
  */
 export function SyncStatus() {
   const synced = useStore((s) => s.synced_at)
+  const drive = useStore((s) => s.drive)
   const demo = useStore((s) => s.demo)
   const [t, setT] = useState<Times | null>(null)
   const [busy, setBusy] = useState<string | null>(null)
@@ -46,6 +48,17 @@ export function SyncStatus() {
     toast(line)
     await load()
     setBusy(null)
+  }
+  const reindex = async () => {
+    setBusy('index')
+    try {
+      const res = await rebuildDriveIndex()
+      toast(`System Index.md updated (${res.inbox_count} in Inbox)`)
+    } catch (e) {
+      toast((e as Error).message || 'Could not rebuild System Index.md', 'error')
+    } finally {
+      setBusy(null)
+    }
   }
   const behind = t?.ringDay ? daysBetween(t.ringDay, today()) : null
   const pulled = lastLoadedAt() || (demo ? Date.now() : 0)
@@ -79,10 +92,20 @@ export function SyncStatus() {
         </button>
       }
     >
-      {row('Google Sheet (Life System DB)', 'layers', pulled ? 'ok' : 'off', pulled ? new Date(pulled).toISOString() : null, 'Pulled on open, every 5 minutes while active, and on Sync now.')}
-      {row('Google Calendar', 'cal', synced ? 'ok' : 'off', synced, 'Live from Google Calendar on every refresh (Main, Classes, Canvas, Prime IV, Family, Gemini).')}
+      {row('Google Sheet (Ariadne DB)', 'layers', pulled ? 'ok' : 'off', pulled ? new Date(pulled).toISOString() : null, 'Pulled on open, every 5 minutes while active, and on Sync now.')}
       {row(
-        'Google Tasks (“Life System”)',
+        'Google Drive (Ariadne Archive)',
+        'folder',
+        drive?.index_updated_at ? 'ok' : drive ? 'warn' : 'off',
+        drive?.index_updated_at ?? null,
+        `System Index.md auto-updates on file changes.${drive ? ` Inbox: ${drive.inbox_count} item${drive.inbox_count === 1 ? '' : 's'}.` : ''}`,
+        <button type="button" class="btn ghost sm" disabled={!!busy} onClick={reindex}>
+          {busy === 'index' ? 'Indexing…' : 'Rebuild'}
+        </button>,
+      )}
+      {row('Google Calendar', 'cal', synced ? 'ok' : 'off', synced, 'Live from Google Calendar on every refresh (Main, Classes, Connecteam-Shelby Township, MI).')}
+      {row(
+        'Google Tasks (“Ariadne”)',
         'tasks',
         synced ? 'ok' : 'off',
         synced,

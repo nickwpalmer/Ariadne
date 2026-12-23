@@ -5,6 +5,7 @@
 import type { Data } from './store'
 import type { Area, Metric, Task, Log, Checkin, CalEvent } from './types'
 import { dayKey, addDays, lastNDays, today, inDays, weekStart } from './dates'
+import { demoDriveSummary } from './drive'
 
 let n = 0
 const id = () => `demo-${++n}`
@@ -165,7 +166,7 @@ export function demoData(): Data {
       starts_at: s.toISOString(),
       ends_at: new Date(s.getTime() + dur * 3600e3).toISOString(),
       all_day: false,
-      location: cal === 'Classes' ? 'STEM ILC 0201 · Wayne State' : cal === 'Prime IV' ? 'Shelby Township, MI' : null,
+      location: cal === 'Classes' ? 'STEM ILC 0201 · Wayne State' : cal === 'Connecteam' ? 'Shelby Township, MI' : null,
       calendar_name: cal,
       writable,
     }
@@ -189,15 +190,8 @@ export function demoData(): Data {
       events.push(ev(d, 9, 'BE 1200 Lecture', 'Classes', 1.25))
       if (wd % 2) events.push(ev(d, 13, 'MAT 2010 Lecture', 'Classes'))
     }
-    if (wd === 6) events.push(ev(d, 10, 'Prime IV Shift', 'Prime IV', 6, false))
+    if (wd === 6) events.push(ev(d, 10, 'Clinic Shift', 'Connecteam', 6, false))
     if (wd === 3) events.push(ev(d, 19, 'Dinner with Sam', 'Main', 2, true))
-    if (wd === 2 || wd === 4)
-      events.push({
-        ...ev(d, 0, wd === 4 && i % 3 === 0 ? 'Quiz 4 [MAT-2010]' : 'HW set [MAT-2010]', 'Canvas', 1, false),
-        all_day: true,
-        starts_at: `${d}T00:00:00Z`,
-        ends_at: null,
-      })
   }
   return {
     profile: { id: 'demo', display_name: 'Jordan', timezone: 'America/Detroit', settings: {} },
@@ -207,6 +201,7 @@ export function demoData(): Data {
     logs,
     checkins,
     events,
+    drive: demoDriveSummary(),
     commute: {
       home: 'Waterford, MI 48328',
       school: {
@@ -220,7 +215,7 @@ export function demoData(): Data {
         distance_mi: 34.2,
       },
       work: {
-        destination: 'Prime IV, Shelby Township, MI',
+        destination: 'Shelby Township, MI',
         base_min: 28,
         weather_extra_min: 7,
         buffer_min: 5,

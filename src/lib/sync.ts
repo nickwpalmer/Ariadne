@@ -13,7 +13,7 @@ export type SyncState = 'wait' | 'ok' | 'warn' | 'fail' | 'off'
 export type SyncItem = { key: string; label: string; state: SyncState; detail: string }
 
 const LABELS: [string, string][] = [
-  ['data', 'Google Sheet'],
+  ['data', 'Ariadne DB'],
   ['tasks', 'Google Tasks'],
   ['app', 'App version'],
   ['calendar', 'Google Calendar'],
@@ -81,9 +81,9 @@ export async function syncRing(): Promise<[SyncState, string]> {
   }
 }
 
-/** Sync active tasks two-way with Google Tasks ("Life System" list for phone widgets). */
+/** Sync active tasks two-way with Google Tasks ("Ariadne" list for phone widgets). */
 export async function syncGoogleTasks(): Promise<[SyncState, string]> {
-  if (getState().demo) return ['ok', 'Synced to Life System list']
+  if (getState().demo) return ['ok', 'Synced to Ariadne list']
   try {
     const data = await gasCall<{
       ok?: boolean

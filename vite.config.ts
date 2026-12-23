@@ -2,9 +2,9 @@ import { defineConfig } from 'vite'
 import preact from '@preact/preset-vite'
 import { VitePWA } from 'vite-plugin-pwa'
 
-// Served from https://nickwpalmer.github.io/life-system/
+// Served from https://nickwpalmer.github.io/ariadne/
 export default defineConfig({
-  base: '/life-system/',
+  base: '/ariadne/',
   define: { __BUILD__: JSON.stringify(new Date().toISOString()) },
   plugins: [
     preact(),
@@ -12,15 +12,15 @@ export default defineConfig({
       registerType: 'prompt',
       includeAssets: ['icon.svg', 'apple-touch-icon.png', 'icon-maskable-512.png'],
       manifest: {
-        name: 'Life',
-        short_name: 'Life',
-        description: 'Nick’s private life system',
-        id: '/life-system/',
+        name: 'Ariadne',
+        short_name: 'Ariadne',
+        description: 'Personal life & archive system',
+        id: '/ariadne/',
         theme_color: '#120d1c',
         background_color: '#120d1c',
         display: 'standalone',
-        start_url: '/life-system/',
-        scope: '/life-system/',
+        start_url: '/ariadne/',
+        scope: '/ariadne/',
         icons: [
           { src: 'icon-192.png', sizes: '192x192', type: 'image/png' },
           { src: 'icon-512.png', sizes: '512x512', type: 'image/png' },

@@ -7,7 +7,7 @@ import { gasCall } from './gas'
 import { cacheBootstrap, readCachedBootstrap, clearAllCaches } from './cache'
 import { clearQueue, enqueueOrSend, flushQueue, installQueueFlush } from './queue'
 import { getState, setState, toast, emptyData, type Data } from './store'
-import type { Area, CalEvent, Checkin, CommuteBundle, Goal, JournalEntry, Log, Metric, Note, Person, Profile, Review, Task } from './types'
+import type { Area, CalEvent, Checkin, CommuteBundle, DriveSummary, Goal, JournalEntry, Log, Metric, Note, Person, Profile, Review, Task } from './types'
 import { dayKey, fromKey } from './dates'
 import { nextDue, resetChecklist } from './repeat'
 import { aggMode } from './metrics'
@@ -264,11 +264,12 @@ export function hydrateBootstrap(raw: Record<string, unknown>, persist = true) {
     all_day: boolVal(e.all_day),
     location: e.location ? String(e.location) : null,
     calendar_name: e.calendar_name ? String(e.calendar_name) : null,
-    writable: e.writable == null ? /^(Main|Classes|Gemini|Claude|Focus)$/i.test(String(e.calendar_name ?? '')) : boolVal(e.writable),
+    writable: e.writable == null ? /^(Main|Classes)$/i.test(String(e.calendar_name ?? '')) : boolVal(e.writable),
     description: e.description ? String(e.description) : null,
   }))
 
   const commute = (raw.commute && typeof raw.commute === 'object' ? raw.commute : null) as CommuteBundle | null
+  const drive = (raw.drive && typeof raw.drive === 'object' ? raw.drive : null) as DriveSummary | null
 
   lastLoad = Date.now()
   setState({
@@ -286,6 +287,7 @@ export function hydrateBootstrap(raw: Record<string, unknown>, persist = true) {
     reviews: [...reviewsByWeek.values()],
     events,
     commute,
+    drive,
     synced_at: raw.synced_at ? String(raw.synced_at) : new Date().toISOString(),
     loaded: true,
   })
