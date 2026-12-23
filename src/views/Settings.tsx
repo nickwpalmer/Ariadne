@@ -561,7 +561,7 @@ function Connections() {
       <Conn name="GitHub Pages" icon="link" state="ok" sub="Hosts Ariadne and your Echo Show 5 bedside display">
         <div class="conn-body">
           <div class="row wrap" style="gap:8px">
-            <a class="btn ghost sm" href="https://github.com/nickwpalmer/ariadne" target="_blank" rel="noopener noreferrer">
+            <a class="btn ghost sm" href="https://github.com/nickwpalmer/Ariadne" target="_blank" rel="noopener noreferrer">
               Open repository
             </a>
             <a class="btn ghost sm" href={`${import.meta.env.BASE_URL}bedside.html`} target="_blank" rel="noopener noreferrer">
