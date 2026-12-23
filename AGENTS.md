@@ -11,6 +11,7 @@ Ariadne is a personal life & archive app. Its code lives in this public reposito
 5. **Don't duplicate:** check existing rows before inserting (match on `id`, title, or `(kind, day)`).
 6. **Prefer status changes over deletes:** mark tasks `done` or `dropped` rather than deleting unless explicitly asked.
 7. **Keep the Calendar / Tasks split strict:** Google Calendar (`Main`, `Classes`, `Connecteam-Shelby Township, MI`) is exclusively for fixed time-bound commitments; action items and renewal reminders belong in `Tasks` / Google Tasks (`Ariadne` list) and `Ariadne DB`.
+8. **Follow `DESIGN.md` for all UI work:** Before modifying frontend styles, components, icons, or `public/bedside.html`, read `DESIGN.md` at the repo root and use its Midnight Navy (Night) + Aegean Marble (Daylight) + Continuous Golden Thread tokens and rules rather than arbitrary colors or generic styling.
 
 ## Unified Google Drive Architecture (`My Drive / Ariadne/`)
 
