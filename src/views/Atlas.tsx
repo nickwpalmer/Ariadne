@@ -19,32 +19,7 @@ import type { DriveFileItem, DriveFolderNode, DriveTreePayload } from '../lib/ty
 import { Icon } from '../ui/icons'
 import { PageHead, Sheet, Spinner, haptic, type Hub } from '../ui/kit'
 import { RecordEditor, type Rec } from './Records'
-
-/** Color accents for Ariadne's top pillars and Records categories. */
-const BRANCH_COLOR: Record<string, string> = {
-  Ariadne: 'var(--orange)',
-  Inbox: 'var(--orange)',
-  Records: 'var(--peach)',
-  Libraries: 'var(--sky)',
-  'System & Admin': 'var(--lilac)',
-  Education: 'var(--lilac)',
-  'Health & Medical': 'var(--mint)',
-  'Home & Auto': 'var(--sky)',
-  'Identity & Legal': 'var(--violet)',
-  Finance: 'var(--gold)',
-  Work: 'var(--orange)',
-  'Projects & Maker': 'var(--teal)',
-  Journal: 'var(--pink)',
-  'Reference & Captures': 'var(--peach)',
-}
-
-function colorForNode(node: DriveFolderNode): string {
-  if (BRANCH_COLOR[node.name]) return BRANCH_COLOR[node.name]!
-  for (const [k, v] of Object.entries(BRANCH_COLOR)) {
-    if (node.path.includes(` / ${k}`)) return v
-  }
-  return 'var(--peach)'
-}
+import { bumpThreadLayout, setThreadBase } from '../thread/store'
 
 function kindBadge(kind: DriveFileItem['kind']): { label: string; color: string; icon: string } {
   switch (kind) {
@@ -79,283 +54,6 @@ function guessCategoryFromPath(path: string | null): string {
   if (p.includes('health') || p.includes('medical') || p.includes('dental') || p.includes('immunization')) return 'medical'
   if (p.includes('education') || p.includes('wayne') || p.includes('occ') || p.includes('scholarship')) return 'school'
   return 'other'
-}
-
-// ==================== HORIZONTAL NESTED MIND-MAP LAYOUT ====================
-
-type LayoutNode = {
-  node: DriveFolderNode
-  x: number
-  y: number
-  w: number
-  h: number
-  color: string
-  expanded: boolean
-  hasChildren: boolean
-  parentX?: number
-  parentY?: number
-}
-
-const NODE_H = 44
-const ROW_GAP = 12
-const COL_X = [24, 236, 466, 738, 1010]
-const NODE_W = [172, 188, 228, 228, 228]
-
-function computeMindMapLayout(root: DriveFolderNode, expandedIds: Set<string>): { nodes: LayoutNode[]; width: number; height: number } {
-  const nodes: LayoutNode[] = []
-  let leafY = 24
-
-  function place(node: DriveFolderNode, depth: number): { y: number } {
-    const col = Math.min(depth, COL_X.length - 1)
-    const x = COL_X[col]!
-    const w = NODE_W[col]!
-    const expanded = expandedIds.has(node.id)
-    const visibleKids = expanded ? node.children : []
-
-    let centerY: number
-    if (visibleKids.length === 0) {
-      centerY = leafY + NODE_H / 2
-      leafY += NODE_H + ROW_GAP
-    } else {
-      const childYs: number[] = []
-      for (const ch of visibleKids) {
-        const res = place(ch, depth + 1)
-        childYs.push(res.y)
-      }
-      centerY = (childYs[0]! + childYs[childYs.length - 1]!) / 2
-      // Wire parent coordinates onto immediate children
-      const kidSet = new Set(visibleKids.map((c) => c.id))
-      for (const ln of nodes) {
-        if (kidSet.has(ln.node.id)) {
-          ln.parentX = x + w
-          ln.parentY = centerY
-        }
-      }
-    }
-
-    nodes.push({
-      node,
-      x,
-      y: centerY - NODE_H / 2,
-      w,
-      h: NODE_H,
-      color: colorForNode(node),
-      expanded,
-      hasChildren: node.children.length > 0 || node.total_folders > 0,
-    })
-    return { y: centerY }
-  }
-
-  place(root, 0)
-  const maxX = nodes.reduce((m, n) => Math.max(m, n.x + n.w), 640) + 48
-  const maxY = Math.max(leafY + 24, 320)
-  return { nodes, width: maxX, height: maxY }
-}
-
-function AtlasMindMap({
-  root,
-  selectedId,
-  expandedIds,
-  onToggleExpand,
-  onSelect,
-}: {
-  root: DriveFolderNode
-  selectedId: string | null
-  expandedIds: Set<string>
-  onToggleExpand: (id: string) => void
-  onSelect: (node: DriveFolderNode) => void
-}) {
-  const [zoom, setZoom] = useState(1)
-  const scrollerRef = useRef<HTMLDivElement>(null)
-  const dragRef = useRef<{ active: boolean; sx: number; sy: number; sl: number; st: number }>({
-    active: false,
-    sx: 0,
-    sy: 0,
-    sl: 0,
-    st: 0,
-  })
-
-  const { nodes, width, height } = useMemo(() => computeMindMapLayout(root, expandedIds), [root, expandedIds])
-
-  const onPointerDown = (e: PointerEvent) => {
-    if ((e.target as HTMLElement).closest('button, a')) return
-    const el = scrollerRef.current
-    if (!el) return
-    dragRef.current = { active: true, sx: e.clientX, sy: e.clientY, sl: el.scrollLeft, st: el.scrollTop }
-    el.classList.add('grabbing')
-  }
-  const onPointerMove = (e: PointerEvent) => {
-    if (!dragRef.current.active || !scrollerRef.current) return
-    scrollerRef.current.scrollLeft = dragRef.current.sl - (e.clientX - dragRef.current.sx)
-    scrollerRef.current.scrollTop = dragRef.current.st - (e.clientY - dragRef.current.sy)
-  }
-  const stopDrag = () => {
-    dragRef.current.active = false
-    scrollerRef.current?.classList.remove('grabbing')
-  }
-
-  return (
-    <div class="atlas-map-shell">
-      <div class="atlas-map-tools">
-        <span class="faint tiny">Drag canvas to pan · Click node to inspect files · Click chevron to expand</span>
-        <div class="row" style="gap:4px">
-          <button type="button" class="btn ghost sm" aria-label="Zoom out" onClick={() => setZoom((z) => Math.max(0.65, +(z - 0.12).toFixed(2)))}>
-            <Icon name="minus" size={14} />
-          </button>
-          <button type="button" class="btn ghost sm" onClick={() => setZoom(1)} title="Reset zoom">
-            {Math.round(zoom * 100)}%
-          </button>
-          <button type="button" class="btn ghost sm" aria-label="Zoom in" onClick={() => setZoom((z) => Math.min(1.4, +(z + 0.12).toFixed(2)))}>
-            <Icon name="plus" size={14} />
-          </button>
-        </div>
-      </div>
-
-      <div
-        ref={scrollerRef}
-        class="atlas-canvas-scroll"
-        onPointerDown={onPointerDown}
-        onPointerMove={onPointerMove}
-        onPointerUp={stopDrag}
-        onPointerLeave={stopDrag}
-      >
-        <div class="atlas-canvas-stage" style={`width:${Math.round(width * zoom)}px;height:${Math.round(height * zoom)}px`}>
-          <div class="atlas-canvas-inner" style={`width:${width}px;height:${height}px;transform:scale(${zoom});transform-origin:0 0`}>
-            <svg class="atlas-edges" width={width} height={height} aria-hidden="true">
-              {nodes.map((ln) => {
-                if (ln.parentX == null || ln.parentY == null) return null
-                const x1 = ln.parentX
-                const y1 = ln.parentY
-                const x2 = ln.x
-                const y2 = ln.y + ln.h / 2
-                const mx = (x1 + x2) / 2
-                return (
-                  <path
-                    key={`e-${ln.node.id}`}
-                    d={`M ${x1} ${y1} C ${mx} ${y1}, ${mx} ${y2}, ${x2} ${y2}`}
-                    fill="none"
-                    stroke={ln.color}
-                    stroke-width={selectedId === ln.node.id ? 2.6 : 1.8}
-                    stroke-opacity={selectedId === ln.node.id ? 0.95 : 0.45}
-                  />
-                )
-              })}
-            </svg>
-
-            {nodes.map((ln) => {
-              const isRoot = ln.node.depth === 0
-              const isSelected = selectedId === ln.node.id
-              const badgeCount = ln.node.depth === 0 ? ln.node.total_files : ln.node.children.length > 0 ? ln.node.total_files : ln.node.direct_files
-              return (
-                <div
-                  key={ln.node.id}
-                  class={`atlas-node ${isRoot ? 'root' : ''} ${isSelected ? 'sel' : ''}`}
-                  style={`left:${ln.x}px;top:${ln.y}px;width:${ln.w}px;height:${ln.h}px;--c:${ln.color}`}
-                >
-                  <button
-                    type="button"
-                    class="atlas-node-main"
-                    onClick={() => {
-                      haptic()
-                      onSelect(ln.node)
-                    }}
-                  >
-                    <span class="atlas-node-dot" />
-                    <span class="atlas-node-name ellipsis">{ln.node.name}</span>
-                    {badgeCount > 0 && <span class="atlas-node-cnt">{badgeCount}</span>}
-                  </button>
-                  {ln.node.children.length > 0 && (
-                    <button
-                      type="button"
-                      class={`atlas-node-exp ${ln.expanded ? 'open' : ''}`}
-                      aria-expanded={ln.expanded}
-                      aria-label={`${ln.expanded ? 'Collapse' : 'Expand'} ${ln.node.name}`}
-                      onClick={(e) => {
-                        e.stopPropagation()
-                        haptic()
-                        onToggleExpand(ln.node.id)
-                      }}
-                    >
-                      <Icon name="chev" size={13} />
-                    </button>
-                  )}
-                </div>
-              )
-            })}
-          </div>
-        </div>
-      </div>
-    </div>
-  )
-}
-
-// ==================== FAST ACCESSIBLE MOBILE TREE VIEW ====================
-
-function AtlasTreeBranch({
-  node,
-  selectedId,
-  expandedIds,
-  onToggleExpand,
-  onSelect,
-}: {
-  node: DriveFolderNode
-  selectedId: string | null
-  expandedIds: Set<string>
-  onToggleExpand: (id: string) => void
-  onSelect: (node: DriveFolderNode) => void
-}) {
-  const expanded = expandedIds.has(node.id)
-  const color = colorForNode(node)
-  const hasKids = node.children.length > 0
-  return (
-    <li role="treeitem" aria-expanded={hasKids ? expanded : undefined} aria-selected={selectedId === node.id}>
-      <div class={`atlas-trow ${selectedId === node.id ? 'sel' : ''}`} style={`--c:${color}`}>
-        {hasKids ? (
-          <button
-            type="button"
-            class={`atlas-texp ${expanded ? 'open' : ''}`}
-            aria-label={`${expanded ? 'Collapse' : 'Expand'} ${node.name}`}
-            onClick={() => onToggleExpand(node.id)}
-          >
-            <Icon name="chev" size={14} />
-          </button>
-        ) : (
-          <span class="atlas-tpad" aria-hidden="true" />
-        )}
-        <button type="button" class="atlas-tbtn" onClick={() => onSelect(node)}>
-          <span class="atlas-node-dot" />
-          <span class="grow ellipsis" style="font-weight:600">
-            {node.name}
-          </span>
-          <span class="faint tiny">{node.total_files > 0 ? `${node.total_files}` : ''}</span>
-        </button>
-        <a
-          class="icon-btn xs"
-          href={node.url}
-          target="_blank"
-          rel="noopener noreferrer"
-          aria-label={`Open ${node.name} in Google Drive`}
-          title="Open in Drive"
-        >
-          <Icon name="external" size={13} />
-        </a>
-      </div>
-      {hasKids && expanded && (
-        <ul role="group" class="atlas-tgroup">
-          {node.children.map((ch) => (
-            <AtlasTreeBranch
-              key={ch.id}
-              node={ch}
-              selectedId={selectedId}
-              expandedIds={expandedIds}
-              onToggleExpand={onToggleExpand}
-              onSelect={onSelect}
-            />
-          ))}
-        </ul>
-      )}
-    </li>
-  )
 }
 
 // ==================== FOLDER INSPECTOR DRAWER ====================
@@ -857,15 +555,95 @@ export function DriveFilePickerSheet({
   )
 }
 
-// ==================== MAIN ATLAS VIEW ====================
+// ==================== MAIN ATLAS VIEW (v5 Progressive Horizontal Mind Map) ====================
+
+type MiniFolder = { id: string; name: string; path: string; url: string; direct_files: number; children: MiniFolder[] }
+
+function toMiniTree(n: DriveFolderNode): MiniFolder {
+  return {
+    id: n.id,
+    name: n.name,
+    path: n.path,
+    url: n.url,
+    direct_files: n.total_files,
+    children: (n.children ?? []).map(toMiniTree),
+  }
+}
+
+function findMiniPath(root: MiniFolder, targetId: string, trail: MiniFolder[] = []): MiniFolder[] | null {
+  const next = [...trail, root]
+  if (root.id === targetId) return next
+  for (const ch of root.children) {
+    const found = findMiniPath(ch, targetId, next)
+    if (found) return found
+  }
+  return null
+}
+
+function buildColumnData(
+  root: MiniFolder,
+  selectedIds: string[],
+  folderCache: Record<string, DriveFolderListing>,
+): { trail: MiniFolder[]; columns: { depth: number; label: string; items: MiniFolder[]; activeId: string | null }[] } {
+  const trail: MiniFolder[] = [root]
+  const columns: { depth: number; label: string; items: MiniFolder[]; activeId: string | null }[] = []
+
+  // First column: top-level pillars under Archive root
+  const firstActive = selectedIds[1] ?? null
+  columns.push({
+    depth: 1,
+    label: 'Archive',
+    items: root.children,
+    activeId: firstActive,
+  })
+
+  let curParent = root
+  for (let i = 1; i < selectedIds.length; i++) {
+    const targetId = selectedIds[i]!
+    const cachedKids = folderCache[curParent.id]?.folders?.map((f) => ({
+      id: f.id,
+      name: f.name,
+      path: f.path,
+      url: f.url,
+      direct_files: f.direct_files,
+      children: [],
+    }))
+    const pool = curParent.children.length > 0 ? curParent.children : (cachedKids ?? [])
+    const match = pool.find((c) => c.id === targetId)
+    if (!match) break
+    trail.push(match)
+    curParent = match
+
+    const leafCached = folderCache[match.id]?.folders?.map((f) => ({
+      id: f.id,
+      name: f.name,
+      path: f.path,
+      url: f.url,
+      direct_files: f.direct_files,
+      children: [],
+    }))
+    const nextItems = match.children.length > 0 ? match.children : (leafCached ?? [])
+    if (nextItems.length > 0) {
+      columns.push({
+        depth: i + 1,
+        label: match.name,
+        items: nextItems,
+        activeId: selectedIds[i + 1] ?? null,
+      })
+    }
+  }
+
+  return { trail, columns }
+}
 
 export function Atlas({ hub }: { hub?: Hub }) {
   const drive = useStore((s) => s.drive)
   const [data, setData] = useState<DriveTreePayload | null>(() => peekDriveTree())
   const [loading, setLoading] = useState(!peekDriveTree())
   const [err, setErr] = useState('')
-  const [mode, setMode] = useState<'map' | 'tree'>(() => (window.innerWidth < 680 ? 'tree' : 'map'))
-  const [expandedIds, setExpandedIds] = useState<Set<string>>(new Set())
+  const [selectedIds, setSelectedIds] = useState<string[]>([])
+  const [folderCache, setFolderCache] = useState<Record<string, DriveFolderListing>>({})
+  const [leafBusy, setLeafBusy] = useState(false)
   const [inspectFolder, setInspectFolder] = useState<{ id: string; name: string; path: string; url: string } | null>(null)
   const [query, setQuery] = useState('')
   const [searchRes, setSearchRes] = useState<DriveFileItem[] | null>(null)
@@ -877,6 +655,9 @@ export function Atlas({ hub }: { hub?: Hub }) {
   const [inboxDest, setInboxDest] = useState<Record<string, string>>({})
   const [triageBusy, setTriageBusy] = useState<string | null>(null)
   const [recordDraft, setRecordDraft] = useState<Partial<Rec> | null>(null)
+  const scrollerRef = useRef<HTMLDivElement>(null)
+
+  const miniRoot = useMemo(() => (data ? toMiniTree(data.tree) : null), [data])
 
   const loadTree = (force = false) => {
     setLoading(true)
@@ -884,15 +665,17 @@ export function Atlas({ hub }: { hub?: Hub }) {
     fetchDriveTree(force)
       .then((payload) => {
         setData(payload)
-        setExpandedIds((prev) => {
-          if (prev.size > 0 && !force) return prev
-          const init = new Set<string>([payload.tree.id])
+        if (force) setFolderCache({})
+        setSelectedIds((prev) => {
+          if (prev.length > 0 && !force) return prev
           const recs = payload.tree.children.find((c) => c.name === 'Records')
-          if (recs) init.add(recs.id)
-          return init
+          const edu = recs?.children.find((c) => c.name === 'Education')
+          if (recs && edu) return [payload.tree.id, recs.id, edu.id]
+          if (recs) return [payload.tree.id, recs.id]
+          return [payload.tree.id]
         })
       })
-      .catch((e) => setErr((e as Error).message || 'Could not load Ariadne Drive tree. Make sure Apps Script v4 is deployed and setupAutoSync() has been run.'))
+      .catch((e) => setErr((e as Error).message || 'Could not load Drive tree.'))
       .finally(() => setLoading(false))
   }
 
@@ -900,30 +683,67 @@ export function Atlas({ hub }: { hub?: Hub }) {
     loadTree(false)
   }, [])
 
+  const { trail, columns } = useMemo(() => {
+    if (!miniRoot) return { trail: [] as MiniFolder[], columns: [] }
+    return buildColumnData(miniRoot, selectedIds, folderCache)
+  }, [miniRoot, selectedIds, folderCache])
+
+  const activeLeaf = trail[trail.length - 1] ?? null
+  const activeLeafListing = activeLeaf ? folderCache[activeLeaf.id] ?? null : null
+
+  // Fetch files & deeper subfolders whenever selected leaf changes
+  useEffect(() => {
+    if (!activeLeaf) return
+    if (folderCache[activeLeaf.id]) return
+    let alive = true
+    setLeafBusy(true)
+    fetchDriveFolder(activeLeaf.id, activeLeaf.path)
+      .then((res) => {
+        if (!alive) return
+        setFolderCache((prev) => ({ ...prev, [activeLeaf.id]: res }))
+      })
+      .catch(() => {})
+      .finally(() => {
+        if (alive) setLeafBusy(false)
+      })
+    return () => {
+      alive = false
+    }
+  }, [activeLeaf?.id])
+
+  // Drive the persistent living calligraphic gold Thread along the visible mind-map path!
+  const visiblePathIds = useMemo(() => trail.slice(1).map((n) => n.id), [trail])
+  useEffect(() => {
+    const key = `atlas:${visiblePathIds.join('>') || 'root'}`
+    setThreadBase({
+      role: 'atlas',
+      key,
+      atlasPath: visiblePathIds.length > 0 ? visiblePathIds : ['root'],
+    })
+    requestAnimationFrame(() => bumpThreadLayout())
+  }, [visiblePathIds.join('>')])
+
+  // Auto-scroll rightmost column gently into view when drilling deeper
+  useEffect(() => {
+    const sc = scrollerRef.current
+    if (!sc) return
+    sc.scrollTo({ left: sc.scrollWidth, behavior: 'smooth' })
+  }, [selectedIds.length])
+
   const allFolders = useMemo(() => (data ? flattenFolders(data.tree) : []), [data])
   const recordFolders = useMemo(() => allFolders.filter((f) => f.path.startsWith('Ariadne / Records')), [allFolders])
 
-  const toggleExpand = (id: string) => {
-    setExpandedIds((prev) => {
-      const next = new Set(prev)
-      if (next.has(id)) next.delete(id)
-      else next.add(id)
+  const selectNodeAtDepth = (depthIdx: number, node: MiniFolder) => {
+    haptic()
+    setSelectedIds((prev) => {
+      const next = prev.slice(0, depthIdx)
+      next.push(node.id)
       return next
     })
   }
 
-  const expandAllRecords = () => {
-    if (!data) return
-    const next = new Set<string>([data.tree.id])
-    for (const f of allFolders) {
-      if (f.depth <= 2) next.add(f.id)
-    }
-    setExpandedIds(next)
-  }
-
-  const collapseToPillars = () => {
-    if (!data) return
-    setExpandedIds(new Set([data.tree.id]))
+  const pan = (dir: -1 | 1) => {
+    scrollerRef.current?.scrollBy({ left: dir * 240, behavior: 'smooth' })
   }
 
   async function doSearch(e: Event) {
@@ -947,10 +767,10 @@ export function Atlas({ hub }: { hub?: Hub }) {
     try {
       const res = await rebuildDriveIndex()
       haptic('success')
-      toast(`System Index.md rebuilt (${res.inbox_count} in Inbox)`)
+      toast(`System Index updated (${res.inbox_count} in Inbox)`)
       loadTree(true)
     } catch (er) {
-      toast((er as Error).message || 'Could not rebuild System Index.md', 'error')
+      toast((er as Error).message || 'Could not rebuild index', 'error')
     } finally {
       setRebuilding(false)
     }
@@ -968,14 +788,14 @@ export function Atlas({ hub }: { hub?: Hub }) {
   async function triageFile(file: DriveFileItem) {
     const targetId = inboxDest[file.id]
     if (!targetId) {
-      toast('Choose a destination folder first', 'error')
+      toast('Choose a folder first', 'error')
       return
     }
     setTriageBusy(file.id)
     try {
       const res = await moveDriveFile(file.id, targetId)
       haptic('success')
-      toast(`Filed to ${res.file.path || 'Records'} · System Index updated`)
+      toast(`Filed to ${res.file.path || 'Records'}`)
       loadTree(true)
     } catch (er) {
       toast((er as Error).message || 'Could not move file', 'error')
@@ -994,127 +814,107 @@ export function Atlas({ hub }: { hub?: Hub }) {
     })
   }
 
+  const openLeafInspector = () => {
+    if (!activeLeaf) return
+    setInspectFolder({ id: activeLeaf.id, name: activeLeaf.name, path: activeLeaf.path, url: activeLeaf.url })
+  }
+
   const inboxCount = data?.inbox_files.length ?? drive?.inbox_count ?? 0
   const indexUpdated = data?.index?.updated_at ?? drive?.index_updated_at ?? null
 
+  // Suppress unused helper warnings while keeping findMiniPath available
+  void findMiniPath
+
   return (
-    <div class="atlas-page">
+    <div class="atlas-v5">
       <PageHead
         hub={hub}
         title="Atlas"
-        sub="Interactive Google Drive archive · My Drive › Ariadne"
         back="#/more"
         icon="branch"
-        color="var(--orange)"
+        color="var(--gold)"
+        threadHeader={false}
         action={
           <div class="row" style="gap:6px">
-            <button type="button" class={`btn ghost sm ${rebuilding ? 'busy' : ''}`} disabled={rebuilding} onClick={handleRebuildIndex} title="Regenerate Ariadne / System & Admin / System Index.md">
-              <Icon name="history" size={14} />
-              <span class="hide-sm">{rebuilding ? 'Indexing…' : 'Rebuild Index'}</span>
+            {inboxCount > 0 && (
+              <button type="button" class="btn ghost sm" onClick={() => setInboxOpen(true)}>
+                <Icon name="inbox" size={14} /> Inbox ({inboxCount})
+              </button>
+            )}
+            <button type="button" class="btn primary sm" onClick={openLeafInspector} disabled={!activeLeaf}>
+              <Icon name="plus" size={14} /> Upload
+            </button>
+            <button type="button" class="icon-btn sm" onClick={openIndexViewer} title="System Index" aria-label="System Index">
+              <Icon name="note" size={16} />
             </button>
             {data?.tree.url && (
-              <a class="btn primary sm" href={data.tree.url} target="_blank" rel="noopener noreferrer">
-                <Icon name="external" size={14} />
-                <span class="hide-sm">Drive</span>
+              <a class="icon-btn sm" href={data.tree.url} target="_blank" rel="noopener noreferrer" title="Open Drive" aria-label="Open Drive">
+                <Icon name="external" size={16} />
               </a>
             )}
           </div>
         }
       />
 
-      {/* Vault status & quick actions bar */}
-      <div class="atlas-stats">
-        <button type="button" class={`atlas-stat ${inboxCount > 0 ? 'warn' : ''}`} onClick={() => setInboxOpen(true)}>
-          <Icon name="inbox" size={16} />
-          <div>
-            <b>{inboxCount} in Inbox</b>
-            <span>{inboxCount > 0 ? 'Tap to triage into Records' : 'Inbox clear'}</span>
-          </div>
-        </button>
-        <button type="button" class="atlas-stat" onClick={openIndexViewer}>
-          <Icon name="note" size={16} />
-          <div>
-            <b>System Index.md</b>
-            <span>{indexUpdated ? `Updated ${relTime(indexUpdated)}` : 'Tap to preview'}</span>
-          </div>
-        </button>
-        {data && (
-          <div class="atlas-stat static">
-            <Icon name="folder" size={16} />
-            <div>
-              <b>{data.tree.total_folders} folders</b>
-              <span>{data.tree.total_files.toLocaleString()} indexed files</span>
-            </div>
-          </div>
-        )}
-      </div>
-
-      {/* Search + Mode Switcher */}
-      <div class="atlas-toolbar">
-        <form class="row grow" style="gap:6px;min-width:200px" onSubmit={doSearch}>
-          <input
-            class="input grow"
-            style="border-radius:999px"
-            placeholder="Search files across My Drive › Ariadne…"
-            value={query}
-            onInput={(e) => {
-              const v = (e.target as HTMLInputElement).value
-              setQuery(v)
-              if (!v.trim()) setSearchRes(null)
-            }}
-          />
-          <button type="submit" class="btn ghost sm" disabled={searching} aria-label="Search Drive">
-            <Icon name="search" size={15} />
-          </button>
-        </form>
-        <div class="row wrap" style="gap:6px">
-          <div class="seg" role="tablist" aria-label="Atlas view mode">
-            <button type="button" role="tab" aria-selected={mode === 'map'} class={mode === 'map' ? 'on' : ''} onClick={() => setMode('map')}>
-              Mind Map
-            </button>
-            <button type="button" role="tab" aria-selected={mode === 'tree'} class={mode === 'tree' ? 'on' : ''} onClick={() => setMode('tree')}>
-              Tree
-            </button>
-          </div>
-          <button type="button" class="btn ghost sm" onClick={expandAllRecords} title="Expand top levels">
-            Expand
-          </button>
-          <button type="button" class="btn ghost sm" onClick={collapseToPillars} title="Collapse to pillars">
-            Collapse
-          </button>
+      {/* Search + Breadcrumbs + Horizontal Pan */}
+      <div class="atlas-v5-bar">
+        <div class="atlas-v5-crumbs" aria-label="Folder path">
+          {trail.map((node, idx) => (
+            <>
+              {idx > 0 && <span class="atlas-v5-sep">›</span>}
+              <button
+                key={node.id}
+                type="button"
+                class={`atlas-v5-crumb ${idx === trail.length - 1 ? 'on' : ''}`}
+                onClick={() => setSelectedIds(trail.slice(0, idx + 1).map((n) => n.id))}
+              >
+                {idx === 0 ? 'Archive' : node.name}
+              </button>
+            </>
+          ))}
+        </div>
+        <div class="row" style="gap:6px;flex-shrink:0">
+          <button type="button" class="atlas-pan-btn" aria-label="Pan left" onClick={() => pan(-1)}>‹</button>
+          <button type="button" class="atlas-pan-btn" aria-label="Pan right" onClick={() => pan(1)}>›</button>
         </div>
       </div>
 
-      {/* Live Drive search results */}
+      <form class="row" style="gap:6px" onSubmit={doSearch}>
+        <input
+          class="input grow"
+          style="border-radius:999px;min-height:40px"
+          placeholder="Search files…"
+          value={query}
+          onInput={(e) => {
+            const v = (e.target as HTMLInputElement).value
+            setQuery(v)
+            if (!v.trim()) setSearchRes(null)
+          }}
+        />
+        <button type="submit" class="btn ghost sm" disabled={searching} aria-label="Search">
+          <Icon name="search" size={15} />
+        </button>
+      </form>
+
+      {/* Search results */}
       {searchRes && (
-        <section class="card soft" style="margin-bottom:14px">
+        <section class="card soft">
           <div class="card-h">
-            <h2>Search results for “{query}”</h2>
-            <button type="button" class="btn ghost sm" onClick={() => { setSearchRes(null); setQuery('') }}>
-              Clear
-            </button>
+            <h2>Results ({searchRes.length})</h2>
+            <button type="button" class="btn ghost sm" onClick={() => { setSearchRes(null); setQuery('') }}>Clear</button>
           </div>
           {searchRes.length === 0 ? (
-            <p class="faint small">No files found inside Ariadne.</p>
+            <p class="faint small">No matching files.</p>
           ) : (
-            <div class="atlas-flist">
+            <div style="display:grid;gap:8px">
               {searchRes.map((f) => {
                 const k = kindBadge(f.kind)
                 return (
                   <div key={f.id} class="atlas-file-card">
-                    <div class="row" style="gap:8px;align-items:flex-start">
-                      <span class="rec-cat-pill" style={`--c:${k.color};flex-shrink:0`}>
-                        <Icon name={k.icon} size={11} /> {k.label}
-                      </span>
-                      <div class="grow" style="min-width:0">
-                        <a class="atlas-file-name" href={f.url} target="_blank" rel="noopener noreferrer">
-                          {f.name}
-                        </a>
-                        <div class="faint tiny ellipsis">{f.path} · {relTime(f.updated_at)}</div>
-                      </div>
-                      <button type="button" class="btn ghost sm" onClick={() => saveFileAsRecord(f)}>
-                        Link Record
-                      </button>
+                    <div class="af-top">
+                      <Icon name={k.icon} size={14} />
+                      <a class="af-name" href={f.url} target="_blank" rel="noopener noreferrer">{f.name}</a>
+                      <button type="button" class="btn ghost sm" onClick={() => saveFileAsRecord(f)}>Link Record</button>
                     </div>
                   </div>
                 )
@@ -1124,71 +924,100 @@ export function Atlas({ hub }: { hub?: Hub }) {
         </section>
       )}
 
-      {/* Main Mind Map or Tree */}
+      {/* Progressive Horizontal Mind Map (Desktop AND iPhone) */}
       {loading && !data ? (
-        <div class="card center" style="padding:48px 16px">
-          <Spinner />
-          <p class="faint small" style="margin-top:12px">Mapping My Drive › Ariadne…</p>
-        </div>
+        <div class="card center" style="padding:48px 16px"><Spinner /></div>
       ) : err && !data ? (
         <div class="card soft">
           <p class="err small" style="margin:0 0 10px">{err}</p>
           <button type="button" class="btn primary sm" onClick={() => loadTree(true)}>Retry</button>
         </div>
       ) : data ? (
-        <>
-          {mode === 'map' ? (
-            <AtlasMindMap
-              root={data.tree}
-              selectedId={inspectFolder?.id ?? null}
-              expandedIds={expandedIds}
-              onToggleExpand={toggleExpand}
-              onSelect={(n) => setInspectFolder({ id: n.id, name: n.name, path: n.path, url: n.url })}
-            />
-          ) : (
-            <section class="card atlas-tree-card">
-              <ul role="tree" aria-label="Ariadne Drive Archive" class="atlas-tree">
-                <AtlasTreeBranch
-                  node={data.tree}
-                  selectedId={inspectFolder?.id ?? null}
-                  expandedIds={expandedIds}
-                  onToggleExpand={toggleExpand}
-                  onSelect={(n) => setInspectFolder({ id: n.id, name: n.name, path: n.path, url: n.url })}
-                />
-              </ul>
-            </section>
-          )}
+        <div
+          ref={scrollerRef}
+          class="atlas-columns-scroll"
+          onScroll={() => bumpThreadLayout()}
+        >
+          {columns.map((col) => (
+            <div key={`${col.depth}-${col.label}`} class="atlas-col">
+              <div class="atlas-col-label">{col.label}</div>
+              {col.items.map((item) => {
+                const active = col.activeId === item.id
+                return (
+                  <button
+                    key={item.id}
+                    type="button"
+                    data-atlas-node={item.id}
+                    class={`atlas-node ${active ? 'active' : ''}`}
+                    onClick={() => selectNodeAtDepth(col.depth, item)}
+                  >
+                    <span class="an-name">{item.name}</span>
+                    <span class="an-meta">{item.direct_files > 0 ? item.direct_files : '›'}</span>
+                  </button>
+                )
+              })}
+            </div>
+          ))}
 
-          {/* Root workspace files (Ariadne DB + Ariadne System Overview) */}
-          {data.root_files.length > 0 && (
-            <section class="card" style="margin-top:14px">
-              <div class="card-h">
-                <h2>Root workspace files</h2>
-                <span class="faint tiny">My Drive › Ariadne</span>
+          {/* Rightmost live files panel for the currently selected folder */}
+          {activeLeaf && (
+            <div class="atlas-files-col" data-atlas-node={`files-${activeLeaf.id}`}>
+              <div class="row between" style="gap:6px">
+                <div style="min-width:0">
+                  <div class="atlas-col-label" style="padding:0">Files</div>
+                  <div class="small" style="font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">{activeLeaf.name}</div>
+                </div>
+                <button type="button" class="btn ghost sm" onClick={openLeafInspector}>
+                  Manage
+                </button>
               </div>
-              <div class="row wrap" style="gap:8px">
-                {data.root_files.map((f) => {
+              {leafBusy && !activeLeafListing ? (
+                <div class="center" style="padding:18px 0"><Spinner /></div>
+              ) : activeLeafListing && activeLeafListing.files.length > 0 ? (
+                activeLeafListing.files.map((f) => {
                   const k = kindBadge(f.kind)
                   return (
-                    <a key={f.id} class="btn ghost sm" href={f.url} target="_blank" rel="noopener noreferrer">
-                      <Icon name={k.icon} size={14} /> {f.name}
-                      <Icon name="external" size={12} />
-                    </a>
+                    <div key={f.id} class="atlas-file-card">
+                      <div class="af-top">
+                        <Icon name={k.icon} size={14} />
+                        <span class="af-name" title={f.name}>{f.name}</span>
+                      </div>
+                      <div class="af-actions">
+                        <a href={f.url} target="_blank" rel="noopener noreferrer">Open</a>
+                        <button type="button" onClick={() => saveFileAsRecord(f)}>+ Record</button>
+                        <button type="button" onClick={openLeafInspector}>Move</button>
+                      </div>
+                    </div>
                   )
-                })}
-                {data.index && (
-                  <a class="btn ghost sm" href={data.index.url} target="_blank" rel="noopener noreferrer">
-                    <Icon name="note" size={14} /> System Index.md
-                    <Icon name="external" size={12} />
-                  </a>
-                )}
+                })
+              ) : (
+                <p class="faint small" style="padding:4px 0">No direct files here.</p>
+              )}
+              <div class="row" style="gap:6px;margin-top:4px">
+                <button type="button" class="btn primary sm grow" onClick={openLeafInspector}>
+                  + Upload / Doc
+                </button>
+                <a class="btn ghost sm" href={activeLeaf.url} target="_blank" rel="noopener noreferrer">Drive</a>
               </div>
-            </section>
+            </div>
           )}
-        </>
+        </div>
       ) : null}
 
-      {/* Folder Inspector Drawer */}
+      {/* Minimal footer utility links */}
+      {data && (
+        <div class="row wrap between" style="gap:8px;padding:0 4px">
+          <div class="row wrap" style="gap:6px">
+            <button type="button" class="faint tiny" style="text-decoration:underline" disabled={rebuilding} onClick={handleRebuildIndex}>
+              {rebuilding ? 'Rebuilding…' : 'Rebuild Index'}
+            </button>
+            {indexUpdated && <span class="faint tiny">· Index {relTime(indexUpdated)}</span>}
+          </div>
+          <span class="faint tiny">{data.tree.total_folders} folders · {data.tree.total_files.toLocaleString()} files</span>
+        </div>
+      )}
+
+      {/* Folder Inspector Drawer (handles Uploads, New Google Docs & Moves with zero deletes) */}
       <FolderInspectorSheet
         folderRef={inspectFolder}
         allFolders={allFolders}
@@ -1199,24 +1028,19 @@ export function Atlas({ hub }: { hub?: Hub }) {
       />
 
       {/* Inbox Triage Drawer */}
-      <Sheet open={inboxOpen} onClose={() => setInboxOpen(false)} title={`Ariadne Inbox (${inboxCount})`} drawer>
-        <p class="faint small" style="margin:-4px 0 14px">
-          Weekly Mac sweeps and manual drops land in <b>Ariadne / Inbox</b>. File them into <b>Records</b> below — files are moved safely, never auto-deleted, and <b>System Index.md</b> updates automatically.
-        </p>
+      <Sheet open={inboxOpen} onClose={() => setInboxOpen(false)} title={`Inbox (${inboxCount})`} drawer>
         {data?.inbox_files && data.inbox_files.length > 0 ? (
-          <div class="atlas-flist">
+          <div style="display:grid;gap:10px">
             {data.inbox_files.map((f) => {
               const k = kindBadge(f.kind)
               return (
                 <div key={f.id} class="atlas-file-card">
-                  <div class="row" style="gap:8px;align-items:flex-start;margin-bottom:8px">
+                  <div class="row" style="gap:8px;align-items:flex-start;margin-bottom:6px">
                     <span class="rec-cat-pill" style={`--c:${k.color};flex-shrink:0`}>
                       <Icon name={k.icon} size={11} /> {k.label}
                     </span>
                     <div class="grow" style="min-width:0">
-                      <a class="atlas-file-name" href={f.url} target="_blank" rel="noopener noreferrer">
-                        {f.name}
-                      </a>
+                      <a class="af-name" href={f.url} target="_blank" rel="noopener noreferrer">{f.name}</a>
                       <div class="faint tiny">{relTime(f.updated_at)}{f.size ? ` · ${fmtBytes(f.size)}` : ''}</div>
                     </div>
                   </div>
@@ -1227,7 +1051,7 @@ export function Atlas({ hub }: { hub?: Hub }) {
                       value={inboxDest[f.id] ?? ''}
                       onChange={(e) => setInboxDest({ ...inboxDest, [f.id]: (e.target as HTMLSelectElement).value })}
                     >
-                      <option value="">File into Records…</option>
+                      <option value="">File into…</option>
                       {recordFolders.map((rf) => (
                         <option key={rf.id} value={rf.id}>
                           {rf.path.replace(/^Ariadne\s*\/\s*Records\s*\/?\s*/, '') || 'Records (root)'}
@@ -1248,7 +1072,7 @@ export function Atlas({ hub }: { hub?: Hub }) {
             })}
           </div>
         ) : (
-          <p class="muted small">Inbox is empty — everything is filed.</p>
+          <p class="muted small">Inbox clear.</p>
         )}
       </Sheet>
 
@@ -1260,10 +1084,10 @@ export function Atlas({ hub }: { hub?: Hub }) {
               <span class="faint tiny">Updated {relTime(indexText.updated_at)}</span>
               <div class="row" style="gap:6px">
                 <button type="button" class="btn ghost sm" disabled={rebuilding} onClick={handleRebuildIndex}>
-                  <Icon name="history" size={13} /> {rebuilding ? 'Indexing…' : 'Rebuild now'}
+                  <Icon name="history" size={13} /> {rebuilding ? 'Indexing…' : 'Rebuild'}
                 </button>
                 <a class="btn primary sm" href={indexText.url} target="_blank" rel="noopener noreferrer">
-                  <Icon name="external" size={13} /> Open in Drive
+                  <Icon name="external" size={13} /> Open
                 </a>
               </div>
             </div>
@@ -1279,3 +1103,4 @@ export function Atlas({ hub }: { hub?: Hub }) {
     </div>
   )
 }
+

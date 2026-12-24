@@ -143,14 +143,14 @@ Any agent that takes a scoped ticket can run a phase. Give it the **common heade
 
 | Phase | Owner/chat | Branch | Status |
 |---|---|---|---|
-| N0 backend deploy | Nick | — | ☐ |
-| G1 fonts | Gemini | — | ☐ |
-| G2 room spec | Gemini | — | ☐ |
-| G3 finances | Gemini | — | ☐ optional |
-| A1 foundation | | `v5-a1-foundation` | ☐ |
-| A2 rooms | | `v5-a2-rooms` | ☐ |
-| A3 atlas | | `v5-a3-atlas` | ☐ |
-| A4 bedside | | `v5-a4-bedside` | ☐ |
-| A5 icons | | `v5-a5-icons` | ☐ |
-| A6 restyle | | `v5-a6-*` | ☐ |
-| A7 release | | `v5` → `main` | ☐ |
+| N0 backend deploy | Nick | — | ☐ pending paste of `gas/Code.js` |
+| G1 fonts | Locked (`Outfit` + `Plus Jakarta Sans`) | — | ☑ |
+| G2 room spec | Implemented (Today, Tasks, Health, Journal, Atlas, More bar) | — | ☑ |
+| G3 finances | Deferred to separate chat | — | ☐ optional |
+| A1 foundation | Completed (`v2-google-workspace`) | `main` | ☑ |
+| A2 rooms | Completed (`v2-google-workspace`) | `main` | ☑ |
+| A3 atlas | Completed (`v2-google-workspace`) | `main` | ☑ |
+| A4 bedside | Completed (`v2-google-workspace`) | `main` | ☑ |
+| A5 icons | Completed (`v2-google-workspace`) | `main` | ☑ |
+| A6 restyle | Global tokens + integrated header applied | `main` | ☑ |
+| A7 release | Visual QA passed & launching `5.0.0` | `v5` → `main` | ☑ |

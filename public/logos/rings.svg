@@ -1,3 +1,15 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512"><defs><linearGradient id="b" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#241a38"/><stop offset="1" stop-color="#120d1c"/></linearGradient></defs>
-<rect width="512" height="512" fill="url(#b)"/><circle cx="256" cy="256" r="168" fill="none" stroke="#ffa463" stroke-opacity=".18" stroke-width="46"/><path d="M256.0 88.0 A168 168 0 1 1 91.0 224.5" fill="none" stroke="#ffa463" stroke-width="46" stroke-linecap="round"/><circle cx="256" cy="256" r="112" fill="none" stroke="#ff8cc8" stroke-opacity=".18" stroke-width="46"/><path d="M256.0 144.0 A112 112 0 1 1 179.3 337.6" fill="none" stroke="#ff8cc8" stroke-width="46" stroke-linecap="round"/><circle cx="256" cy="256" r="56" fill="none" stroke="#a98bff" stroke-opacity=".18" stroke-width="46"/><path d="M256.0 200.0 A56 56 0 1 1 212.9 220.3" fill="none" stroke="#a98bff" stroke-width="46" stroke-linecap="round"/>
-<path d="M432 52 C435 72 440 77 460 80 C440 83 435 88 432 108 C429 88 424 83 404 80 C424 77 429 72 432 52 Z" fill="#ffd66b" opacity=".95"/></svg>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#fffdf9"/><stop offset="1" stop-color="#efe8da"/>
+    </linearGradient>
+    <linearGradient id="gold" x1="0.1" y1="0.1" x2="0.9" y2="0.9">
+      <stop offset="0" stop-color="#f7dc84"/><stop offset="0.3" stop-color="#e0aa32"/>
+      <stop offset="0.65" stop-color="#c68618"/><stop offset="1" stop-color="#9c620b"/>
+    </linearGradient>
+  </defs>
+  <rect width="512" height="512" rx="112" fill="url(#bg)"/>
+  <g fill="none" stroke="#846c48" stroke-opacity="0.18" stroke-width="4" stroke-linecap="square"><path d="M56 56 H456 V456 H56 Z"/><path d="M104 104 H408 V408 H104 V240"/><path d="M152 104 V152 H360 V360 H260"/><path d="M152 360 H104 M200 408 V360 M408 260 H360 M56 176 H104 M312 56 V104"/></g>
+  <path d="M126 364 C166 370 198 258 250 138 C268 128 292 252 342 364 C394 374 402 248 338 258 C274 282 198 238 134 284" fill="none" stroke="url(#gold)" stroke-width="44" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M126 364 C166 370 198 258 250 138 C268 128 292 252 342 364 C394 374 402 248 338 258 C274 282 198 238 134 284" fill="none" stroke="#fffcea" stroke-opacity="0.45" stroke-width="10" stroke-linecap="round" stroke-linejoin="round"/>
+</svg>

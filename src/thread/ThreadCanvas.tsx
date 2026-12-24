@@ -1,0 +1,73 @@
+import { useEffect, useRef, useState } from 'preact/hooks'
+import { CalligraphicEngine } from './engine'
+import { getThreadSnapshot, setThreadBase, subscribeThread } from './store'
+import type { ThreadRole } from './types'
+
+/** Mounted once in the app shell. Draws the persistent living calligraphic gold stroke across all rooms. */
+export function ThreadCanvas() {
+  const ref = useRef<HTMLCanvasElement>(null)
+  const [snap, setSnap] = useState(getThreadSnapshot)
+
+  useEffect(() => {
+    const el = ref.current
+    if (!el) return
+    const engine = new CalligraphicEngine(el)
+
+    const unsub = subscribeThread(() => {
+      setSnap(getThreadSnapshot())
+      requestAnimationFrame(() => engine.handleStateChange())
+    })
+
+    const onResize = () => engine.resize()
+    let scrollRaf: number | null = null
+    const onScroll = () => {
+      if (scrollRaf != null) return
+      scrollRaf = requestAnimationFrame(() => {
+        scrollRaf = null
+        engine.refreshAnchors()
+      })
+    }
+    const onMove = (e: PointerEvent) => engine.setPointer(e.clientX, e.clientY)
+    const onLeave = () => engine.clearPointer()
+    const onVis = () => engine.handleVisibilityChange()
+
+    const themeObs = new MutationObserver(() => engine.syncTheme())
+    themeObs.observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] })
+
+    const mql = matchMedia('(prefers-reduced-motion: reduce)')
+    const onMotion = () => engine.handleStateChange()
+    mql.addEventListener?.('change', onMotion)
+
+    window.addEventListener('resize', onResize, { passive: true })
+    window.addEventListener('scroll', onScroll, { passive: true, capture: true })
+    window.addEventListener('pointermove', onMove, { passive: true })
+    window.addEventListener('pointerleave', onLeave, { passive: true })
+    document.addEventListener('visibilitychange', onVis)
+
+    return () => {
+      if (scrollRaf != null) cancelAnimationFrame(scrollRaf)
+      unsub()
+      themeObs.disconnect()
+      mql.removeEventListener?.('change', onMotion)
+      window.removeEventListener('resize', onResize)
+      window.removeEventListener('scroll', onScroll, true)
+      window.removeEventListener('pointermove', onMove)
+      window.removeEventListener('pointerleave', onLeave)
+      document.removeEventListener('visibilitychange', onVis)
+      engine.destroy()
+    }
+  }, [])
+
+  const isModal = !!snap.modal
+  const activeRole = isModal ? 'modal' : snap.base.role
+
+  return <canvas ref={ref} class={`thread-canvas role-${activeRole} ${isModal ? 'is-modal' : ''}`} aria-hidden="true" />
+}
+
+/** Views call this to declare what role the Thread plays while the view is active. */
+export function useThreadBase(role: ThreadRole, key: string, atlasPath?: string[]) {
+  const pathKey = atlasPath ? atlasPath.join('>') : ''
+  useEffect(() => {
+    setThreadBase({ role, key, atlasPath })
+  }, [role, key, pathKey])
+}

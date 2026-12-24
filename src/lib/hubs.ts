@@ -41,7 +41,7 @@ export const recordsHub = (on: string): Hub => ({
   on,
   items: [
     ['docs', 'Documents', '#/records'],
-    ['atlas', 'Atlas', '#/records/atlas'],
+    ['atlas', 'Atlas', '#/atlas'],
     ['things', 'Your things', '#/records/things'],
   ],
 })
@@ -53,8 +53,7 @@ export const MOVED: Record<string, string> = {
   changes: 'settings',
   insights: 'review/patterns',
   things: 'records/things',
-  atlas: 'records/atlas',
-  archive: 'records/atlas',
+  archive: 'atlas',
   'area/health': 'health',
   'area/mental': 'health/mind',
   'area/education': 'school',

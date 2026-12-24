@@ -1,7 +1,7 @@
 /**
  * App version & automatic "What's New" changelog shown once after updates.
  */
-export const APP_VERSION = 'v4.0'
+export const APP_VERSION = 'v5.0'
 const SEEN_KEY = 'ariadne_seen_version'
 
 export type ChangelogRelease = {
@@ -12,6 +12,29 @@ export type ChangelogRelease = {
 }
 
 export const CHANGELOG: ChangelogRelease[] = [
+  {
+    version: 'v5.0',
+    date: 'Dec 23, 2026',
+    headline: 'Minimalist Calligraphic Gold redesign, living Thread transitions & Echo Show 5 v5',
+    sections: [
+      {
+        title: 'Midnight Navy & Aegean Marble + Living Gold Thread',
+        items: [
+          'Redesigned desktop, mobile, and bedside views around Midnight Navy & Gold (Night) and Aegean Marble & Gold (Daylight) with Outfit and Plus Jakarta Sans typography.',
+          'Added a persistent 2D Calligraphic Gold Thread that forms an unbroken "A" on Today, sweeps into a reactive sidebar on Tasks, carries integrated headers on Health and Journal, guides the horizontal mind map in Atlas, and wraps Capture and Log Mood modals.',
+          'Added a Pause ribbon motion toggle in Settings and full reduced-motion support.',
+        ],
+      },
+      {
+        title: 'Uncluttered Home, Deep Atlas & Echo Show 5',
+        items: [
+          'Streamlined Today to essentials: date & greeting, sleep pill, time-of-day check-in, Schedule with Leave-by cue, and Priority tasks + Inbox triage count.',
+          'Upgraded Atlas into a progressive horizontal mind map across desktop and iPhone with dynamic subfolder drilling, pan controls, and inline file actions.',
+          'Rebuilt bedside.html with true-black Night Dim antique-gold clock + double wave (tap to wake) and Midnight Navy Awake view.',
+        ],
+      },
+    ],
+  },
   {
     version: 'v4.0',
     date: 'Dec 23, 2026',

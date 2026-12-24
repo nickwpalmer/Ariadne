@@ -5,15 +5,38 @@ import { useStore, setState } from '../lib/store'
 import { Icon } from './icons'
 import { goBack, isTabRoot, parentOf, replaceRoute } from '../lib/nav'
 import { haptic } from '../lib/haptics'
+import { setThreadModal } from '../thread/store'
 
 /** Bottom sheet on phones, centered card on wide screens. Esc closes. */
-export function Sheet({ open, onClose, children, title, wide, drawer }: { open: boolean; onClose: () => void; children: ComponentChildren; title?: string; wide?: boolean; drawer?: boolean }) {
+export function Sheet({ open, onClose, children, title, wide, drawer, threadFlourish }: { open: boolean; onClose: () => void; children: ComponentChildren; title?: string; wide?: boolean; drawer?: boolean; threadFlourish?: boolean }) {
   const [shown, setShown] = useState(open)
   const [leaving, setLeaving] = useState(false)
+  const sheetRef = useRef<HTMLDivElement>(null)
+  const prevFocusRef = useRef<HTMLElement | null>(null)
+  const modalKey = title || 'modal'
   useEffect(() => {
-    if (open) { setShown(true); setLeaving(false) }
-    else if (shown) { setLeaving(true); const t = setTimeout(() => { setShown(false); setLeaving(false) }, 200); return () => clearTimeout(t) }
+    if (open) {
+      prevFocusRef.current = document.activeElement instanceof HTMLElement ? document.activeElement : null
+      setShown(true)
+      setLeaving(false)
+    } else if (shown) {
+      setLeaving(true)
+      const t = setTimeout(() => {
+        setShown(false)
+        setLeaving(false)
+        prevFocusRef.current?.focus?.()
+        prevFocusRef.current = null
+      }, 200)
+      return () => clearTimeout(t)
+    }
   }, [open])
+  useEffect(() => {
+    if (!open || !threadFlourish || !shown) return
+    const el = sheetRef.current
+    if (!el) return
+    setThreadModal({ key: modalKey, el })
+    return () => setThreadModal(null)
+  }, [open, threadFlourish, shown, modalKey])
   useEffect(() => {
     if (!open) return
     const f = (e: KeyboardEvent) => { if (e.key === 'Escape') onClose() }
@@ -23,6 +46,7 @@ export function Sheet({ open, onClose, children, title, wide, drawer }: { open: 
   // Swipe down from the top of the sheet to close it, like a native sheet.
   const drag = useRef<{ y: number; dy: number; el: HTMLElement } | null>(null)
   const onTouchStart = (e: TouchEvent) => {
+    if (threadFlourish) return
     const el = e.currentTarget as HTMLElement
     const t = e.target as HTMLElement
     if (el.scrollTop > 0 || (t.closest('textarea, input[type=range], .no-swipe') && !t.closest('.grabber, .sheet-h'))) return
@@ -43,9 +67,9 @@ export function Sheet({ open, onClose, children, title, wide, drawer }: { open: 
   return createPortal(
     <>
       <div class={`scrim ${leaving ? 'out' : ''}`} onClick={onClose} />
-      <div class={`sheet ${wide ? 'wide' : ''} ${drawer ? 'drawer' : ''} ${leaving ? 'out' : ''}`} role="dialog" aria-modal="true" onTouchStart={onTouchStart} onTouchMove={onTouchMove} onTouchEnd={onTouchEnd}>
+      <div ref={sheetRef} class={`sheet ${wide ? 'wide' : ''} ${drawer ? 'drawer' : ''} ${threadFlourish ? 'thread-flourish' : ''} ${leaving ? 'out' : ''}`} role="dialog" aria-modal="true" aria-label={title || 'Dialog'} onTouchStart={onTouchStart} onTouchMove={onTouchMove} onTouchEnd={onTouchEnd}>
         <div class="grabber" />
-        {title && <div class="sheet-h"><h2>{title}</h2><button class="icon-btn sm" aria-label="Close" onClick={onClose}><Icon name="x" size={18} /></button></div>}
+        {title && <div class="sheet-h"><h2>{title}</h2><button type="button" class="icon-btn sm" aria-label="Close" onClick={onClose}><Icon name="x" size={18} /></button></div>}
         {children}
       </div>
     </>,
@@ -86,7 +110,7 @@ export function Ring({ value, size = 44, stroke = 5, color = 'url(#ringgrad)', c
   return (
     <span class="ring" style={`width:${size}px;height:${size}px`}>
       <svg width={size} height={size} viewBox={`0 0 ${size} ${size}`}>
-        <defs><linearGradient id="ringgrad" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#ffa463" /><stop offset=".5" stop-color="#ff8cc8" /><stop offset="1" stop-color="#a98bff" /></linearGradient></defs>
+        <defs><linearGradient id="ringgrad" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#fff3c4" /><stop offset=".5" stop-color="#ecc058" /><stop offset="1" stop-color="#b87914" /></linearGradient></defs>
         <circle cx={size / 2} cy={size / 2} r={r} fill="none" stroke="var(--surface-3)" stroke-width={stroke} />
         <circle class="ring-fg" cx={size / 2} cy={size / 2} r={r} fill="none" stroke={color} stroke-width={stroke} stroke-linecap="round"
           stroke-dasharray={c} stroke-dashoffset={c * (1 - Math.max(0, Math.min(1, value)))} transform={`rotate(-90 ${size / 2} ${size / 2})`} />
@@ -151,7 +175,7 @@ export { haptic }
 export function burst(el: Element | null, n = 14) {
   if (!el || matchMedia('(prefers-reduced-motion: reduce)').matches) return
   const r = el.getBoundingClientRect()
-  const colors = ['#ffa463', '#ff8cc8', '#a98bff', '#ffd66b', '#79e2b4', '#8fc4ff']
+  const colors = ['#fff3c4', '#ecc058', '#d99e28', '#f7f3eb', '#52c99b', '#7cb4e8']
   for (let i = 0; i < n; i++) {
     const d = document.createElement('i')
     d.className = 'confetti'
@@ -193,13 +217,31 @@ export function HubTabs({ hub }: { hub: Hub }) {
   return <nav ref={ref} class="seg hub-seg" aria-label={hub.title}>{hub.items.map(([k, l, h]) => <a class={hub.on === k ? 'on' : ''} href={h} aria-current={hub.on === k ? 'page' : undefined} onClick={(e) => { e.preventDefault(); if (hub.on !== k) { haptic(); replaceRoute(h) } }}>{l}</a>)}</nav>
 }
 
-export function PageHead({ title, sub, back, action, icon, color, hub }: { title: ComponentChildren; sub?: ComponentChildren; back?: string; action?: ComponentChildren; icon?: string; color?: string; hub?: Hub }) {
+export function PageHead({ title, sub, back, action, icon, color, hub, threadHeader = true }: { title: ComponentChildren; sub?: ComponentChildren; back?: string; action?: ComponentChildren; icon?: string; color?: string; hub?: Hub; threadHeader?: boolean }) {
   const p = location.hash.replace(/^#\/?/, '').split('?')[0] || 'today'
   // A merged page is one place: its views are siblings, so Back leaves the page rather than stepping through them.
   if (hub) { title = hub.title; icon = hub.icon; color = hub.color; back = '#/more' }
   const showBack = hub ? !isTabRoot(p.split('/')[0]) : back || !isTabRoot()
   // With a sidebar, top-level pages need no back arrow; pages a level down (a car, a day) keep one.
   const deep = !hub && p.includes('/') && !/^(health|review|records\/things|school|calendar|help)/.test(p)
+  if (threadHeader) {
+    return (
+      <>
+        <div class="thread-hdr" data-thread-header="1">
+          <div class="thread-hdr-left">
+            {showBack && <a class={`icon-btn sm back ${deep ? 'deep' : ''}`} href={parentOf(undefined, back)} aria-label="Back" onClick={(e) => { e.preventDefault(); goBack(back) }}><Icon name="back" size={18} /></a>}
+            {icon && !showBack && <span style={`color:${color || 'var(--gold)'};display:grid;flex:none`}><Icon name={icon} size={18} /></span>}
+            <div style="min-width:0">
+              <h1>{title}</h1>
+              {sub && <p>{sub}</p>}
+            </div>
+          </div>
+          {action && <div class="thread-hdr-actions">{action}</div>}
+        </div>
+        {hub && <HubTabs hub={hub} />}
+      </>
+    )
+  }
   return (<>
     <div class="page-title">
       <div class="row" style="min-width:0">

@@ -62,7 +62,16 @@ function BodyDashboard() {
 
   return (
     <>
-      <PageHead hub={healthHub('body')} title="Health" sub={sub} />
+      <PageHead
+        hub={healthHub('body')}
+        title="Health"
+        sub={latestSleep?.vals.recovery_index != null ? sub : undefined}
+        action={
+          <button type="button" class="btn primary sm" onClick={() => setState({ feel: true })}>
+            Log Mood
+          </button>
+        }
+      />
       <RingDashboard />
 
       {quickMetrics.length > 0 && (
@@ -218,7 +227,16 @@ function MindDashboard() {
 
   return (
     <>
-      <PageHead hub={healthHub('mind')} title="Health" sub={sub} />
+      <PageHead
+        hub={healthHub('mind')}
+        title="Health"
+        sub={moodAvg != null ? sub : undefined}
+        action={
+          <button type="button" class="btn primary sm" onClick={() => setState({ feel: true })}>
+            Log Mood
+          </button>
+        }
+      />
 
       <section class="card mind-hero" style="--accent:var(--pink)">
         <div class="row between wrap" style="gap:12px">
@@ -433,7 +451,16 @@ function HabitsDashboard() {
 
   return (
     <>
-      <PageHead hub={healthHub('habits')} title="Health" sub={metrics.length ? `${doneToday} of ${metrics.length} done today` : undefined} />
+      <PageHead
+        hub={healthHub('habits')}
+        title="Health"
+        sub={metrics.length ? `${doneToday} of ${metrics.length} done today` : undefined}
+        action={
+          <button type="button" class="btn primary sm" onClick={() => setState({ feel: true })}>
+            Log Mood
+          </button>
+        }
+      />
       {!metrics.length ? (
         <div class="card soft">
           <p class="muted">No habits set up. Add one in Settings, under trackers.</p>

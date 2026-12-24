@@ -90,7 +90,7 @@ export function JournalEditor({ open, entry, onClose }: { open: boolean; entry: 
     if (row) toast('Entry deleted', () => restore('journal_entries', row as never))
   }
   return (
-    <Sheet open={open} onClose={dismiss} wide title={entry ? 'Edit entry' : 'New entry'}>
+    <Sheet open={open} onClose={dismiss} wide title={entry ? 'Edit entry' : 'New entry'} threadFlourish>
       {!entry && hadDraft && (
         <div class="row between small" style="margin:-4px 0 8px">
           <span class="faint">Picked up your draft</span>
@@ -162,54 +162,32 @@ export function Journal() {
   return (
     <>
       <PageHead
-        title="Journal"
-        sub={`Mirrors to Ariadne / Records / Journal / ${currentYear} Journal`}
+        title={`${currentYear} Journal`}
         icon="book"
-        color="var(--mint)"
+        color="var(--gold)"
         action={
-          <div class="row" style="gap:6px">
+          <div class="row" style="gap:4px">
+            <a class="btn primary sm" href="#/checkin/night">
+              Nightly Check-In
+            </a>
             {docUrl && (
-              <a class="btn ghost sm" href={docUrl} target="_blank" rel="noopener noreferrer" title={`Open ${currentYear} Journal in Google Docs`}>
-                <Icon name="external" size={14} />
-                <span class="hide-sm">{currentYear} Doc</span>
+              <a class="icon-btn sm" href={docUrl} target="_blank" rel="noopener noreferrer" aria-label={`Open ${currentYear} Journal doc`} title="Open Doc">
+                <Icon name="external" size={15} />
               </a>
             )}
-            <button type="button" class="icon-btn" aria-label="New entry" onClick={() => setEdit({ open: true, entry: null })}>
-              <Icon name="plus" />
+            <button type="button" class="icon-btn sm" aria-label="New entry" title="New entry" onClick={() => setEdit({ open: true, entry: null })}>
+              <Icon name="plus" size={17} />
             </button>
           </div>
         }
       />
-      <div class="vault-strip" style="margin-bottom:12px">
-        <span class="m-ico" style="--c:var(--mint)"><Icon name="book" size={16} /></span>
-        <div class="grow" style="min-width:0">
-          <div class="small w6">{currentYear} Journal</div>
-          <div class="faint tiny">Ariadne / Records / Journal · Auto-rolls over to {currentYear + 1} Journal on Jan 1</div>
-        </div>
-        <div class="row wrap" style="gap:6px">
-          {docInfo?.years && docInfo.years.length > 1 && docInfo.years.slice(1, 3).map((y) => (
-            <a key={y.id} class="btn ghost sm" href={y.url} target="_blank" rel="noopener noreferrer">
-              {y.year}
-            </a>
-          ))}
-          {docUrl ? (
-            <a class="btn sm ghost" href={docUrl} target="_blank" rel="noopener noreferrer">
-              <Icon name="external" size={13} /> Open Doc
-            </a>
-          ) : (
-            <a class="btn sm ghost" href="#/records/atlas">
-              <Icon name="folder" size={13} /> Open Atlas
-            </a>
-          )}
-        </div>
-      </div>
       <button type="button" class="card soft prompt" style="width:100%;text-align:left" onClick={() => setEdit({ open: true, entry: null })}>
         <span class="orb">
           <Icon name="sparkle" size={22} />
         </span>
         <span class="grow">
           <h3>Write something</h3>
-          <p class="muted small">No rules. A line counts — saves to Ariadne DB &amp; {currentYear} Journal.</p>
+          <p class="muted small">Write a line or a page.</p>
         </span>
       </button>
       <div class="grid-2">

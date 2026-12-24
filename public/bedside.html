@@ -6,145 +6,519 @@
 <meta name="color-scheme" content="dark">
 <meta name="referrer" content="no-referrer">
 <meta name="robots" content="noindex, nofollow">
-<link rel="icon" type="image/png" href="/Ariadne/icon-192.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Outfit:wght@200;300;400;500;600;700&display=swap" rel="stylesheet">
+<link rel="icon" type="image/png" href="/Ariadne/icon-192.png?v=5">
 <title>Bedside · Ariadne</title>
 <style>
-:root{
-  color-scheme:dark;
-  --bg:#0f0c16; --card:rgba(255,255,255,.055); --line:rgba(255,255,255,.10);
-  --ink:#f5eefa; --mute:#b4a8c6; --dim:#7d7290;
-  --orange:#ffb37a; --purple:#c3a6ff; --rose:#ff9db5; --mint:#9fe3c4; --sky:#8fc7ff; --danger:#ff8f8f;
+:root {
+  color-scheme: dark;
+  --bg: #08101f;
+  --card: rgba(11, 22, 42, 0.88);
+  --card-solid: #101e38;
+  --line: rgba(155, 180, 224, 0.16);
+  --line-gold: rgba(236, 192, 88, 0.36);
+  --ink: #f7f3eb;
+  --mute: #a8b9d6;
+  --dim: #7386a8;
+  --gold: #ecc058;
+  --gold-dim: #c9a155;
+  --gold-soft: rgba(236, 192, 88, 0.16);
+  --gold-grad: linear-gradient(135deg, #fff3c4 0%, #f2c85b 42%, #c68618 100%);
+  --gold-ink: #091120;
+  --mint: #52c99b;
+  --danger: #f07575;
+  --font: 'Outfit', 'Optima', 'Avenir Next', system-ui, sans-serif;
 }
-*{box-sizing:border-box;margin:0;padding:0;-webkit-tap-highlight-color:transparent}
-html,body{height:100%;width:100%;background:var(--bg);color:var(--ink);font-family:Roboto,"Segoe UI",system-ui,sans-serif;overflow:hidden;user-select:none;-webkit-user-select:none}
-button,input{font:inherit;color:inherit}
-button{background:none;border:0;cursor:pointer}
+* { box-sizing: border-box; margin: 0; padding: 0; -webkit-tap-highlight-color: transparent; }
+html, body {
+  height: 100%;
+  width: 100%;
+  background: var(--bg);
+  color: var(--ink);
+  font-family: var(--font);
+  font-feature-settings: 'kern' 1;
+  overflow: hidden;
+  user-select: none;
+  -webkit-user-select: none;
+}
+button, input { font: inherit; color: inherit; }
+button { background: none; border: 0; cursor: pointer; }
 
-/* ambient glow, shifts gently with time of day */
-#glow{position:absolute;inset:0;transition:opacity 3s ease;pointer-events:none}
-.p-morning #glow{background:radial-gradient(70vw 90vh at 0% 0%,rgba(255,170,110,.20),transparent 70%),radial-gradient(60vw 80vh at 100% 100%,rgba(255,157,181,.08),transparent 70%)}
-.p-day #glow{background:radial-gradient(70vw 90vh at 0% 0%,rgba(195,166,255,.12),transparent 70%),radial-gradient(60vw 80vh at 100% 100%,rgba(143,199,255,.08),transparent 70%)}
-.p-evening #glow{background:radial-gradient(70vw 90vh at 0% 100%,rgba(195,166,255,.18),transparent 70%),radial-gradient(60vw 80vh at 100% 0%,rgba(255,157,181,.10),transparent 70%)}
+/* Subtle orthogonal labyrinth background (awake mode only) */
+#maze {
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  z-index: 0;
+  background-image:
+    linear-gradient(to right, rgba(126, 158, 214, 0.06) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(126, 158, 214, 0.06) 1px, transparent 1px);
+  background-size: 48px 48px;
+}
 
-#shift{position:absolute;inset:0;transition:transform 3s ease}
-#app{position:absolute;inset:0;display:grid;grid-template-columns:52% 48%;padding:3.5vh 2.6vw 3.5vh 3.4vw}
+/* Living calligraphic gold stroke canvas */
+#thread {
+  position: fixed;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+  z-index: 1;
+}
 
-/* ---------- left: clock + weather ---------- */
-#left{display:flex;flex-direction:column;justify-content:space-between;min-width:0;padding-right:2vw;position:relative}
-#clockRow{display:flex;align-items:flex-start;line-height:.86;white-space:nowrap}
-#clock{font-size:44vh;font-weight:200;letter-spacing:-.035em;
-  background:linear-gradient(105deg,var(--orange),var(--rose) 55%,var(--purple));
-  -webkit-background-clip:text;background-clip:text;color:transparent;-webkit-text-fill-color:transparent}
-#ampm{font-size:7vh;font-weight:300;color:var(--mute);margin:2.4vh 0 0 1vw}
-#dateRow{display:flex;align-items:center;gap:1.2vw;margin-top:1.6vh}
-#date{font-size:7.4vh;font-weight:300;color:var(--mute);white-space:nowrap}
-#cfgBtn{min-width:48px;min-height:48px;width:9vh;height:9vh;border-radius:50%;display:inline-flex;align-items:center;justify-content:center;color:var(--dim);border:1px solid transparent;transition:color .2s,border-color .2s}
-#cfgBtn:active{color:var(--ink);border-color:var(--line)}
-#wx{display:grid;grid-template-columns:auto auto 1fr;align-items:center;column-gap:1.6vw}
-#wxIcon{font-size:15vh;line-height:1}
-#wxTemp{font-size:17vh;font-weight:200;line-height:1}
-#wxMeta{font-size:5.4vh;color:var(--mute);line-height:1.3}
-#wxMeta b{color:var(--ink);font-weight:400}
+#shift { position: relative; width: 100%; height: 100%; z-index: 2; transition: transform 3s ease; }
 
-/* ---------- right: what's next + check-in buttons ---------- */
-#right{display:grid;grid-template-rows:1fr auto;row-gap:2.4vh;min-width:0}
-#next{background:var(--card);border:1px solid var(--line);border-radius:3.6vh;padding:3vh 2.4vw;display:flex;flex-direction:column;min-height:0;overflow:hidden}
-#nLabel{font-size:4.6vh;letter-spacing:.12em;text-transform:uppercase;color:var(--purple);font-weight:500}
-#nWhen{font-size:11.5vh;font-weight:300;color:var(--orange);line-height:1.1;margin-top:.6vh;white-space:nowrap}
-#nWhen small{font-size:5vh;color:var(--mute);margin-left:1vw}
-#nTitle{font-size:7.6vh;line-height:1.12;margin-top:.6vh;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
-#nSub{font-size:5.8vh;color:var(--mint);margin-top:.8vh;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-#then{margin-top:auto;padding-top:1.4vh}
-.row{display:grid;grid-template-columns:auto 1fr;column-gap:1.6vw;align-items:baseline;font-size:5.8vh;padding:.9vh 0;border-top:1px solid var(--line)}
-.row .t{color:var(--orange);white-space:nowrap}
-.row .n{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.row.due .t{color:var(--rose)}
-#note{font-size:4.4vh;color:var(--dim)}
+#app {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  grid-template-columns: 56% 44%;
+  gap: 2.2vw;
+  padding: 5.5vh 3vw 5.5vh 3.6vw;
+  align-items: stretch;
+}
 
-#ci{display:grid;grid-template-columns:1fr 1fr;column-gap:1.4vw}
-.btn{min-height:48px;border:1px solid var(--line);background:var(--card);color:var(--ink);border-radius:2.6vh;font-size:5.4vh;padding:2.2vh 0;text-align:center;white-space:nowrap}
-.btn.due{background:linear-gradient(135deg,rgba(255,179,122,.95),rgba(195,166,255,.95));color:#1a1222;border-color:transparent;font-weight:500}
-.btn.done{color:var(--dim)}
-.btn:active{transform:scale(.96)}
+/* ---------- Left: clock + date + weather + sleep ---------- */
+#left {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  min-width: 0;
+}
+#clockRow {
+  display: flex;
+  align-items: baseline;
+  line-height: 0.9;
+  white-space: nowrap;
+}
+#clock {
+  font-size: 36vh;
+  font-weight: 500;
+  letter-spacing: -0.03em;
+  background: var(--gold-grad);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  -webkit-text-fill-color: transparent;
+}
+#ampm {
+  font-size: 6.5vh;
+  font-weight: 400;
+  color: var(--mute);
+  margin-left: 0.9vw;
+  letter-spacing: 0.04em;
+}
+#dateRow {
+  display: flex;
+  align-items: center;
+  gap: 1.1vw;
+  margin-top: 2vh;
+}
+#date {
+  font-size: 8.6vh;
+  font-weight: 400;
+  color: var(--ink);
+  letter-spacing: -0.015em;
+  white-space: nowrap;
+}
+.toolBtn {
+  min-width: 44px;
+  min-height: 44px;
+  width: 8.2vh;
+  height: 8.2vh;
+  border-radius: 50%;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--mute);
+  border: 1px solid var(--line);
+  background: var(--card);
+  font-size: 3.8vh;
+  transition: color 0.2s, border-color 0.2s;
+}
+.toolBtn:active { color: var(--gold); border-color: var(--line-gold); }
 
-/* ---------- night: dim clock only (tap to peek) ---------- */
-body.night,html.night{background:#000}
-body.night #glow,body.night #right,body.night #wx,body.night #dateRow{display:none}
-body.night #app{grid-template-columns:100%;place-items:center}
-body.night #left{justify-content:center;padding:0}
-body.night #clock{font-size:68vh;background:none;-webkit-text-fill-color:#30201a;color:#30201a;font-weight:200}
-body.night #ampm{color:#1f161a;font-size:8vh;margin-top:5vh}
-body.peek #shift{filter:brightness(.55)}
+#bottomMeta {
+  display: flex;
+  flex-direction: column;
+  gap: 1.8vh;
+}
+#wx {
+  display: flex;
+  align-items: center;
+  gap: 1.4vw;
+  padding: 2vh 1.8vw;
+  border-radius: 3vh;
+  background: var(--card);
+  border: 1px solid var(--line);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  width: fit-content;
+  max-width: 100%;
+}
+#wxIcon { font-size: 9vh; line-height: 1; }
+#wxTemp { font-size: 10.5vh; font-weight: 400; line-height: 1; color: var(--ink); }
+#wxMeta { font-size: 4vh; color: var(--mute); line-height: 1.25; white-space: nowrap; }
+#wxMeta b { color: var(--ink); font-weight: 500; }
 
-/* ---------- check-in modal ---------- */
-#ck{position:absolute;inset:0;background:var(--bg);display:none;flex-direction:column;padding:3vh 3vw;z-index:5}
-#ck.open{display:flex}
-#ckTop{display:grid;grid-template-columns:auto 1fr auto;align-items:center;column-gap:2vw;height:15vh}
-.ico{min-width:48px;min-height:48px;font-size:6vh;color:var(--mute);border:1px solid var(--line);border-radius:2vh;width:12vh;height:11vh;display:flex;align-items:center;justify-content:center}
-#ckQ{font-size:8vh;font-weight:300;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-#ckDots{display:flex;justify-content:center;margin:1vh 0 2vh}
-#ckDots i{width:1.6vh;height:1.6vh;border-radius:50%;background:var(--line);margin:0 .6vw}
-#ckDots i.on{background:var(--orange)}
-#ckDots i.done{background:var(--purple)}
-#ckBody{flex:1;min-height:0}
-.grid10{display:grid;grid-template-columns:repeat(5,1fr);grid-template-rows:1fr 1fr;gap:1.6vh 1.2vw;height:100%}
-.grid10 button{min-height:48px;display:flex;align-items:center;justify-content:center;font-size:10vh;font-weight:300;border-radius:2.8vh;background:var(--card);border:1px solid var(--line)}
-.grid10 button.on{background:linear-gradient(135deg,var(--orange),var(--purple));color:#1a1222;border-color:transparent;font-weight:400}
-.grid10 button:active{transform:scale(.95)}
-.hint{display:flex;justify-content:space-between;font-size:4.6vh;color:var(--dim);margin-top:1.2vh}
-.txt{display:grid;grid-template-columns:1fr auto;column-gap:1.4vw}
-.txt input{min-height:48px;font-size:6.6vh;padding:2.2vh 2vw;border-radius:2.6vh;border:1px solid var(--line);background:var(--card);color:var(--ink);outline:none;min-width:0;user-select:text;-webkit-user-select:text}
-.txt input:focus{border-color:var(--purple)}
-.go{min-height:48px;background:linear-gradient(135deg,var(--orange),var(--purple));color:#1a1222;border:none;border-radius:2.6vh;font-size:6vh;font-weight:500;padding:0 3vw;display:flex;align-items:center}
-#ckMsg{position:absolute;inset:0;display:none;align-items:center;justify-content:center;flex-direction:column;background:var(--bg);z-index:8;text-align:center;padding:0 6vw}
-#ckMsg.show{display:flex}
-#ckMsg div:first-child{font-size:22vh;line-height:1.1}
-#ckMsg div:last-child{font-size:7vh;font-weight:300;margin-top:2vh}
+#ready {
+  display: none;
+  align-items: center;
+  gap: 0.8vw;
+  padding: 1.4vh 1.6vw;
+  border-radius: 999px;
+  background: var(--card);
+  border: 1px solid var(--line-gold);
+  color: var(--gold);
+  font-size: 3.7vh;
+  font-weight: 500;
+  width: fit-content;
+  max-width: 100%;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
 
-/* ---------- one-time setup screen ---------- */
-#setup{position:absolute;inset:0;background:var(--bg);z-index:7;display:none;flex-direction:column;justify-content:center;align-items:center;padding:4vh 7vw;overflow-y:auto}
-#setup.open{display:flex}
-#setupHead{display:flex;align-items:center;justify-content:space-between;margin-bottom:2vh;width:100%;max-width:74vw}
-#setup h1{font-size:7.6vh;font-weight:300}
-#setup p{font-size:4.2vh;color:var(--mute);margin-bottom:2.6vh;width:100%;max-width:74vw}
-#setupForm{display:flex;flex-direction:column;gap:2.2vh;width:100%;max-width:74vw}
-.sfield label{display:block;font-size:3.8vh;color:var(--mute);margin-bottom:.8vh}
-.sfield input{width:100%;min-height:48px;font-size:4.8vh;padding:1.8vh 1.8vw;border-radius:2vh;border:1px solid var(--line);background:var(--card);color:var(--ink);outline:none;user-select:text;-webkit-user-select:text}
-.sfield input:focus{border-color:var(--purple)}
-#setupErr{font-size:4vh;color:var(--danger);min-height:4.5vh}
-.sactions{display:flex;gap:1.5vw;align-items:center;flex-wrap:wrap}
-.sbtn{min-height:48px;padding:1.8vh 3vw;border-radius:2.2vh;font-size:4.8vh;font-weight:500}
-.sbtn.pri{background:linear-gradient(135deg,var(--orange),var(--purple));color:#1a1222}
-.sbtn.sec{background:var(--card);border:1px solid var(--line);color:var(--mute)}
-.sbtn:disabled{opacity:.5}
+/* ---------- Right: schedule + check-in actions ---------- */
+#right {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 2.2vh;
+  min-width: 0;
+}
+#next {
+  flex: 1;
+  min-height: 0;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  padding: 3.4vh 2.2vw;
+  border-radius: 4vh;
+  background: var(--card);
+  border: 1px solid var(--line);
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
+}
+#nTop {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1vw;
+}
+#nLabel {
+  font-size: 3.6vh;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--gold);
+  font-weight: 600;
+}
+#nLeave {
+  display: none;
+  padding: 0.7vh 1.2vw;
+  border-radius: 999px;
+  background: var(--gold-soft);
+  border: 1px solid var(--line-gold);
+  color: var(--gold);
+  font-size: 3.3vh;
+  font-weight: 600;
+  white-space: nowrap;
+}
+#nTitle {
+  font-size: 7.4vh;
+  font-weight: 600;
+  line-height: 1.1;
+  margin-top: 1.8vh;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+#nWhen {
+  font-size: 4.8vh;
+  font-weight: 400;
+  color: var(--mute);
+  margin-top: 0.8vh;
+  white-space: nowrap;
+}
+#nWhen small {
+  font-size: 3.8vh;
+  color: var(--gold);
+  margin-left: 0.9vw;
+}
+#then {
+  margin-top: auto;
+  padding-top: 1.6vh;
+}
+.row {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 1.2vw;
+  font-size: 4.2vh;
+  padding: 1.1vh 0;
+  border-top: 1px solid var(--line);
+}
+.row .n { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; color: var(--ink); }
+.row .t { color: var(--mute); white-space: nowrap; flex-shrink: 0; font-size: 3.8vh; }
+.row.due .t { color: var(--gold); font-weight: 500; }
+#note { font-size: 3.3vh; color: var(--dim); padding-top: 0.8vh; }
+
+#ci {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 1.2vw;
+}
+.btn {
+  min-height: 48px;
+  border: 1px solid var(--line);
+  background: var(--card);
+  color: var(--ink);
+  border-radius: 2.8vh;
+  font-size: 3.8vh;
+  font-weight: 600;
+  padding: 2.6vh 0.8vw;
+  text-align: center;
+  white-space: nowrap;
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+}
+.btn.due {
+  background: var(--gold-grad);
+  color: var(--gold-ink);
+  border-color: transparent;
+}
+.btn.done { color: var(--dim); }
+.btn:active { transform: scale(0.96); }
+
+/* ---------- NIGHT DIM MODE (default at night — tap anywhere to wake) ---------- */
+html.night, body.night { background: #000000; }
+body.night #maze,
+body.night #right,
+body.night #bottomMeta,
+body.night #dateRow { display: none; }
+body.night #app {
+  grid-template-columns: 100%;
+  place-items: center;
+  padding: 0 4vw 18vh;
+}
+body.night #left {
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+}
+body.night #clockRow { justify-content: center; }
+body.night #clock {
+  font-size: 46vh;
+  font-weight: 500;
+  letter-spacing: -0.025em;
+  background: none;
+  -webkit-text-fill-color: var(--gold-dim);
+  color: var(--gold-dim);
+}
+body.night #ampm {
+  font-size: 7vh;
+  color: #70582e;
+  margin-left: 1.2vw;
+}
+body.peek #shift { filter: brightness(0.76); }
+
+/* ---------- Check-in modal ---------- */
+#ck {
+  position: fixed;
+  inset: 0;
+  background: var(--bg);
+  display: none;
+  flex-direction: column;
+  padding: 3.6vh 3.4vw;
+  z-index: 10;
+}
+#ck.open { display: flex; }
+#ckTop {
+  display: grid;
+  grid-template-columns: auto 1fr auto;
+  align-items: center;
+  gap: 1.8vw;
+  height: 14vh;
+}
+.ico {
+  min-width: 48px;
+  min-height: 48px;
+  font-size: 5.8vh;
+  color: var(--mute);
+  border: 1px solid var(--line);
+  background: var(--card);
+  border-radius: 2.2vh;
+  width: 11.5vh;
+  height: 10.5vh;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+#ckQ {
+  font-size: 7.4vh;
+  font-weight: 500;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+#ckDots { display: flex; justify-content: center; margin: 1vh 0 2.4vh; gap: 0.9vw; }
+#ckDots i { width: 1.6vh; height: 1.6vh; border-radius: 50%; background: var(--line); }
+#ckDots i.on { background: var(--gold); }
+#ckDots i.done { background: rgba(236, 192, 88, 0.45); }
+#ckBody { flex: 1; min-height: 0; }
+.grid10 {
+  display: grid;
+  grid-template-columns: repeat(5, 1fr);
+  grid-template-rows: 1fr 1fr;
+  gap: 1.6vh 1.2vw;
+  height: 100%;
+}
+.grid10 button {
+  min-height: 48px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 9vh;
+  font-weight: 400;
+  border-radius: 2.8vh;
+  background: var(--card);
+  border: 1px solid var(--line);
+}
+.grid10 button.on {
+  background: var(--gold-grad);
+  color: var(--gold-ink);
+  border-color: transparent;
+  font-weight: 600;
+}
+.grid10 button:active { transform: scale(0.95); }
+.hint {
+  display: flex;
+  justify-content: space-between;
+  font-size: 4.2vh;
+  color: var(--dim);
+  margin-top: 1.4vh;
+}
+.txt { display: grid; grid-template-columns: 1fr auto; gap: 1.4vw; }
+.txt input {
+  min-height: 48px;
+  font-size: 6vh;
+  padding: 2vh 2vw;
+  border-radius: 2.6vh;
+  border: 1px solid var(--line);
+  background: var(--card);
+  color: var(--ink);
+  outline: none;
+  min-width: 0;
+  user-select: text;
+  -webkit-user-select: text;
+}
+.txt input:focus { border-color: var(--gold); }
+.go {
+  min-height: 48px;
+  background: var(--gold-grad);
+  color: var(--gold-ink);
+  border: none;
+  border-radius: 2.6vh;
+  font-size: 5.2vh;
+  font-weight: 600;
+  padding: 0 3vw;
+  display: flex;
+  align-items: center;
+}
+#ckMsg {
+  position: fixed;
+  inset: 0;
+  display: none;
+  align-items: center;
+  justify-content: center;
+  flex-direction: column;
+  background: var(--bg);
+  z-index: 14;
+  text-align: center;
+  padding: 0 6vw;
+}
+#ckMsg.show { display: flex; }
+#ckMsg div:first-child { font-size: 16vh; color: var(--gold); line-height: 1.1; }
+#ckMsg div:last-child { font-size: 6.8vh; font-weight: 400; margin-top: 2vh; }
+
+/* ---------- One-time setup screen ---------- */
+#setup {
+  position: fixed;
+  inset: 0;
+  background: var(--bg);
+  z-index: 12;
+  display: none;
+  flex-direction: column;
+  justify-content: center;
+  align-items: center;
+  padding: 4vh 7vw;
+  overflow-y: auto;
+}
+#setup.open { display: flex; }
+#setupHead { display: flex; align-items: center; justify-content: space-between; margin-bottom: 2vh; width: 100%; max-width: 74vw; }
+#setup h1 { font-size: 7vh; font-weight: 500; }
+#setup p { font-size: 3.8vh; color: var(--mute); margin-bottom: 2.4vh; width: 100%; max-width: 74vw; }
+#setupForm { display: flex; flex-direction: column; gap: 2vh; width: 100%; max-width: 74vw; }
+.sfield label { display: block; font-size: 3.6vh; color: var(--mute); margin-bottom: 0.8vh; }
+.sfield input {
+  width: 100%;
+  min-height: 48px;
+  font-size: 4.4vh;
+  padding: 1.6vh 1.8vw;
+  border-radius: 2vh;
+  border: 1px solid var(--line);
+  background: var(--card);
+  color: var(--ink);
+  outline: none;
+  user-select: text;
+  -webkit-user-select: text;
+}
+.sfield input:focus { border-color: var(--gold); }
+#setupErr { font-size: 3.8vh; color: var(--danger); min-height: 4.2vh; }
+.sactions { display: flex; gap: 1.4vw; align-items: center; flex-wrap: wrap; }
+.sbtn { min-height: 48px; padding: 1.6vh 3vw; border-radius: 2.2vh; font-size: 4.4vh; font-weight: 600; }
+.sbtn.pri { background: var(--gold-grad); color: var(--gold-ink); }
+.sbtn.sec { background: var(--card); border: 1px solid var(--line); color: var(--mute); }
+.sbtn:disabled { opacity: 0.5; }
 </style>
 </head>
 <body>
+<div id="maze" aria-hidden="true"></div>
+<canvas id="thread" aria-hidden="true"></canvas>
+
 <div id="shift">
-  <div id="glow"></div>
   <div id="app">
     <div id="left">
       <div>
         <div id="clockRow"><span id="clock">--:--</span><span id="ampm"></span></div>
         <div id="dateRow">
           <div id="date"></div>
-          <button id="cfgBtn" type="button" aria-label="Device settings" title="Device settings" onclick="openSetup()">⚙</button>
+          <button id="dimBtn" class="toolBtn" type="button" aria-label="Dim display" title="Dim display" onclick="sleepNow()">☾</button>
+          <button id="cfgBtn" class="toolBtn" type="button" aria-label="Device settings" title="Device settings" onclick="openSetup()">⚙</button>
         </div>
       </div>
-      <div id="wx"><div id="wxIcon"></div><div id="wxTemp"></div><div id="wxMeta"></div></div>
-      <div id="ready" style="display:none;margin-top:1.4vh;padding:1.2vh 1.6vh;border-radius:1.8vh;border:1px solid var(--line);border-left:4px solid var(--mint);background:rgba(255,255,255,.04);font-size:3.1vh;line-height:1.28;color:var(--mute)"></div>
+      <div id="bottomMeta">
+        <div id="ready"></div>
+        <div id="wx"><div id="wxIcon"></div><div id="wxTemp"></div><div id="wxMeta"></div></div>
+      </div>
     </div>
+
     <div id="right">
       <div id="next">
-        <div id="nLabel">Loading</div>
-        <div id="nWhen"></div>
+        <div id="nTop">
+          <div id="nLabel">Up next</div>
+          <div id="nLeave"></div>
+        </div>
         <div id="nTitle"></div>
-        <div id="nSub"></div>
+        <div id="nWhen"></div>
         <div id="then"></div>
       </div>
       <div id="ci">
-        <button type="button" class="btn" id="bMorning" onclick="openCk('morning')">☀ Morning</button>
-        <button type="button" class="btn" id="bNight" onclick="openCk('night')">☾ Night</button>
+        <button type="button" class="btn" id="bNight" onclick="openCk('night')">Nightly Check-In</button>
+        <button type="button" class="btn" id="bMorning" onclick="openCk('morning')">Log Mood</button>
       </div>
     </div>
   </div>
@@ -163,10 +537,10 @@ body.peek #shift{filter:brightness(.55)}
 
 <div id="setup" role="dialog" aria-modal="true" aria-labelledby="setupTitle">
   <div id="setupHead">
-    <h1 id="setupTitle">Connect Ariadne Bedside</h1>
+    <h1 id="setupTitle">Connect Bedside</h1>
     <button type="button" class="ico" id="setupCancel" aria-label="Close setup" onclick="closeSetup()" style="display:none">✕</button>
   </div>
-  <p>Enter your personal API token once. It stays in local storage on this Echo Show 5.</p>
+  <p>Enter your personal API token once. It stays in local storage on this device.</p>
   <form id="setupForm" novalidate>
     <div class="sfield">
       <label for="setupToken">API Token</label>
@@ -187,12 +561,16 @@ body.peek #shift{filter:brightness(.55)}
 <script>
 /* ================= config (this device only; zero secrets in repo) ================= */
 var DEFAULT_GAS_URL = 'https://script.google.com/macros/s/AKfycby6JXn5Na6R7kzUXRPEctmtPmlfNuF9FnoU1CuURgR8Lv1jeL3TiS1KDMwjVrnGYHlW7g/exec';
-var LAT = 42.66, LON = -83.38;                 // Waterford, MI
-var NIGHT_START = 22, NIGHT_END = 6;           // dim clock-only hours
-var EVENING_START = 18;                        // after this, agenda looks ahead to tomorrow
-var LEAVE_BY = {'Classes':50, 'Connecteam':45, 'Work':45}; // minutes before start to leave
-var DUE_CALS = {};                             // action items & renewals live in Tasks/Ariadne DB
-var BRIGHT = {day:110, night:1};               // Fully Kiosk Browser screen brightness (0-255)
+var LAT = 42.66, LON = -83.38;
+var NIGHT_START = 22, NIGHT_END = 6;
+var EVENING_START = 18;
+var LEAVE_BY = {'Classes':50, 'Connecteam':45, 'Work':45};
+var DUE_CALS = {};
+var BRIGHT = {day:110, night:1};
+
+var DEMO_MODE = new URLSearchParams(location.search).get('demo') || '';
+var forcedAwake = DEMO_MODE === 'awake';
+var forcedNight = DEMO_MODE === 'night';
 
 function ls(k,v){try{if(v===undefined)return localStorage.getItem(k)||'';if(v===null)localStorage.removeItem(k);else localStorage.setItem(k,v);return v||'';}catch(e){return ''}}
 function getToken(){return ls('bedside_token').trim()}
@@ -204,7 +582,7 @@ function pad(n){return (n<10?'0':'')+n}
 function hm(d){var h=d.getHours();return (h%12||12)+':'+pad(d.getMinutes())+' '+(h>=12?'PM':'AM')}
 function sameDay(a,b){return a.getFullYear()===b.getFullYear()&&a.getMonth()===b.getMonth()&&a.getDate()===b.getDate()}
 function esc(s){return String(s==null?'':s).replace(/[&<>"]/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]})}
-function until(ms){var m=Math.round(ms/60000);if(m<1)return 'now';if(m<60)return 'in '+m+' min';var h=Math.floor(m/60),r=m%60;return 'in '+h+'h'+(r?' '+r+'m':'')}
+function until(ms){var m=Math.round(ms/60000);if(m<1)return 'now';if(m<60)return 'in '+m+'m';var h=Math.floor(m/60),r=m%60;return 'in '+h+'h'+(r?' '+r+'m':'')}
 function period(h){return (h>=NIGHT_START||h<NIGHT_END)?'night':h<11?'morning':h<EVENING_START?'day':'evening'}
 
 function rpcWith(url,token,action,payload){
@@ -224,6 +602,108 @@ function rpcWith(url,token,action,payload){
   });
 }
 function rpc(action,payload){return rpcWith(getUrl(),getToken(),action,payload);}
+
+/* ================= Calligraphic Gold Thread Canvas (lightweight for Silk browser) ================= */
+var cv=$('thread'),ctx=cv.getContext('2d'),CW=960,CH=480,CDPR=1,tClock=0,lastDraw=0,isNightDraw=true,blendNight=1;
+var reduced=window.matchMedia&&window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+function sizeThread(){
+  CW=Math.max(320,window.innerWidth||960);
+  CH=Math.max(240,window.innerHeight||480);
+  CDPR=Math.min(window.devicePixelRatio||1,2);
+  cv.width=Math.round(CW*CDPR);
+  cv.height=Math.round(CH*CDPR);
+  ctx.setTransform(CDPR,0,0,CDPR,0,0);
+}
+window.addEventListener('resize',function(){sizeThread();drawThread(performance.now());});
+function cubic(p0,p1,p2,p3,t){
+  var m=1-t,a=m*m*m,b=3*m*m*t,c=3*m*t*t,d=t*t*t;
+  return {x:a*p0.x+b*p1.x+c*p2.x+d*p3.x,y:a*p0.y+b*p1.y+c*p2.y+d*p3.y};
+}
+function samplePose(segs,n){
+  var pts=[];
+  for(var s=0;s<segs.length;s++){
+    var sg=segs[s],st=s===0?0:1;
+    for(var i=st;i<=n;i++) pts.push(cubic(sg[0],sg[1],sg[2],sg[3],i/n));
+  }
+  return pts;
+}
+function nightPose(){
+  var cx=CW*0.5,y=CH*0.79,span=Math.min(CW*0.43,415);
+  return samplePose([
+    [{x:cx-span,y:y+10},{x:cx-span*0.64,y:y-28},{x:cx-span*0.26,y:y+26},{x:cx,y:y-6}],
+    [{x:cx,y:y-6},{x:cx+span*0.28,y:y-32},{x:cx+span*0.66,y:y+26},{x:cx+span,y:y-8}]
+  ],28);
+}
+function awakePose(){
+  return samplePose([
+    [{x:-30,y:CH*0.88},{x:CW*0.24,y:CH*0.10},{x:CW*0.52,y:CH*0.88},{x:CW*0.76,y:CH*0.22}],
+    [{x:CW*0.76,y:CH*0.22},{x:CW*0.86,y:CH*0.06},{x:CW*0.94,y:CH*0.58},{x:CW+30,y:CH*0.34}]
+  ],28);
+}
+function trace(pts){
+  ctx.beginPath();
+  ctx.moveTo(pts[0].x,pts[0].y);
+  for(var i=1;i<pts.length-1;i++){
+    ctx.quadraticCurveTo(pts[i].x,pts[i].y,(pts[i].x+pts[i+1].x)*0.5,(pts[i].y+pts[i+1].y)*0.5);
+  }
+  ctx.lineTo(pts[pts.length-1].x,pts[pts.length-1].y);
+}
+function drawThread(now){
+  if(document.hidden)return;
+  if(now-lastDraw<33&&!reduced)return; // cap ~30fps for Silk CPU comfort
+  var dt=Math.min(0.08,(now-lastDraw)/1000||0.033);
+  lastDraw=now;
+  if(!reduced)tClock+=dt;
+  var target=isNightDraw?1:0;
+  blendNight=reduced?target:(blendNight+(target-blendNight)*Math.min(1,dt*4.5));
+
+  var np=nightPose(),ap=awakePose(),pts=[];
+  var amp=reduced?0:(isNightDraw?4.2:2.0);
+  for(var i=0;i<np.length;i++){
+    var u=i/(np.length-1);
+    var bx=np[i].x*blendNight+ap[i].x*(1-blendNight);
+    var by=np[i].y*blendNight+ap[i].y*(1-blendNight)+Math.sin(u*5.4-tClock*0.95)*amp;
+    pts.push({x:bx,y:by});
+  }
+  var lw=32*blendNight+42*(1-blendNight);
+  var dim=0.58*blendNight+0.88*(1-blendNight);
+
+  ctx.clearRect(0,0,CW,CH);
+  var g=ctx.createLinearGradient(CW*0.12,CH*0.1,CW*0.88,CH*0.9);
+  g.addColorStop(0,'#fff3c4');
+  g.addColorStop(0.28,'#f2c85b');
+  g.addColorStop(0.62,'#d99e28');
+  g.addColorStop(1,'#a86c10');
+
+  ctx.save();
+  ctx.lineCap='round';ctx.lineJoin='round';
+  ctx.globalAlpha=0.22*dim;
+  ctx.strokeStyle='#ebc052';ctx.lineWidth=lw*1.38;
+  ctx.filter='blur(14px)';
+  trace(pts);ctx.stroke();
+  ctx.restore();
+
+  ctx.save();
+  ctx.lineCap='round';ctx.lineJoin='round';
+  ctx.globalAlpha=dim;
+  ctx.strokeStyle=g;ctx.lineWidth=lw;
+  trace(pts);ctx.stroke();
+  ctx.restore();
+
+  ctx.save();
+  ctx.lineCap='round';ctx.lineJoin='round';
+  ctx.globalAlpha=0.45*dim;
+  ctx.strokeStyle='rgba(255,250,224,0.85)';ctx.lineWidth=Math.max(3,lw*0.24);
+  trace(pts);ctx.stroke();
+  ctx.globalAlpha=0.38*dim;
+  ctx.strokeStyle='#fffdf0';ctx.lineWidth=Math.max(1.5,lw*0.08);
+  trace(pts);ctx.stroke();
+  ctx.restore();
+}
+function loop(now){
+  drawThread(now);
+  if(!reduced)requestAnimationFrame(loop);
+}
 
 /* ================= setup overlay ================= */
 function openSetup(){
@@ -253,56 +733,65 @@ $('setupForm').addEventListener('submit',function(ev){
   if(!tok){$('setupErr').textContent='Please enter your API token.';$('setupToken').focus();return;}
   if(!/^https:\/\//i.test(target)){$('setupErr').textContent='URL must start with https://';return;}
   $('setupErr').textContent='';
-  $('setupSave').disabled=true;
-  $('setupSave').textContent='Connecting…';
+  $('setupSave').disabled=true;$('setupSave').textContent='Connecting…';
   rpcWith(target,tok,'bedside_view',{}).then(function(v){
     ls('bedside_token',tok);
     if(u&&u!==DEFAULT_GAS_URL)ls('bedside_url',u); else ls('bedside_url',null);
-    lastView=v;
-    render(v);
-    $('setup').classList.remove('open');
-    tick();
+    lastView=v;render(v);
+    $('setup').classList.remove('open');tick();
   }).catch(function(err){
     $('setupErr').textContent=err&&err.message?err.message:'Could not connect.';
   }).finally(function(){
-    $('setupSave').disabled=false;
-    $('setupSave').textContent='Connect';
+    $('setupSave').disabled=false;$('setupSave').textContent='Connect';
   });
 });
 
-/* ================= clock & night mode ================= */
+/* ================= clock & night dim mode ================= */
 var peekUntil=0,lastView=null,lastBright=null,lastFit='';
 function setBright(v){try{if(window.fully&&fully.setScreenBrightness&&v!==lastBright){fully.setScreenBrightness(v);lastBright=v;}}catch(e){}}
+function sleepNow(){
+  peekUntil=0;
+  forcedAwake=false;
+  forcedNight=true;
+  tick();
+}
 function tick(){
   var now=new Date(),h=now.getHours(),p=period(h);
   $('clock').textContent=(h%12||12)+':'+pad(now.getMinutes());
   $('ampm').textContent=h>=12?'PM':'AM';
   $('date').textContent=now.toLocaleDateString('en-US',{weekday:'long',month:'short',day:'numeric'});
-  var peek=p==='night'&&Date.now()<peekUntil;
   var ckOpen=$('ck').classList.contains('open');
   var setupOpen=$('setup').classList.contains('open');
-  var night=p==='night'&&!peek&&!ckOpen&&!setupOpen;
-  document.body.className='p-'+(p==='night'?'evening':p)+(night?' night':'')+(peek||(p==='night'&&(ckOpen||setupOpen))?' peek':'');
+  var peek=(p==='night'||forcedNight)&&Date.now()<peekUntil;
+  var night=!forcedAwake&&(forcedNight||p==='night')&&!peek&&!ckOpen&&!setupOpen;
+  isNightDraw=night;
+  document.body.className=(night?'night':'')+(peek&&p==='night'?' peek':'');
   document.documentElement.className=night?'night':'';
   setBright(night?BRIGHT.night:BRIGHT.day);
   var fk=$('clock').textContent+document.body.className;if(fk!==lastFit){lastFit=fk;fitClock();}
+  if(reduced)drawThread(performance.now());
   if(now.getSeconds()===0){
-    $('shift').style.transform='translate('+(Math.round(Math.random()*12)-6)+'px,'+(Math.round(Math.random()*8)-4)+'px)';
+    $('shift').style.transform='translate('+(Math.round(Math.random()*10)-5)+'px,'+(Math.round(Math.random()*6)-3)+'px)';
     if(lastView)render(lastView);
   }
 }
 document.addEventListener('click',function(){
-  if(document.body.classList.contains('night')){peekUntil=Date.now()+45000;tick();if(lastView)render(lastView);}
+  if(document.body.classList.contains('night')){
+    forcedNight=false;
+    peekUntil=Date.now()+45000;
+    tick();
+    if(lastView)render(lastView);
+  }
 },true);
 
 function fitClock(){
   var c=$('clock'),r=$('clockRow');
   c.style.fontSize='';
   var avail=r.parentNode.clientWidth,w=r.scrollWidth;
-  if(avail>0&&w>avail){c.style.fontSize=(parseFloat(getComputedStyle(c).fontSize)*avail/w*0.98)+'px';}
+  if(avail>0&&w>avail){c.style.fontSize=(parseFloat(getComputedStyle(c).fontSize)*avail/w*0.97)+'px';}
 }
 
-/* ================= weather (Open-Meteo, Waterford MI) ================= */
+/* ================= weather (Open-Meteo) ================= */
 var WMO={0:['☀️','Clear'],1:['🌤','Mostly clear'],2:['⛅','Partly cloudy'],3:['☁️','Cloudy'],45:['🌫','Fog'],48:['🌫','Icy fog'],
  51:['🌦','Drizzle'],53:['🌦','Drizzle'],55:['🌧','Drizzle'],56:['🌧','Icy drizzle'],57:['🌧','Icy drizzle'],
  61:['🌧','Light rain'],63:['🌧','Rain'],65:['🌧','Heavy rain'],66:['🌧','Icy rain'],67:['🌧','Icy rain'],
@@ -310,6 +799,12 @@ var WMO={0:['☀️','Clear'],1:['🌤','Mostly clear'],2:['⛅','Partly cloudy'
  85:['🌨','Snow showers'],86:['❄️','Snow showers'],95:['⛈','Storms'],96:['⛈','Storms'],99:['⛈','Storms']};
 function precipWord(code){return code>=71&&code<=86&&code!==80&&code!==81&&code!==82?'snow':'rain'}
 function loadWeather(){
+  if(DEMO_MODE){
+    $('wxIcon').textContent='🌤';
+    $('wxTemp').textContent='34°';
+    $('wxMeta').innerHTML='Tonight<br><b>38° / 26°</b>';
+    return;
+  }
   var u='https://api.open-meteo.com/v1/forecast?latitude='+LAT+'&longitude='+LON+
     '&current=temperature_2m,weather_code'+
     '&daily=weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max'+
@@ -320,8 +815,8 @@ function loadWeather(){
     $('wxIcon').textContent=wc[0];
     $('wxTemp').textContent=Math.round(c.temperature_2m)+'°';
     $('wxMeta').innerHTML=(i?'Tomorrow':'Today')+'<br><b>'+Math.round(d.temperature_2m_max[i])+'° / '+Math.round(d.temperature_2m_min[i])+'°</b>'+
-      (pp>=30?'<br><b>'+pp+'%</b> '+precipWord(d.weather_code[i]):'<br>'+esc((WMO[d.weather_code[i]]||['',''])[1]));
-  }).catch(function(){$('wxMeta').textContent='Weather offline';});
+      (pp>=30?' · '+pp+'% '+precipWord(d.weather_code[i]):'');
+  }).catch(function(){$('wxMeta').textContent='Offline';});
 }
 
 /* ================= agenda ================= */
@@ -330,7 +825,7 @@ function parseView(v){
   if(now.getHours()<5) base=new Date(now.getTime()-864e5);
   var tmr=new Date(base.getTime()+864e5),out={today:[],tomorrow:[],dueToday:[],dueTomorrow:[]};
   (v.events||[]).forEach(function(e){
-    var st=e.start||e.starts_at, enIso=e.end||e.ends_at, cal=e.cal||e.calendar_name||'';
+    var st=e.start||e.starts_at,enIso=e.end||e.ends_at,cal=e.cal||e.calendar_name||'';
     if(!st)return;
     var s=new Date(st),en=enIso?new Date(enIso):s,isDue=!!DUE_CALS[cal];
     var day=e.all_day?new Date(st.slice(0,10)+'T12:00:00'):s;
@@ -347,16 +842,16 @@ function parseView(v){
   return out;
 }
 function leaveBy(ev,v){
-  var cal=ev.cal||'', pr=(v&&v.prefs)||{}, cm=(v&&v.commute)||{}, leg=null, m=0;
+  var cal=ev.cal||'',pr=(v&&v.prefs)||{},cm=(v&&v.commute)||{},leg=null,m=0;
   if(cal==='Classes'){ leg=cm.school; m=(leg&&leg.total_min)||pr.school_min||LEAVE_BY[cal]||0; }
   else if(cal==='Connecteam'||cal==='Work'){ leg=cm.work; m=(leg&&leg.total_min)||pr.work_min||LEAVE_BY[cal]||0; }
   else { m=LEAVE_BY[cal]||0; }
   if(!m)return null;
-  var out='Leave by '+hm(new Date(ev.s.getTime()-m*60000));
-  if(leg&&leg.weather_extra_min>0) out+=' (+'+leg.weather_extra_min+'m '+(leg.reason||'weather')+')';
+  var out='Leave '+hm(new Date(ev.s.getTime()-m*60000));
+  if(leg&&leg.weather_extra_min>0) out+=' (+'+leg.weather_extra_min+'m)';
   return out;
 }
-function row(t,n,cls){return '<div class="row'+(cls?' '+cls:'')+'"><span class="t">'+esc(t)+'</span><span class="n">'+esc(n)+'</span></div>'}
+function row(n,t,cls){return '<div class="row'+(cls?' '+cls:'')+'"><span class="n">'+esc(n)+'</span><span class="t">'+esc(t)+'</span></div>'}
 function checkinStatus(v){
   var ci=v.checkins;
   if(!ci)return {morning:false,night:false};
@@ -376,64 +871,88 @@ function render(v){
   }
   var now=new Date(),A=parseView(v),p=period(now.getHours()),hr=now.getHours();
   var rd=$('ready');
-  if(rd && v && v.readiness && hr>=5 && hr<11 && !document.body.classList.contains('night')){
+  if(rd&&v&&v.readiness&&(v.readiness.recovery_index!=null||v.readiness.sleep_hours!=null)){
     var R=v.readiness,bits=[];
-    if(R.recovery_index!=null) bits.push('<b>Rec '+R.recovery_index+'</b>');
-    if(R.sleep_hours!=null) bits.push(Math.floor(R.sleep_hours)+'h '+Math.round((R.sleep_hours%1)*60)+'m'+(R.sleep_delta_min!=null?' ('+(R.sleep_delta_min>=0?'+':'')+R.sleep_delta_min+'m)':''));
-    rd.style.display='';
-    rd.style.borderLeftColor=R.level==='high'?'var(--mint)':(R.level==='low'?'#f87171':'var(--purple)');
-    rd.innerHTML=(bits.length?bits.join(' · ')+'<br>':'')+'<span>'+esc(R.summary||'')+'</span>';
+    if(R.sleep_hours!=null) bits.push(Math.floor(R.sleep_hours)+'h '+Math.round((R.sleep_hours%1)*60)+'m slept');
+    if(R.recovery_index!=null) bits.push(Math.round(R.recovery_index)+'% ready');
+    rd.style.display='inline-flex';
+    rd.textContent=bits.join(' · ');
   }else if(rd){ rd.style.display='none'; }
 
   var lookAhead=(p==='evening'||p==='night'||A.today.length===0);
-  var list=lookAhead?A.tomorrow:A.today, dues=lookAhead?A.dueTomorrow:A.dueToday, first=list[0];
+  var list=lookAhead?A.tomorrow:A.today,first=list[0];
   var label,when='',title='',sub='',rest=[];
   if(first){
     var isNow=first.s<=now;
-    label=lookAhead?'Tomorrow starts':(isNow?'Now':'Next');
+    label=lookAhead?'Tomorrow':(isNow?'Now':'Up next');
     when=isNow?'until '+hm(first.e):hm(first.s);
     if(!lookAhead&&!isNow) when+='<small>'+until(first.s-now)+'</small>';
     title=first.t;
     var lb=leaveBy(first,v); if(lb&&!isNow) sub=lb;
     rest=list.slice(1);
   }else{
-    label=lookAhead?'Tomorrow':'Rest of today';
-    when='Nothing scheduled'; title='';
+    label=lookAhead?'Tomorrow':'Today';
+    title='Nothing scheduled';
   }
-  $('nLabel').textContent=label; $('nWhen').innerHTML=when; $('nTitle').textContent=title;
-  $('nSub').textContent=sub; $('nSub').style.display=sub?'':'none';
-  var h='',room=4;
-  if(dues.length&&room>0){h+=row('Due',dues[0].title+(dues.length>1?'  +'+(dues.length-1):''),'due');room--;}
-  if((v.tasks||[]).length&&room>0){h+=row('Task',v.tasks[0].title+(v.tasks.length>1?'  +'+(v.tasks.length-1):''),'due');room--;}
-  rest.slice(0,room).forEach(function(e){h+=row(hm(e.s).replace(' ',''),e.t);room--;});
-  if(!lookAhead&&room>0&&A.tomorrow.length) h+=row('Tmrw',hm(A.tomorrow[0].s).replace(' ','')+' · '+A.tomorrow[0].t);
+  $('nLabel').textContent=label;
+  $('nTitle').textContent=title;
+  $('nWhen').innerHTML=when;
+  var lv=$('nLeave');
+  if(sub){ lv.textContent=sub; lv.style.display='inline-flex'; } else { lv.style.display='none'; }
+
+  var h='',room=3;
+  (v.tasks||[]).slice(0,1).forEach(function(tk){ h+=row(tk.title,'Priority','due'); room--; });
+  rest.slice(0,room).forEach(function(e){ h+=row(e.t,hm(e.s)); room--; });
   var age=v.synced_at?(Date.now()-new Date(v.synced_at).getTime())/36e5:0;
-  if(v.synced_at&&age>12) h+='<div id="note">⚠ Last refreshed '+Math.round(age)+'h ago</div>';
+  if(v.synced_at&&age>12) h+='<div id="note">Refreshed '+Math.round(age)+'h ago</div>';
   $('then').innerHTML=h;
   var nx=$('next'),th=$('then');
   while(nx.scrollHeight>nx.clientHeight+1&&th.lastElementChild){th.removeChild(th.lastElementChild);}
+
   var ci=checkinStatus(v);
-  setBtn('bMorning','☀ Morning',ci.morning,hr>=5&&hr<12);
-  setBtn('bNight','☾ Night',ci.night,hr>=20||hr<5);
+  var isNightWindow=hr>=18||hr<5||forcedAwake;
+  var bN=$('bNight'),bM=$('bMorning');
+  bN.textContent=ci.night?'Nightly Check-In ✓':'Nightly Check-In';
+  bN.className='btn'+(ci.night?' done':(isNightWindow?' due':''));
+  bM.textContent='Log Mood';
+  bM.className='btn'+(!isNightWindow&&!ci.morning?' due':'');
 }
-function setBtn(id,label,done,due){var b=$(id);b.textContent=label+(done?' ✓':'');b.className='btn'+(done?' done':(due?' due':''));}
+
+function demoView(){
+  var tmr=new Date(Date.now()+864e5);
+  var mk=function(h,m){var d=new Date(tmr);d.setHours(h,m,0,0);return d.toISOString();};
+  return {
+    day:new Date().toISOString().slice(0,10),
+    events:[
+      {title:'Morning Shift',start:mk(9,0),end:mk(13,0),cal:'Work'},
+      {title:'Seminar',start:mk(13,30),end:mk(15,0),cal:'Classes'}
+    ],
+    tasks:[{title:'Review renewal notice'}],
+    readiness:{sleep_hours:7.7,recovery_index:87},
+    checkins:{morning:true,night:false}
+  };
+}
 
 function loadView(){
+  if(DEMO_MODE){lastView=demoView();render(lastView);return;}
   if(!getToken()){openSetup();return;}
   rpc('bedside_view',{}).then(function(v){lastView=v;render(v);})
   .catch(function(e){
     if(/unauthorized|token/i.test(e.message||'')){openSetup();$('setupErr').textContent=e.message;return;}
-    if(!lastView){$('nLabel').textContent='Offline';$('nWhen').textContent='Can\'t reach system';$('nTitle').textContent=e.message;}
+    if(!lastView){$('nLabel').textContent='Offline';$('nTitle').textContent='Reconnecting…';$('nWhen').textContent=e.message||'';}
   });
 }
 
-/* ================= check-in: one question per screen ================= */
+/* ================= Check-in & Quick Mood modals ================= */
 var FORMS={
-  morning:[['sleep_quality','How did you sleep?','scale','rough','great'],['mood','Mood?','scale','low','great'],['energy','Energy?','scale','drained','charged'],['stress','Stress?','scale','calm','maxed'],['intention','Today I want to…','text']],
+  morning:[['mood','Mood right now?','scale','low','great'],['energy','Energy?','scale','drained','charged'],['stress','Stress?','scale','calm','maxed'],['focus','Focus?','scale','scattered','locked in']],
   night:[['mood','Mood today?','scale','low','great'],['energy','Energy now?','scale','drained','charged'],['stress','Stress today?','scale','calm','maxed'],['focus','Focus today?','scale','scattered','locked in'],['win','One win today','text'],['tomorrow','Tomorrow I want to…','text']]
 };
 var kind=null,step=0,vals={};
-function openCk(k){if(!getToken()){openSetup();return;}kind=k;step=0;vals={};$('ck').classList.add('open');show();tick();}
+function openCk(k){
+  if(!DEMO_MODE&&!getToken()){openSetup();return;}
+  kind=k;step=0;vals={};$('ck').classList.add('open');show();tick();
+}
 function closeCk(){$('ck').classList.remove('open');kind=null;tick();}
 function back(){if(step>0){step--;show();}else closeCk();}
 function answered(){for(var k in vals)if(vals[k]!=='')return true;return false}
@@ -445,7 +964,7 @@ function show(){
   if(q[2]==='scale'){
     var h='<div style="display:flex;flex-direction:column;height:100%"><div class="grid10" style="flex:1">';
     for(var i=1;i<=10;i++)h+='<button type="button" data-v="'+i+'"'+(vals[q[0]]==i?' class="on"':'')+'>'+i+'</button>';
-    h+='</div><div class="hint"><span>1 · '+q[3]+'</span><span>'+(answered()?'Tap ✓ to save anytime':'')+'</span><span>'+q[4]+' · 10</span></div></div>';
+    h+='</div><div class="hint"><span>1 · '+q[3]+'</span><span>'+(answered()?'Tap ✓ to save':'')+'</span><span>'+q[4]+' · 10</span></div></div>';
     $('ckBody').innerHTML=h;
   }else{
     var last=step===f.length-1;
@@ -455,7 +974,7 @@ function show(){
   }
   var c=$('ckClose');
   c.textContent=answered()?'✓':'✕';
-  c.setAttribute('aria-label',answered()?'Save check-in':'Close');
+  c.setAttribute('aria-label',answered()?'Save':'Close');
   c.onclick=answered()?save:closeCk;
 }
 $('ckBody').addEventListener('click',function(ev){
@@ -463,7 +982,7 @@ $('ckBody').addEventListener('click',function(ev){
   if(!b)return;
   var q=FORMS[kind][step];vals[q[0]]=b.dataset.v;
   Array.prototype.forEach.call(b.parentNode.children,function(c){c.classList.toggle('on',c===b);});
-  setTimeout(function(){if(step<FORMS[kind].length-1){step++;show();}else save();},240);
+  setTimeout(function(){if(step<FORMS[kind].length-1){step++;show();}else save();},220);
 });
 function textNext(){var q=FORMS[kind][step];vals[q[0]]=$('ckIn').value;if(step===FORMS[kind].length-1)save();else{step++;show();}}
 function skipText(){if(step===FORMS[kind].length-1)save();else{step++;show();}}
@@ -471,28 +990,33 @@ function msg(icon,text,ms){var m=$('ckMsg');m.children[0].textContent=icon;m.chi
 function save(){
   if(!kind)return;
   if(!answered()){closeCk();return;}
+  if(DEMO_MODE){closeCk();msg('☾','Saved',1500);return;}
   var k=kind;
   rpc('bedside_checkin',{kind:k,vals:vals}).then(function(){
-    closeCk();msg(k==='morning'?'☀':'☾',k==='morning'?'Saved. Have a good one.':'Saved. Sleep well.',2200);loadView();
-  }).catch(function(e){msg('⚠','Didn\'t save: '+e.message,3500);});
+    closeCk();msg(k==='morning'?'✦':'☾',k==='morning'?'Logged':'Sleep well',2000);loadView();
+  }).catch(function(e){msg('⚠','Not saved: '+e.message,3200);});
 }
 
 /* ================= daily 4 AM OTA reload ================= */
 var reloadedToday='';
 setInterval(function(){
-  var d=new Date();
-  var key=d.getFullYear()+'-'+d.getMonth()+'-'+d.getDate();
-  if(d.getHours()===4&&d.getMinutes()===0&&reloadedToday!==key){
-    reloadedToday=key;
-    location.reload();
-  }
+  if(DEMO_MODE)return;
+  var d=new Date(),key=d.getFullYear()+'-'+d.getMonth()+'-'+d.getDate();
+  if(d.getHours()===4&&d.getMinutes()===0&&reloadedToday!==key){reloadedToday=key;location.reload();}
 },15000);
 
 /* ================= start ================= */
-tick();loadWeather();loadView();
+sizeThread();
+tick();
+loadWeather();
+loadView();
+drawThread(performance.now());
+if(!reduced)requestAnimationFrame(loop);
 setInterval(tick,1000);
-setInterval(loadView,5*60*1000);
-setInterval(loadWeather,30*60*1000);
+if(!DEMO_MODE){
+  setInterval(loadView,5*60*1000);
+  setInterval(loadWeather,30*60*1000);
+}
 </script>
 </body>
 </html>

@@ -1,14 +1,17 @@
 import { useStore, getState } from './store'
 import { saveProfile } from './db'
+import { setThreadPaused } from '../thread/store'
 
 /** Personal preferences, saved in Config (profiles.settings.prefs) so they follow you between devices. */
 export type Prefs = {
   /** When each hero on Home starts, as HH:MM. Morning runs until log starts, log until night, night until morning. */
   windows: { morning: string; log: string; night: string }
-  /** The three middle slots of the bottom bar. Home and Everything are always there. */
+  /** The three middle slots of the bottom bar. Home and More are always there. */
   tabs: string[]
   theme: 'dark' | 'light' | 'auto'
   logo: LogoKey
+  /** WCAG 2.2.2 motion pause control for the living calligraphic gold stroke. */
+  pauseMotion: boolean
   /** Calendar layers shown by default. */
   cal: { personal: boolean; work: boolean; classes: boolean; assignments: boolean; important: boolean }
   sleepDefault: number
@@ -35,18 +38,19 @@ export type LogoKey = 'classic' | 'rings' | 'bloom' | 'mono' | 'glass'
 
 export const DEFAULT_PREFS: Prefs = {
   windows: { morning: '04:30', log: '09:00', night: '20:00' },
-  tabs: ['tasks', 'school', 'calendar'],
-  theme: 'light',
+  tabs: ['tasks', 'atlas', 'journal'],
+  theme: 'dark',
   logo: 'classic',
+  pauseMotion: false,
   cal: { personal: true, work: true, classes: true, assignments: false, important: true },
   sleepDefault: 7,
   calRoles: {},
   commute: {
     school: 45,
     work: 40,
-    home: 'Waterford, MI 48328',
-    schoolAddr: 'Wayne State University, Detroit, MI 48202',
-    workAddr: 'Prime IV Hydration & Wellness, Shelby Township, MI',
+    home: '',
+    schoolAddr: '',
+    workAddr: '',
     bufferMin: 8,
   },
   echo: { nightStart: 22, nightEnd: 6 },
@@ -54,7 +58,7 @@ export const DEFAULT_PREFS: Prefs = {
   pay: { rate: null, tips: null },
 }
 
-const VALID_TABS = new Set(['tasks', 'calendar', 'log', 'journal', 'school', 'health', 'reading', 'goals', 'review', 'people', 'records', 'notes'])
+const VALID_TABS = new Set(['tasks', 'atlas', 'calendar', 'log', 'journal', 'school', 'health', 'reading', 'goals', 'review', 'people', 'records', 'notes'])
 
 const merge = (p: Partial<Prefs> | undefined): Prefs => {
   const cleanedTabs = (p?.tabs ?? []).filter((t) => VALID_TABS.has(t))
@@ -62,6 +66,7 @@ const merge = (p: Partial<Prefs> | undefined): Prefs => {
     ...DEFAULT_PREFS,
     ...p,
     logo: ['classic', 'rings', 'bloom', 'mono', 'glass'].includes(p?.logo ?? '') ? p!.logo! : 'classic',
+    pauseMotion: !!p?.pauseMotion,
     windows: { ...DEFAULT_PREFS.windows, ...p?.windows },
     cal: { ...DEFAULT_PREFS.cal, ...p?.cal },
     calRoles: { ...p?.calRoles },
@@ -81,11 +86,13 @@ export async function savePrefs(patch: Partial<Prefs>) {
   try {
     localStorage.setItem('life-theme', next.theme)
     localStorage.setItem('life-logo', next.logo)
+    localStorage.setItem('life-pause-motion', next.pauseMotion ? '1' : '0')
   } catch {
     /* private mode */
   }
   applyTheme(next.theme)
   applyLogo(next.logo)
+  setThreadPaused(next.pauseMotion)
   await saveProfile({ settings: { prefs: next } })
 }
 
@@ -106,7 +113,7 @@ export function phaseNow(p: Prefs, d = new Date()): 'morning' | 'log' | 'night' 
   return 'night'
 }
 
-let activeTheme: Prefs['theme'] = 'light'
+let activeTheme: Prefs['theme'] = 'dark'
 let mediaBound = false
 
 export function applyTheme(theme: Prefs['theme']) {
@@ -120,16 +127,16 @@ export function applyTheme(theme: Prefs['theme']) {
   }
   const light = theme === 'light' || (theme === 'auto' && mql.matches)
   document.documentElement.dataset.theme = light ? 'light' : 'dark'
-  document.querySelector('meta[name=theme-color]')?.setAttribute('content', light ? '#faf7f4' : '#130e1d')
+  document.querySelector('meta[name=theme-color]')?.setAttribute('content', light ? '#f6f1e7' : '#08101f')
   document.querySelector('meta[name=apple-mobile-web-app-status-bar-style]')?.setAttribute('content', light ? 'default' : 'black-translucent')
 }
 
 export const LOGOS: { key: LogoKey; name: string }[] = [
-  { key: 'classic', name: 'Classic' },
-  { key: 'glass', name: 'Glass' },
-  { key: 'mono', name: 'Black & white' },
-  { key: 'rings', name: 'Rings' },
-  { key: 'bloom', name: 'Bloom' },
+  { key: 'classic', name: 'Midnight' },
+  { key: 'rings', name: 'Aegean Marble' },
+  { key: 'glass', name: 'Liquid Glass' },
+  { key: 'mono', name: 'Monochrome' },
+  { key: 'bloom', name: 'Gold Ribbon' },
 ]
 const known = (k: string | undefined): LogoKey => (LOGOS.some((l) => l.key === k) ? (k as LogoKey) : 'classic')
 export const logoUrl = (k: LogoKey, size: 180 | 512 = 180) => `${import.meta.env.BASE_URL}logos/${known(k)}-${size}.png`

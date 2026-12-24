@@ -71,12 +71,12 @@ thread:
     unfurl: '600ms'            # width growth AFTER arrival (cosine ease-in-out)
     headerMorph: '500ms'
     atlasMorph: '520ms'
-typography:                    # interim — see Open Decisions #1
-  direction: 'Warm Sculpted Sans (Optima / Avenir Next feel)'
+typography:                    # locked for v5.0 launch (2026-12-23)
+  direction: 'Warm Sculpted Sans'
   fontFamily:
-    display: "'Optima', 'Avenir Next', 'Gill Sans', -apple-system, sans-serif"
-    body: "'Avenir Next', 'Optima', -apple-system, 'Segoe UI', sans-serif"
-    clock: "'Optima', 'Avenir Next', 'Gill Sans', sans-serif"
+    display: "'Outfit', 'Optima', 'Avenir Next', sans-serif"
+    body: "'Plus Jakarta Sans', 'Avenir Next', -apple-system, sans-serif"
+    clock: "'Outfit', 'Optima', 'Avenir Next', sans-serif"
 radii:
   card: '20px'
   cardSm: '14px'

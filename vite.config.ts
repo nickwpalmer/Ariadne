@@ -16,8 +16,8 @@ export default defineConfig({
         short_name: 'Ariadne',
         description: 'Personal life & archive system',
         id: '/Ariadne/',
-        theme_color: '#120d1c',
-        background_color: '#120d1c',
+        theme_color: '#08101F',
+        background_color: '#08101F',
         display: 'standalone',
         start_url: '/Ariadne/',
         scope: '/Ariadne/',
@@ -31,7 +31,7 @@ export default defineConfig({
         globPatterns: ['**/*.{js,css,html,svg,png,woff2}'],
         globIgnores: ['bedside.html'],
         // Never cache API traffic or intercept standalone bedside.html.
-        navigateFallbackDenylist: [/bedside\.html$/],
+        navigateFallbackDenylist: [/bedside\.html/],
         runtimeCaching: [],
         // A new version takes over at once; the page itself decides when to reload (src/lib/update.ts).
         skipWaiting: true,

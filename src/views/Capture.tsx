@@ -102,7 +102,7 @@ export function Capture() {
 
   const area = areas.find((a) => a.id === p.area_id)
   return (
-    <Sheet open={!!open} onClose={close} title="Capture">
+    <Sheet open={!!open} onClose={close} title="Capture" threadFlourish>
       <div class="chips" style="margin:4px 0 12px">
         {(
           [

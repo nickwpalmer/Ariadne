@@ -35,11 +35,13 @@ import { Capture } from './views/Capture'
 import { Health } from './views/Health'
 import { Education } from './views/Education'
 import { Help } from './views/Help'
-import { usePrefs, logoUrl, applyTheme, applyLogo } from './lib/prefs'
+import { usePrefs, applyTheme, applyLogo } from './lib/prefs'
 import { syncAll } from './lib/sync'
 import { MOVED, reviewHub, recordsHub } from './lib/hubs'
 import { track, setTabs, tabTap, onTabReset, installEdgeSwipe } from './lib/nav'
 import { installHaptics } from './lib/haptics'
+import { ThreadCanvas } from './thread/ThreadCanvas'
+import { setThreadBase, setThreadPaused } from './thread/store'
 
 /** Pull down at the top of any screen to sync. The panel shows each source as it checks in. */
 function PullToSync() {
@@ -180,12 +182,7 @@ function useRoute() {
     const f = () => {
       const r = get()
       track(r)
-      const doc = document as Document & { startViewTransition?: (cb: () => void) => void }
-      if (doc.startViewTransition && !matchMedia('(prefers-reduced-motion: reduce)').matches) {
-        doc.startViewTransition(() => setRoute(r))
-      } else {
-        setRoute(r)
-      }
+      setRoute(r)
       window.scrollTo({ top: 0 })
     }
     addEventListener('hashchange', f)
@@ -195,12 +192,13 @@ function useRoute() {
 }
 
 const isDemo = /[?&]demo\b/.test(location.search)
-if (!isDemo) history.replaceState(null, '', location.pathname + location.search + '#/today')
+if (!isDemo && !location.hash) history.replaceState(null, '', location.pathname + location.search + '#/today')
 
 export type NavItem = { r: string; icon: string; label: string; c: string; group: 'main' | 'life' | 'plan' | 'ref' | 'system'; sub?: string }
 export const NAV: NavItem[] = [
-  { r: 'today', icon: 'home', label: 'Home', c: 'var(--orange)', group: 'main' },
-  { r: 'tasks', icon: 'tasks', label: 'Tasks', c: 'var(--violet)', group: 'main', sub: 'Capture, sort, do' },
+  { r: 'today', icon: 'home', label: 'Today', c: 'var(--gold)', group: 'main' },
+  { r: 'tasks', icon: 'tasks', label: 'Tasks', c: 'var(--gold)', group: 'main', sub: 'Capture, sort, do' },
+  { r: 'atlas', icon: 'branch', label: 'Atlas', c: 'var(--gold)', group: 'main', sub: 'Drive archive mind map' },
   { r: 'calendar', icon: 'cal', label: 'Calendar', c: 'var(--sky)', group: 'main', sub: 'Month, week, free time' },
   { r: 'log', icon: 'sliders', label: 'Daily log', c: 'var(--pink)', group: 'main', sub: 'Today’s numbers' },
   { r: 'journal', icon: 'book', label: 'Journal', c: 'var(--mint)', group: 'main', sub: 'Write it down' },
@@ -210,7 +208,7 @@ export const NAV: NavItem[] = [
   { r: 'goals', icon: 'target', label: 'Goals', c: 'var(--gold)', group: 'plan', sub: 'What you’re building' },
   { r: 'review', icon: 'review', label: 'Review', c: 'var(--lilac)', group: 'plan', sub: 'Weekly review and patterns' },
   { r: 'people', icon: 'users', label: 'People', c: 'var(--coral)', group: 'ref', sub: 'Birthdays, keeping in touch' },
-  { r: 'records', icon: 'layers', label: 'Records', c: 'var(--peach)', group: 'ref', sub: 'Documents, Atlas Drive archive, things' },
+  { r: 'records', icon: 'layers', label: 'Records', c: 'var(--peach)', group: 'ref', sub: 'Documents and things' },
   { r: 'notes', icon: 'note', label: 'Notes', c: 'var(--gold)', group: 'ref', sub: 'Lists, how-tos, cited facts, ideas' },
   { r: 'settings', icon: 'gear', label: 'Settings', c: 'var(--muted)', group: 'system', sub: 'Preferences and connections' },
   { r: 'help', icon: 'help', label: 'Help', c: 'var(--sky)', group: 'system', sub: 'How things work' },
@@ -218,10 +216,19 @@ export const NAV: NavItem[] = [
 export const navItem = (r: string) => NAV.find((n) => n.r === (MOVED[r]?.split('/')[0] ?? r))
 export const tabPicks = (t: string[]) => {
   const valid = [...new Set(t.map((r) => MOVED[r]?.split('/')[0] ?? r))].filter((r) => !!navItem(r) && !['today', 'more', 'settings', 'help'].includes(r))
-  return valid.length === 3 ? valid : ['tasks', 'school', 'calendar']
+  return valid.length === 3 ? valid : ['tasks', 'atlas', 'journal']
 }
 
-function Sidebar({ base }: { base: string }) {
+const TASKS_SUB: [string, string][] = [
+  ['today', 'Today'],
+  ['inbox', 'Inbox'],
+  ['upcoming', 'Upcoming'],
+  ['waiting', 'Waiting'],
+  ['someday', 'Someday'],
+  ['done', 'Done'],
+]
+
+function Sidebar({ base, route }: { base: string; route: string }) {
   const inbox = useStore((s) => s.tasks.filter((t) => t.status === 'inbox').length)
   const driveInbox = useStore((s) => s.drive?.inbox_count ?? 0)
   const synced = useStore((s) => s.synced_at)
@@ -241,9 +248,13 @@ function Sidebar({ base }: { base: string }) {
       /* private mode */
     }
   }, [mini])
+
+  const tasksThread = base === 'tasks' || base === 'inbox'
+  const activeTaskView = base === 'inbox' ? 'inbox' : new URLSearchParams(route.split('?')[1] || '').get('view') || 'today'
+
   const a = (n: NavItem) => (
     <a
-      class={`s-item ${base === n.r ? 'on' : ''}`}
+      class={`s-item ${base === n.r || (base === 'inbox' && n.r === 'tasks') ? 'on' : ''}`}
       href={`#/${n.r}`}
       style={`--c:${n.c}`}
       title={mini ? n.label : undefined}
@@ -255,7 +266,7 @@ function Sidebar({ base }: { base: string }) {
       </span>
       <span class="s-txt">{n.label}</span>
       {n.r === 'tasks' && inbox > 0 && <span class="badge">{inbox}</span>}
-      {n.r === 'records' && driveInbox > 0 && <span class="badge" title={`${driveInbox} in Drive Inbox`}>{driveInbox}</span>}
+      {n.r === 'atlas' && driveInbox > 0 && <span class="badge" title={`${driveInbox} in Drive Inbox`}>{driveInbox}</span>}
     </a>
   )
   const group = (g: NavItem['group'], label?: string) => (
@@ -269,12 +280,13 @@ function Sidebar({ base }: { base: string }) {
     </>
   )
   return (
-    <aside class="side" aria-label="Main">
-      <div class="brand-row">
-        <a class="brand" href="#/today">
-          <img src={logoUrl(usePrefs().logo)} alt="" />
-          <span class="s-txt">Ariadne</span>
-        </a>
+    <aside class={`side ${tasksThread ? 'thread-active' : ''}`} aria-label="Main">
+      <div class="brand-row" style="gap:8px;padding:0 0 12px">
+        <button class="btn primary new grow" style="margin:0" onClick={() => setState({ capture: true })} title="Capture (N)">
+          <Icon name="plus" size={18} />
+          <span class="s-txt">Capture</span>
+          <span class="s-txt kbd">N</span>
+        </button>
         <button
           class="icon-btn sm side-toggle"
           onClick={() => setMini(!mini)}
@@ -284,36 +296,32 @@ function Sidebar({ base }: { base: string }) {
           <Icon name="sidebar" size={17} />
         </button>
       </div>
-      <button class="btn primary new" onClick={() => setState({ capture: true })} title="Capture (N)">
-        <Icon name="plus" size={18} />
-        <span class="s-txt">Capture</span>
-        <span class="s-txt kbd">N</span>
-      </button>
-      <button type="button" class="s-item" onClick={() => setState({ searchOpen: true })} title="Search (⌘K)" style="margin-bottom:4px">
+      <button type="button" class="s-item" onClick={() => setState({ searchOpen: true })} title="Search (⌘K)" style="margin-bottom:6px">
         <span class="s-ico">
           <Icon name="search" size={18} />
         </span>
         <span class="s-txt">Search</span>
         <span class="s-txt kbd" style="margin-left:auto">⌘K</span>
       </button>
-      <div class="quick">
-        {FAN.filter((f) => f.k !== 'task').map((f) => (
-          <button
-            class="q"
-            style={`--c:${f.c}`}
-            onClick={() => {
-              haptic()
-              f.go()
-            }}
-            aria-label={`Log ${f.label.toLowerCase()}`}
-            title={f.label}
-          >
-            <Icon name={f.icon} size={17} />
-          </button>
-        ))}
-      </div>
       <nav class="s-nav">
         {group('main')}
+        {tasksThread && (
+          <div class="side-subfilters" aria-label="Task views">
+            {TASKS_SUB.map(([k, label]) => (
+              <button
+                key={k}
+                type="button"
+                class={activeTaskView === k ? 'on' : ''}
+                onClick={() => {
+                  location.hash = `#/tasks?view=${k}`
+                }}
+              >
+                <span>{label}</span>
+                {k === 'inbox' && inbox > 0 && <span class="cnt">{inbox}</span>}
+              </button>
+            ))}
+          </div>
+        )}
         {group('life', 'Areas')}
         {group('plan', 'Plan and look back')}
         {group('ref', 'Reference')}
@@ -326,7 +334,7 @@ function Sidebar({ base }: { base: string }) {
         </span>
         <span class="s-txt">
           {syncing ? 'Syncing…' : 'Sync now'}
-          <span class="faint tiny">{synced ? `Live calendar · synced ${relTime(synced)}` : 'Not synced yet'}</span>
+          <span class="faint tiny">{synced ? `Synced ${relTime(synced)}` : 'Not synced yet'}</span>
         </span>
       </button>
     </aside>
@@ -335,21 +343,30 @@ function Sidebar({ base }: { base: string }) {
 
 function TabBar({ base }: { base: string }) {
   const inbox = useStore((s) => s.tasks.some((t) => t.status === 'inbox'))
+  const driveInbox = useStore((s) => s.drive?.inbox_count ?? 0)
   const prefs = usePrefs()
   const picks = tabPicks(prefs.tabs)
   const tabs = [navItem('today')!, ...picks.map(navItem).filter((n): n is NavItem => !!n)]
   setTabs(picks)
-  const onTab = tabs.some((t) => t.r === base)
+  const onTab = tabs.some((t) => t.r === base || (base === 'inbox' && t.r === 'tasks'))
   return (
     <nav class="nav" aria-label="Main">
       {tabs.map((n) => (
-        <a href={`#/${n.r}`} class={base === n.r ? 'on' : ''} style={`--c:${n.c}`} aria-label={n.label} onClick={(e) => tabTap(n.r, e)}>
-          <Icon name={n.icon} />
-          {n.r === 'tasks' && inbox && <i class="nb" />}
+        <a
+          href={`#/${n.r}`}
+          class={base === n.r || (base === 'inbox' && n.r === 'tasks') ? 'on' : ''}
+          aria-label={n.label}
+          aria-current={base === n.r ? 'page' : undefined}
+          onClick={(e) => tabTap(n.r, e)}
+        >
+          <Icon name={n.icon} size={20} />
+          <span>{n.label}</span>
+          {((n.r === 'tasks' && inbox) || (n.r === 'atlas' && driveInbox > 0)) && <i class="nb" />}
         </a>
       ))}
-      <a href="#/more" class={!onTab ? 'on' : ''} style="--c:var(--lilac)" aria-label="Everything" onClick={(e) => tabTap('more', e)}>
-        <Icon name="grid" />
+      <a href="#/more" class={!onTab ? 'on' : ''} aria-label="More" onClick={(e) => tabTap('more', e)}>
+        <Icon name="grid" size={20} />
+        <span>More</span>
       </a>
     </nav>
   )
@@ -382,7 +399,10 @@ export function App() {
   setTabs(tabPicks(usePrefs().tabs))
   useEffect(() => onTabReset(() => setResetN((n) => n + 1)), [])
   useShortcuts()
-  const { theme, logo } = usePrefs()
+  const { theme, logo, pauseMotion } = usePrefs()
+  useEffect(() => {
+    setThreadPaused(pauseMotion)
+  }, [pauseMotion])
   useEffect(() => {
     if (!loaded) return
     applyTheme(theme)
@@ -394,6 +414,17 @@ export function App() {
       /* private mode */
     }
   }, [theme, logo, loaded])
+
+  const [path] = route.split('?')
+  const [base, sub] = path.split('/')
+
+  useEffect(() => {
+    if (!connected || !loaded) return
+    if (base === 'today' || !base) setThreadBase({ role: 'home', key: 'home' })
+    else if (base === 'tasks' || base === 'inbox') setThreadBase({ role: 'tasks', key: 'tasks' })
+    else if (base === 'atlas' || (base === 'records' && sub === 'atlas')) setThreadBase({ role: 'atlas', key: 'atlas:root', atlasPath: ['root'] })
+    else setThreadBase({ role: 'header', key: `hdr:${base}` })
+  }, [connected, loaded, base, sub])
 
   useEffect(() => {
     if (isDemo) {
@@ -446,8 +477,7 @@ export function App() {
       </>
     )
 
-  const [path] = route.split('?')
-  const [base, sub] = path.split('/')
+  const initialTaskView = new URLSearchParams(route.split('?')[1] || '').get('view') || undefined
   let view
   if (!loaded)
     view = (
@@ -460,7 +490,10 @@ export function App() {
   else
     switch (base) {
       case 'tasks':
-        view = <Tasks areaKey={sub} />
+        view = <Tasks areaKey={sub} initial={initialTaskView} />
+        break
+      case 'atlas':
+        view = <Atlas />
         break
       case 'school':
         view = <Education tab={sub} />
@@ -529,10 +562,11 @@ export function App() {
   return (
     <>
       {isDemo && <span class="demo-banner">Demo data</span>}
+      <ThreadCanvas />
       <QueuePill />
       <FloatingStudyTimer />
       <div class="shell">
-        <Sidebar base={base} />
+        <Sidebar base={base} route={route} />
         <main class="app">
           <div class="view" key={`${path}#${resetN}`}>
             {view}

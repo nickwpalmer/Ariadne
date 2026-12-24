@@ -66,7 +66,7 @@ export function FeelSheet() {
   }
   const n = Object.keys(vals).length
   return (
-    <Sheet open={open} onClose={close} title="How are you right now?">
+    <Sheet open={open} onClose={close} title="Log Mood" threadFlourish>
       {FEELS.map((f) => (
         <div class="feel-row">
           <div class="row between"><span class="feel-l">{f.label}</span>{vals[f.key] != null && <button class="faint tiny" onClick={() => { const v = { ...vals }; delete v[f.key]; setVals(v) }}>Clear</button>}</div>

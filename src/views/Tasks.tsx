@@ -786,18 +786,25 @@ function TagTasks({ tag }: { tag: string }) {
   )
 }
 
-export function Tasks({ initial, areaKey }: { initial?: View; areaKey?: string }) {
+const VALID_TASK_VIEWS = new Set<View>(['home', 'lists', 'inbox', 'today', 'waiting', 'upcoming', 'someday', 'done'])
+const asTaskView = (v?: string): View | undefined => (v && VALID_TASK_VIEWS.has(v as View) ? (v as View) : undefined)
+
+export function Tasks({ initial, areaKey }: { initial?: string; areaKey?: string }) {
+  const initV = asTaskView(initial)
   if (areaKey?.startsWith('list-')) return <TagTasks tag={decodeURIComponent(areaKey.slice(5))} />
   if (areaKey === 'lists') return <TaskLists initial="lists" />
   if (areaKey) return <AreaTasks areaKey={areaKey} />
-  return <TaskLists initial={initial} />
+  return <TaskLists initial={initV} />
 }
 
 function TaskLists({ initial }: { initial?: View }) {
   const tasks = useStore((s) => s.tasks)
   const inboxN = tasks.filter((t) => t.status === 'inbox').length
   const waitingN = tasks.filter((t) => t.status === 'waiting').length
-  const [view, setView] = useState<View>(initial ?? 'home')
+  const [view, setView] = useState<View>(initial ?? 'today')
+  useEffect(() => {
+    if (initial) setView(initial)
+  }, [initial])
   const [edit, setEdit] = useState<Task | null>(null)
   const [filter, setFilter] = useState<GtdFilter>({ context: null, quickWin: false })
   const [sort, setSort] = useSort<SortK>('tasks', 'due')
@@ -814,13 +821,13 @@ function TaskLists({ initial }: { initial?: View }) {
   const row = (t: Task) => <TaskRow t={t} onOpen={setEdit} process={view === 'inbox'} />
 
   const tabs: [View, string, number?][] = [
+    ['today', 'Today', todayList.length],
+    ['inbox', 'Inbox', inboxN],
+    ['upcoming', 'Upcoming'],
+    ['waiting', 'Waiting', waitingN],
+    ['someday', 'Someday'],
     ['home', 'Areas'],
     ['lists', 'Lists'],
-    ['inbox', 'Inbox', inboxN],
-    ['today', 'Today', todayList.length],
-    ['waiting', 'Waiting', waitingN],
-    ['upcoming', 'Upcoming'],
-    ['someday', 'Someday'],
     ['done', 'Done'],
   ]
   let body
@@ -831,10 +838,7 @@ function TaskLists({ initial }: { initial?: View }) {
     const inbox = open.filter((t) => t.status === 'inbox').sort(sort === 'due' ? sortTasks('oldest') : byDue)
     body = (
       <section class="card">
-        <p class="muted small" style="margin-bottom:6px">
-          Clarify quickly: finish &lt;2m tasks immediately, schedule, delegate to Waiting, or file to an area.
-        </p>
-        {inbox.length ? inbox.map(row) : <p class="empty">Inbox zero. Anything you capture lands here first.</p>}
+        {inbox.length ? inbox.map(row) : <p class="empty">Inbox zero.</p>}
       </section>
     )
   } else if (view === 'today') {
@@ -845,7 +849,7 @@ function TaskLists({ initial }: { initial?: View }) {
             shownToday.map(row)
           ) : (
             <p class="empty">
-              {todayList.length ? 'Nothing matches the current context/duration filter.' : 'Nothing due today. Pick something from below, or enjoy it.'}
+              {todayList.length ? 'Nothing matches this filter.' : 'Nothing due today.'}
             </p>
           )}
         </section>
@@ -887,9 +891,6 @@ function TaskLists({ initial }: { initial?: View }) {
     const s = open.filter((t) => t.tags?.includes('someday')).sort(byDue)
     body = (
       <section class="card">
-        <p class="muted small" style="margin-bottom:6px">
-          Ideas you’re not committing to yet. Look through them in your weekly review.
-        </p>
         {s.length ? s.map(row) : <p class="empty">Nothing parked here.</p>}
       </section>
     )
@@ -911,11 +912,8 @@ function TaskLists({ initial }: { initial?: View }) {
 
   return (
     <>
-      <PageHead title="Tasks" icon="tasks" color="var(--violet)" action={<GoogleTasksSyncButton />} />
-      {view !== 'waiting' && (
-        <AddTask defaults={view === 'today' ? { due_date: t0 } : view === 'inbox' ? { status: 'inbox' } : undefined} />
-      )}
-      <div class="row" style="gap:8px;margin-bottom:14px;align-items:center">
+      <PageHead title="Tasks" icon="tasks" color="var(--gold)" threadHeader={false} action={<GoogleTasksSyncButton />} />
+      <div id="ariadne-tasks-bar" class="tasks-mobile-bar">
         <div class="chips scroll grow" style="margin:0">
           {tabs.map(([v, l, n]) => (
             <button type="button" class={`chip ${view === v ? 'on' : ''}`} onClick={() => setView(v)}>
@@ -932,6 +930,9 @@ function TaskLists({ initial }: { initial?: View }) {
           <SortBtn value={sort} options={TASK_SORTS} onChange={setSort} />
         )}
       </div>
+      {view !== 'waiting' && (
+        <AddTask defaults={view === 'today' ? { due_date: t0 } : view === 'inbox' ? { status: 'inbox' } : undefined} />
+      )}
       {(view === 'today' || view === 'upcoming') && <TaskFilterBar filter={filter} onChange={setFilter} />}
       {body}
       <TaskSheet task={edit} onClose={() => setEdit(null)} />

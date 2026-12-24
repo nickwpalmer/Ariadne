@@ -200,6 +200,18 @@ function Appearance() {
       <p class="faint small">A new icon shows on your Home Screen once you remove Ariadne from it and add it again from Safari. Your data stays put.</p>
       <div class="row between" style="margin:14px 2px 0">
         <span>
+          Pause ribbon motion
+          <br />
+          <small class="faint">Keep the gold stroke still</small>
+        </span>
+        <Switch
+          label="Pause ribbon motion"
+          on={p.pauseMotion}
+          onChange={(v) => savePrefs({ pauseMotion: v })}
+        />
+      </div>
+      <div class="row between" style="margin:14px 2px 0">
+        <span>
           Tap feel (haptics)
           <br />
           <small class="faint">On iPhone this needs iOS 18 or later</small>
