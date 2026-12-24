@@ -1,48 +1,51 @@
 ---
 name: Ariadne Design System
-version: 5.0
+version: 5.1
+status: locked-visual-direction   # visual language approved by Nick 2026-12-23; open items listed in "Open Decisions"
+reference_prototype: design/prototypes/ariadne_calligraphic_v5_1.html
 modes:
-  - light
-  - dark
+  - light   # "Daylight" — Aegean Marble & Gold
+  - dark    # "Night" — Midnight Navy & Gold
+  - echo    # Echo Show 5 bedside — Night Dim / Awake
 colors:
-  brand:
-    gold: '#E8B84B'
-    goldBright: '#F6D57E'
-    goldDeep: '#C48A20'
-    goldLightMode: '#C4841D'
-    goldLightHover: '#A66C10'
+  dark:
+    background: '#08101F'
+    surface: '#101E38'          # solid card
+    surfaceGlass: 'rgba(13, 25, 48, 0.80)'
+    well: 'rgba(7, 14, 28, 0.64)'
+    border: 'rgba(238, 194, 92, 0.32)'
+    borderSoft: 'rgba(155, 180, 224, 0.14)'
+    textPrimary: '#F7F3EB'
+    textSecondary: '#A8B9D6'
+    textMuted: '#6F82A3'
+    gold: '#ECC058'
+    goldSoft: 'rgba(236, 192, 88, 0.16)'
+    onGold: '#091120'
+    maze: 'rgba(126, 158, 214, 0.075)'
+    scrim: 'rgba(4, 8, 17, 0.70)'
+    nav: 'rgba(10, 19, 36, 0.88)'
   light:
     background: '#F6F1E7'
-    backgroundAlt: '#EFE8DA'
     surface: '#FFFDF9'
-    surfaceElevated: '#FBF8F2'
-    surfaceMuted: '#EDE5D5'
-    border: '#DED4C2'
-    borderSubtle: '#EAE2D2'
-    textPrimary: '#141B29'
-    textSecondary: '#4B5568'
-    textMuted: '#788092'
-    accentPrimary: '{colors.brand.goldLightMode}'
-    accentOnPrimary: '#FFFDF9'
-    accentSoft: '#F8ECD3'
-    mazeStroke: '#E2D8C5'
-    navGlass: 'rgba(255, 253, 249, 0.88)'
-  dark:
-    background: '#091120'
-    backgroundAlt: '#0C1629'
-    surface: '#121F38'
-    surfaceElevated: '#182847'
-    surfaceMuted: '#1E3256'
-    border: '#243B63'
-    borderSubtle: '#1A2D4F'
-    textPrimary: '#F4F1EA'
-    textSecondary: '#A8B5CC'
-    textMuted: '#7282A1'
-    accentPrimary: '{colors.brand.gold}'
-    accentOnPrimary: '#0C1629'
-    accentSoft: 'rgba(232, 184, 75, 0.14)'
-    mazeStroke: '#1A2C4D'
-    navGlass: 'rgba(12, 22, 41, 0.88)'
+    surfaceGlass: 'rgba(255, 253, 249, 0.86)'
+    well: 'rgba(234, 224, 205, 0.56)'
+    border: 'rgba(186, 134, 34, 0.34)'
+    borderSoft: 'rgba(24, 34, 56, 0.10)'
+    textPrimary: '#141C2D'
+    textSecondary: '#4B5870'
+    textMuted: '#78849A'
+    gold: '#B87914'
+    goldSoft: 'rgba(184, 121, 20, 0.14)'
+    onGold: '#FFFDF9'
+    maze: 'rgba(132, 108, 72, 0.095)'
+    scrim: 'rgba(18, 25, 40, 0.46)'
+    nav: 'rgba(255, 253, 249, 0.90)'
+  echoNight:
+    background: '#000000'
+    surface: '#0A0F1A'
+    textPrimary: '#C9A155'      # dim antique gold clock
+    textSecondary: '#70582E'
+    gold: '#AD853A'
   semantic:
     success: '#2E9E75'
     successDark: '#52D1A0'
@@ -50,102 +53,138 @@ colors:
     warningDark: '#F2B84B'
     danger: '#C94444'
     dangerDark: '#F07575'
-    info: '#2B6CB0'
-    infoDark: '#7CB7F2'
-typography:
+thread:
+  inkNight: ['#FFF3C4', '#F2C85B', '#D99E28', '#A86C10']   # champagne -> burnished gold
+  inkDay:   ['#F7DC84', '#E0AA32', '#C68618', '#9C620B']
+  glow: '#EBC052'
+  widths:                      # px, desktop / mobile
+    homeA: [24, 26]
+    tasksBand: [170, 58]
+    header: [74, 64]
+    atlasPath: [26, 22]
+    modalFlourish: [40, 30]
+    echoNight: 32
+    echoAwake: 42
+  motion:
+    flight: '840ms'            # tip-first travel between unrelated rooms
+    flightUnfurl: '980ms'      # flight when the destination is >=1.6x wider
+    unfurl: '600ms'            # width growth AFTER arrival (cosine ease-in-out)
+    headerMorph: '500ms'
+    atlasMorph: '520ms'
+typography:                    # interim — see Open Decisions #1
+  direction: 'Warm Sculpted Sans (Optima / Avenir Next feel)'
   fontFamily:
-    display: "'Plus Jakarta Sans', 'Inter', system-ui, sans-serif"
-    body: "'DM Sans', 'Inter', system-ui, sans-serif"
-    mono: "'JetBrains Mono', ui-monospace, monospace"
-  scale:
-    display: { size: '30px', weight: 700, lineHeight: 1.15, letterSpacing: '-0.025em' }
-    h1: { size: '24px', weight: 700, lineHeight: 1.2, letterSpacing: '-0.02em' }
-    h2: { size: '18px', weight: 600, lineHeight: 1.3, letterSpacing: '-0.01em' }
-    h3: { size: '15px', weight: 600, lineHeight: 1.35 }
-    body: { size: '14px', weight: 400, lineHeight: 1.55 }
-    caption: { size: '12px', weight: 500, lineHeight: 1.4, letterSpacing: '0.01em' }
-    eyebrow: { size: '11px', weight: 600, lineHeight: 1.2, letterSpacing: '0.08em' }
-spacing:
-  unit: '4px'
-  cardPadding: '20px'
-  cardPaddingCompact: '14px'
-  sectionGap: '20px'
-  gridGap: '16px'
-  sidebarWidth: '248px'
-  bottomNavHeight: '64px'
+    display: "'Optima', 'Avenir Next', 'Gill Sans', -apple-system, sans-serif"
+    body: "'Avenir Next', 'Optima', -apple-system, 'Segoe UI', sans-serif"
+    clock: "'Optima', 'Avenir Next', 'Gill Sans', sans-serif"
 radii:
   card: '20px'
   cardSm: '14px'
   button: '12px'
   pill: '9999px'
-  input: '12px'
-motion:
-  fast: '140ms'
-  standard: '260ms'
-  threadMorph: '420ms'
-  easing: 'cubic-bezier(0.22, 1, 0.36, 1)'
+spacing:
+  unit: '4px'
+  cardPadding: '20px'
+  sidebarWidth: '248px'
+  bottomNavHeight: '64px'
 ---
 
-# Ariadne Design System
+# Ariadne Design System (v5.1)
 
-Ariadne is a calm, personal life operating system and Google Workspace archive viewer. Its visual language is inspired by the myth of Ariadne's golden thread guiding the way out of the Cretan labyrinth: **deep architectural clarity, quiet stone/navy surfaces, and a single luminous golden thread that connects every screen, task, record, and memory.**
+Ariadne is a calm personal life OS and Google Workspace archive. Its identity comes from the myth: **a single golden thread that guides you through a labyrinth.** In the app, that thread is a living **2D minimalist calligraphic gold stroke** ("the Thread") that is present on every screen and travels between them.
 
-## Brand Identity & Visual Motif
+> **Source of truth:** the approved interactive prototype is [`design/prototypes/ariadne_calligraphic_v5_1.html`](design/prototypes/ariadne_calligraphic_v5_1.html). When this document and the prototype disagree on *look or motion*, the prototype wins; when they disagree on *rules* (privacy, copy, accessibility), this document wins.
 
-- **Logo Mark:** A rounded-square carved labyrinth tile traversed by **one single continuous unbroken golden ribbon** that winds through the corridors and sweeps to form a central capital **"A"**.
-- **Day & Night Pairing:**
-  - **Daylight (*Aegean Marble & Sunlit Gold*):** Warm carved alabaster (`{colors.light.background}`), crisp paper-white cards (`{colors.light.surface}`), deep midnight ink (`{colors.light.textPrimary}`), and sunlit burnished gold (`{colors.light.accentPrimary}`) accents. Designed for calm daytime focus, journaling, and document browsing.
-  - **Night (*Midnight & Burnished Gold*):** Deep celestial navy (`{colors.dark.background}`), elevated slate-navy cards (`{colors.dark.surface}`), warm ivory text (`{colors.dark.textPrimary}`), and luminous brushed gold (`{colors.dark.accentPrimary}`). Designed for evening check-ins, focus sessions, and the Echo Show 5 bedside display.
-- **The Subtle Labyrinth:** Background surfaces carry an ultra-subtle geometric orthogonal maze hairline pattern (`{colors.light.mazeStroke}` at 25% opacity in light mode; `{colors.dark.mazeStroke}` at 35% opacity in dark mode). It must never compete with text or cards—it reads like faintly engraved architectural paper or carved dark stone.
-- **The Continuous Golden Thread:** A refined 2px–3px golden silk path (`{colors.brand.gold}` with subtle `{colors.brand.goldBright}` glint) appears as a cohesive motif across every page:
-  - Highlights the active navigation state in the desktop sidebar and mobile bottom bar.
-  - Traces a subtle horizon or rail connector across page headers and transitions smoothly from one screen to another on route navigation (implemented in code via shared SVG + CSS View Transitions).
-  - Connects active nodes in the **Atlas** nested mind-map archive viewer.
+## 1. Brand
 
-## Color & Surface Hierarchy
+- **Logo mark:** a rounded-square carved labyrinth tile with **one continuous, unbroken gold stroke** forming a capital "A". Variants: Night (Midnight Navy tile), Daylight (Aegean Marble tile), B&W silhouette (for iOS tinted / "Liquid Glass" home-screen icons), Thread-only (no tile).
+- **Day / Night pairing:**
+  - **Night — Midnight Navy & Gold:** `#08101F` canvas, `#101E38` cards, `#F7F3EB` ink, `#ECC058` gold.
+  - **Daylight — Aegean Marble & Gold:** `#F6F1E7` canvas, `#FFFDF9` cards, `#141C2D` ink, `#B87914` gold.
+- **The subtle labyrinth:** canvases may carry a faint orthogonal maze hairline (`maze` token). It must read as engraved paper / carved stone and never compete with content.
+- **Gold discipline:** gold is the single hero accent: the Thread, primary CTAs, active nav, key highlights. Don't put it on every icon or border.
 
-- **Three-tier surface elevation (no harsh black shadows):**
-  1. **Canvas (`background`):** Carries the faint labyrinth hairline pattern.
-  2. **Primary Card (`surface`):** Solid crisp card with a 1px hairline border (`border`) and soft ambient shadow.
-  3. **Nested / Interactive Well (`surfaceMuted` / `surfaceElevated`):** Used for inputs, filter chips, nested list rows, and Drive file preview strips.
-- **Gold discipline:** Gold is the **single hero accent**—reserve it for primary CTAs, active nav indicators, the golden thread motif, active mind-map paths, and key status highlights. Do not splash gold over every icon or border; let navy/marble breathing room make the gold feel precious.
-- **Semantic colors:** Keep green (`success`), amber (`warning`), crimson (`danger`), and slate-blue (`info`) muted and refined so they harmonize with navy and gold without looking neon or toy-like.
+## 2. The Thread (calligraphic gold stroke)
 
-## Typography
+### 2.1 Look
+- One bold stroke with **round caps and round joins**, inked in four passes on a single `<canvas>`:
+  1. warm ambient glow (`glow`, ~1.42× width, blur 16px, low alpha);
+  2. body: 4-stop gradient (`thread.inkNight` / `thread.inkDay`) with a soft lifted drop shadow;
+  3. champagne satin band (~26% of width);
+  4. crisp specular crest (~8.5% of width).
+- The gradient direction shifts slightly with pointer position, like light in a room. Keep it **subtle**: no particle sparkles, no shimmer animation playing over the stroke.
+- **One continuous path, always.** The stroke is never drawn as separately-capped pieces. Over/under depth at self-crossings (e.g. the A's crossbar crossing both legs) is added with **crossing patches**: a contact shadow masked to the under-strand, then the over-strand re-inked over a short window with **butt caps** (pixel-identical to the base, so the patch edges don't show). *(v5.1 fix for the "A looks like two pieces" bug.)*
+- Backdrop roles (Tasks band, headers, Echo Awake) render the body at ~0.86–0.88 alpha so content stays legible. Crossing patches only apply when the body is fully opaque.
 
-- **Display & Headings (`Plus Jakarta Sans`):** Confident geometric sans with tight tracking (`-0.02em`), giving section titles and KPIs architectural poise.
-- **Body & Controls (`DM Sans`):** Warm, legible geometric humanist sans for tasks, journal prose, and file lists.
-- **Metadata & Counts (`JetBrains Mono`):** Used sparingly for dates, ISO timestamps, file sizes, course codes, and numeric metrics (`tabular-nums`).
+### 2.2 Motion
+- **Tip-first travel:** between unrelated rooms the stroke's leading tip travels along a bridge curve and the rest follows along its own length, like a ribbon being pulled. It never jumps point to point, and it never bulges ("snake swallowing").
+- **Width unfurls on arrival:** if the destination is ≥1.6× wider (A → Tasks band, A → header), the stroke stays sleek (≈ the narrower width × 1.1) for the whole flight, then widens with a 600ms cosine ease-in-out once it has landed. Widths never grow mid-flight. *(v5.1 fix for the A → Tasks "explosion".)* Narrowing (band → A) may happen early in the flight ("gathering").
+- **Header ↔ header (Health ↔ Journal):** gentle in-place morph (a small wave up/down), not a flight.
+- **Atlas ↔ Atlas:** morph that pivots at the **lowest common ancestor**. The shared part of the path stays still and only the divergent branch swings.
+- **Idle:** a slow, low-amplitude breathing wave. On desktop the Tasks band ripples gently toward the pointer.
+- **Easing:** calm cosine-based ease (`0.78·cosine + 0.22·linear`). No overshoot, no bounce, no sudden acceleration.
 
-## Components
+### 2.3 Roles by room
+| Room | Thread role |
+|---|---|
+| **Today (Home)** | Centered calligraphic "A" sized to fit the content column. On iPhone it scrolls with the page (not fixed over cards). No wordmark under it, and no boxed "A" in the corner. |
+| **Tasks** | Wide vertical band that *is* the desktop sidebar backdrop (frosted nav pills sit on it). On mobile: a bold horizontal wave behind the sub-pills (`Critical`, `Inbox`, `Upcoming`, `Renewals`). |
+| **Health, Journal** | Bold horizontal header stroke; the page title **and** the primary action (`Log Mood`, `Nightly Check-In`) sit directly on it. |
+| **Atlas** | Path through the horizontal mind map (root → … → selected node), routed with the LCA pivot rule. |
+| **Pop-ups** (Quick Capture, Check-In) | Canvas promotes above the scrim (z 40) and below the card (z 50) and forms a bounded asymmetric S-flourish around the card. Never a plain circle, never clipped by the screen edge. |
+| **Echo Show — Night Dim** | Dim antique-gold double wave beneath the clock. |
+| **Echo Show — Awake** | Large abstract background swoosh behind content. |
 
-- **Navigation Shell:**
-  - **Desktop (`>= 1024px`):** Fixed 248px frosted glass sidebar (`navGlass`) displaying the Ariadne labyrinth-A emblem at top, grouped navigation (`Today`, `Tasks`, `Calendar`, `Journal`, `Records / Atlas`, `Education`, `Health`, `Settings`), Inbox triage badge, and a clean Day/Night toggle. Active item gets an `accentSoft` pill and a crisp 3px vertical golden thread indicator along its left edge.
-  - **Mobile (`< 1024px`):** Compact top bar with Ariadne mark + quick search/capture button, plus a 5-item frosted bottom tab bar (`Today`, `Tasks`, `Calendar`, `Atlas`, `Journal`) with a single continuous golden indicator line sliding beneath the active tab.
-- **Cards (`radius: 20px`, `padding: 20px`):** Hairline 1px border, clean header row with optional uppercase eyebrow (`11px`, `0.08em` tracking), generous whitespace, subtle hover border shift toward gold on clickable cards.
-- **Primary Buttons (`radius: 12px`, `py: 10px`, `px: 16px`):** Solid gold fill (`accentPrimary`) with high-contrast ink (`accentOnPrimary`), subtle sheen on hover.
-- **Secondary / Ghost Buttons:** `surfaceMuted` fill or transparent with 1px `border`; hover tints border toward gold.
-- **Badges & Pills (`radius: 9999px`):** Compact `12px` medium labels; Inbox triage count uses `accentSoft` background with gold text/dot.
-- **Atlas Mind-Map Nodes:** Rounded `14px` cards arranged left-to-right from `Ariadne` root into `Inbox`, `Records`, `Libraries`, and `System & Admin`, linked by smooth cubic Bezier curves. Selected path lights up in `{colors.brand.gold}`; inactive branches use muted hairline `border` strokes.
+### 2.4 Engineering constraints
+- Pure Canvas 2D, no WebGL, no runtime dependencies. Target 60fps (120 on ProMotion) on Mac, iPad, iPhone PWA, and Echo Show 5 (Silk).
+- DPR capped at 2. One `requestAnimationFrame` loop; stop it when the tab is hidden.
+- **`prefers-reduced-motion: reduce`:** no flight or idle wave; poses swap instantly (an opacity crossfade is fine).
+- Provide a **pause motion** control in Settings (WCAG 2.2.2).
+- The canvas is decorative: `aria-hidden="true"`, `pointer-events: none`. All meaning lives in DOM content.
 
-## Platform Targets & Responsive Constraints
+## 3. Rooms & content (keep them uncluttered)
 
-- **Desktop Web (1280px–1440px):** Two-column or 3-column bento layouts on `Today`; split canvas + slide-over folder inspector on `Atlas`.
-- **Mobile PWA (390px–430px):** Single-column stack, thumb-reachable primary capture button, accessible Tree toggle for `Atlas` mind map, 44px minimum touch targets.
-- **Echo Show 5 Bedside View (960×480 landscape, fixed Night mode):** Ultra-high-contrast Midnight & Burnished Gold layout—large tabular clock, next calendar block (`Main` / `Classes` / `Connecteam`), 2–3 priority tasks, morning/night check-in status, and a thin static golden horizon line (no heavy animations to stay smooth on Silk browser).
+- **Today:** greeting + date, sleep/readiness pill, a time-of-day **Check-In** card (Morning or Nightly), **Schedule** with a leave-by commute cue, **Priority** (critical tasks + Inbox count). On mobile, add a frosted bottom tab bar and a floating `+` capture button.
+- **Tasks:** list with sub-views `Critical`, `Inbox`, `Upcoming`, `Renewals`. Calendar holds fixed commitments only; action items live in Tasks (AGENTS.md rule 7).
+- **Health:** header stroke with `Log Mood`; metrics and ring data below.
+- **Journal:** header stroke with `Nightly Check-In`; entries below. The current year's title is just `<YYYY> Journal`.
+- **Atlas:** dedicated page with a horizontal progressive mind map (desktop **and** iPhone) down to Institution → Semester → Class → Files; `‹`/`›` pan, `+ Upload`, breadcrumbs (no redundant root "Ariadne").
+- Remaining rooms (Calendar, Education, Records, People, Reading, Settings, …) get the same tokens, cards, and a header-role Thread unless a room gets its own spec later.
 
-## Motion & Accessibility
+## 4. Copy rules (strict)
 
-- Use smooth, calm deceleration (`{motion.easing}`)—never bouncy or cartoonish.
-- The persistent golden thread glides smoothly across route changes (`{motion.threadMorph}`) and pulses gently on sync completion.
-- Strictly honor `prefers-reduced-motion: reduce`: disable thread travel/glint animations and switch to instant opacity crossfades.
-- Maintain WCAG AA contrast (`>= 4.5:1`) for all body text in both Daylight Marble and Midnight Navy modes.
+- **No AI filler and no technical provenance in the UI.** Examples to never ship: "Mirrors to Ariadne / Records / Journal / 2026 Journal", "Ariadne · Awake", "Ariadne" next to the A or next to "Atlas", explanatory taglines under obvious buttons.
+- Labels are short, human, and literal ("Log Mood", "Review", "Leave by 5:15 PM").
+- No personal data in code or demo content (AGENTS.md rule 1). Demo data must stay generic ("Course 101", "Evening Shift").
 
-## Do's and Don'ts
+## 5. Typography
 
-- **Do:** Keep generous whitespace so the golden thread and typography feel editorial and serene.
-- **Do:** Maintain strict parity between Daylight (Aegean Marble) and Night (Midnight Navy) surfaces.
-- **Do:** Surface Drive links, Inbox triage counts, and Calendar vs. Tasks separation clearly (Calendar = fixed time-bound events; Tasks = action items & renewals).
-- **Don't:** Use neon gradients, purple/pink SaaS glows, or heavy drop shadows.
-- **Don't:** Overcrowd cards with decorative icons or make the labyrinth background texture so dark/bright that it hurts readability.
-- **Don't:** Include any destructive auto-delete controls for Drive files (triage is move/organize only).
+- Direction: **Warm Sculpted Sans**, humanist and slightly calligraphic (Optima / Avenir Next feel). Avoid robotic or monospace clocks.
+- Interim stack is in the front-matter. The final Google Fonts choice is **Open Decision #1**.
+- After any font swap, re-check kerning/tracking for display sizes (Nick flagged kerning regressions in v4 experiments). Use `font-feature-settings: "kern"` and tune `letter-spacing` per size.
+
+## 6. Echo Show 5 (`public/bedside.html`, 960×480)
+
+- **Night Dim (default):** true black, a huge non-robotic clock in dim antique gold, the double-wave Thread beneath. Tap anywhere to wake.
+- **Awake:** huge clock + large date, weather, sleep/readiness, *Tomorrow / Up next* + leave-by, buttons for `Nightly Check-In` and `Log Mood`, abstract background swoosh. It returns to Night Dim after inactivity.
+- Keep it a single self-contained file, light on CPU (Silk browser).
+
+## 7. Accessibility
+
+- WCAG AA contrast (≥ 4.5:1 body text) in both modes; gold-on-navy text only at ≥ 14px semibold.
+- 44px minimum touch targets. Visible focus rings (gold, 2px offset).
+- Modals: native `<dialog>` (or equivalent) with focus trap, Esc to close, focus restored to the trigger.
+
+## 8. Don'ts (and approaches already tried and rejected)
+
+- No literal cloth/organza/satin simulation, fake-3D twisting ribbon, WebGL ribbon, sparkle particles, or swallowtail ribbon ends (tried in v1–v4 and the ribbon lab, all rejected).
+- No neon gradients, purple/pink SaaS glows, heavy black shadows.
+- No auto-delete controls for Drive files (AGENTS.md rule 3).
+
+## Open Decisions (Nick decides — agents must not pick these silently)
+
+1. **Final fonts:** a display, body, and clock trio from Google Fonts (shortlist to compare: Outfit, Jost, Manrope, Plus Jakarta Sans, Urbanist, Marcellus / Cormorant for display or clock).
+2. **Nav set:** which rooms get top-level tabs (mobile bar currently: Today, Tasks, Atlas, Health, Journal) and where Calendar / Education / Settings live.
+3. **Home "A" size:** current mockup sizes are a starting point; tune on real devices.
+4. **Finances room:** whether to add one (Monarch / Tiller / CSV). Separate exploration.
+5. **App icon finals:** which logo render becomes the PWA / iOS icon set.

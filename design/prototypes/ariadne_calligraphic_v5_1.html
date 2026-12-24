@@ -1,0 +1,1698 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Ariadne — Minimalist Calligraphic Gold Mockup (v5.1)</title>
+  <script src="https://www.gstatic.com/antigravity/web/dev/tailwindcss.min.js"></script>
+  <style>
+    * { box-sizing: border-box; }
+    body { margin: 0; min-height: 100vh; }
+
+    /* Warm Sculpted Sans default with crisp kerning & legibility */
+    #app-stage {
+      --f-display: 'Optima', 'Avenir Next', 'Gill Sans', -apple-system, BlinkMacSystemFont, sans-serif;
+      --f-body: 'Avenir Next', 'Optima', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+      --f-clock: 'Optima', 'Avenir Next', 'Gill Sans', sans-serif;
+      font-family: var(--f-body);
+      background: var(--st-bg);
+      color: var(--st-text);
+      font-kerning: normal;
+      text-rendering: optimizeLegibility;
+      transition: background-color 420ms ease, color 320ms ease;
+    }
+
+    .font-display { font-family: var(--f-display); letter-spacing: -0.012em; }
+    .font-clock {
+      font-family: var(--f-clock);
+      font-weight: 300;
+      letter-spacing: -0.022em;
+      font-variant-numeric: tabular-nums;
+    }
+
+    /* Midnight Navy & Gold (Night) */
+    #app-stage[data-theme='dark'] {
+      --st-bg: #08101f;
+      --st-card: rgba(13, 25, 48, 0.80);
+      --st-card-solid: #101e38;
+      --st-well: rgba(7, 14, 28, 0.64);
+      --st-border: rgba(238, 194, 92, 0.32);
+      --st-border-soft: rgba(155, 180, 224, 0.14);
+      --st-text: #f7f3eb;
+      --st-muted: #a8b9d6;
+      --st-faint: #6f82a3;
+      --st-gold: #ecc058;
+      --st-gold-soft: rgba(236, 192, 88, 0.16);
+      --st-gold-ink: #091120;
+      --st-maze: rgba(126, 158, 214, 0.075);
+      --st-scrim: rgba(4, 8, 17, 0.70);
+      --st-nav: rgba(10, 19, 36, 0.88);
+      --st-pill-over: rgba(8, 16, 31, 0.78);
+      --st-pill-over-on: rgba(8, 16, 31, 0.94);
+      --st-shadow: 0 18px 46px -22px rgba(0, 0, 0, 0.82);
+    }
+
+    /* Aegean Marble & Gold (Daylight) */
+    #app-stage[data-theme='light'] {
+      --st-bg: #f6f1e7;
+      --st-card: rgba(255, 253, 249, 0.86);
+      --st-card-solid: #fffdf9;
+      --st-well: rgba(234, 224, 205, 0.56);
+      --st-border: rgba(186, 134, 34, 0.34);
+      --st-border-soft: rgba(24, 34, 56, 0.10);
+      --st-text: #141c2d;
+      --st-muted: #4b5870;
+      --st-faint: #78849a;
+      --st-gold: #b87914;
+      --st-gold-soft: rgba(184, 121, 20, 0.14);
+      --st-gold-ink: #fffdf9;
+      --st-maze: rgba(132, 108, 72, 0.095);
+      --st-scrim: rgba(18, 25, 40, 0.46);
+      --st-nav: rgba(255, 253, 249, 0.90);
+      --st-pill-over: rgba(255, 253, 249, 0.82);
+      --st-pill-over-on: rgba(255, 253, 249, 0.97);
+      --st-shadow: 0 16px 38px -20px rgba(20, 28, 45, 0.18);
+    }
+
+    /* Echo Show 5 True-Black Bedroom Night Clock */
+    #app-stage[data-theme='echo-night'] {
+      --st-bg: #000000;
+      --st-card: rgba(12, 16, 24, 0.75);
+      --st-card-solid: #0a0f1a;
+      --st-well: rgba(255, 255, 255, 0.04);
+      --st-border: rgba(176, 132, 50, 0.30);
+      --st-border-soft: rgba(255, 255, 255, 0.06);
+      --st-text: #c9a155;
+      --st-muted: #70582e;
+      --st-faint: #46361c;
+      --st-gold: #ad853a;
+      --st-gold-soft: rgba(173, 133, 58, 0.16);
+      --st-gold-ink: #000000;
+      --st-maze: rgba(0, 0, 0, 0);
+      --st-scrim: rgba(0, 0, 0, 0.82);
+      --st-nav: #000000;
+      --st-pill-over: rgba(0, 0, 0, 0.65);
+      --st-pill-over-on: rgba(0, 0, 0, 0.85);
+      --st-shadow: none;
+    }
+
+    .labyrinth-bg {
+      background-image:
+        linear-gradient(to right, var(--st-maze) 1px, transparent 1px),
+        linear-gradient(to bottom, var(--st-maze) 1px, transparent 1px),
+        linear-gradient(to right, transparent 23px, var(--st-maze) 23px, var(--st-maze) 24px, transparent 24px),
+        linear-gradient(to bottom, transparent 47px, var(--st-maze) 47px, var(--st-maze) 48px, transparent 48px);
+      background-size: 96px 96px, 96px 96px, 48px 96px, 96px 48px;
+      background-position: 0 0, 0 0, 24px 0, 0 24px;
+    }
+
+    .glass-card {
+      background: var(--st-card);
+      border: 1px solid var(--st-border-soft);
+      backdrop-filter: blur(14px);
+      -webkit-backdrop-filter: blur(14px);
+      box-shadow: var(--st-shadow);
+      transition: transform 200ms ease, border-color 200ms ease, background-color 200ms ease;
+    }
+    .glass-card-btn:hover { border-color: var(--st-border); transform: translateY(-1px); }
+
+    .gold-btn {
+      background: linear-gradient(135deg, #fff0ba 0%, #e5b64b 48%, #bc7e18 100%);
+      color: #091120;
+      font-weight: 600;
+      box-shadow: 0 8px 22px -8px rgba(229, 182, 75, 0.62), inset 0 1px 0 rgba(255, 253, 238, 0.85);
+      transition: transform 150ms ease, filter 150ms ease;
+    }
+    .gold-btn:hover { filter: brightness(1.06); transform: translateY(-1px); }
+
+    .view-panel { transition: opacity 240ms ease, transform 280ms ease; }
+    .view-panel.entering { opacity: 0; transform: translateY(6px); }
+
+    .modal-backdrop {
+      background: var(--st-scrim);
+      backdrop-filter: blur(6px);
+      -webkit-backdrop-filter: blur(6px);
+      transition: opacity 260ms ease;
+    }
+    .modal-card {
+      background: var(--st-card-solid);
+      border: 1px solid var(--st-border);
+      box-shadow: 0 28px 68px -18px rgba(0, 0, 0, 0.76);
+      transition: opacity 240ms ease, transform 280ms ease;
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+      .view-panel, .glass-card, .modal-backdrop, .modal-card, .gold-btn, #app-stage {
+        transition-duration: 0.01s !important;
+      }
+    }
+
+    .frame-desktop { width: 100%; max-width: 1180px; height: 700px; border-radius: 24px; }
+    .frame-mobile { width: 100%; max-width: 402px; height: 780px; border-radius: 40px; border-width: 6px !important; }
+    .frame-echo { width: 100%; max-width: 960px; height: 480px; border-radius: 28px; border-width: 8px !important; }
+  </style>
+</head>
+<body class="bg-[var(--background)] text-[var(--foreground)] antialiased">
+  <div class="max-w-7xl mx-auto px-3 sm:px-6 py-4 space-y-3.5">
+
+    <!-- External Mockup Controls -->
+    <header class="bg-[var(--card)] border border-[var(--border)] rounded-2xl p-3 sm:p-4 space-y-3">
+      <div class="flex flex-wrap items-center justify-between gap-2.5">
+        <div>
+          <h1 class="text-sm sm:text-base font-bold text-[var(--foreground)]">Ariadne — Minimalist Calligraphic Gold Mockup (v5.1)</h1>
+          <p class="text-xs text-[var(--muted-foreground)]">Bold 2D calligraphic gold stroke · high-luster champagne sheen · smooth tip-first flow across every room &amp; device</p>
+        </div>
+        <div class="flex flex-wrap items-center gap-2 text-xs">
+          <div class="inline-flex rounded-xl p-1 bg-[var(--background)] border border-[var(--border)]" role="group" aria-label="Device">
+            <button class="dev-btn px-2.5 py-1 rounded-lg font-medium" data-dev="desktop">Desktop</button>
+            <button class="dev-btn px-2.5 py-1 rounded-lg font-medium" data-dev="mobile">iPhone</button>
+            <button class="dev-btn px-2.5 py-1 rounded-lg font-medium" data-dev="echo">Echo Show 5</button>
+          </div>
+          <button id="theme-toggle" class="px-3 py-1.5 rounded-xl border border-[var(--border)] bg-[var(--background)] font-medium">Night · Midnight Gold</button>
+          <button id="motion-toggle" class="px-3 py-1.5 rounded-xl border border-[var(--border)] bg-[var(--background)] font-medium">Pause motion</button>
+        </div>
+      </div>
+
+      <div class="flex items-center gap-1.5 overflow-x-auto pb-0.5 text-xs">
+        <button class="choreo-btn shrink-0 px-3 py-1.5 rounded-full border font-medium" data-route="home">Home (Calligraphic "A")</button>
+        <button class="choreo-btn shrink-0 px-3 py-1.5 rounded-full border font-medium" data-route="tasks">Tasks (Sidebar)</button>
+        <button class="choreo-btn shrink-0 px-3 py-1.5 rounded-full border font-medium" data-route="health">Health (Header)</button>
+        <button class="choreo-btn shrink-0 px-3 py-1.5 rounded-full border font-medium" data-route="atlas">Atlas (Mind Map)</button>
+        <button class="choreo-btn shrink-0 px-3 py-1.5 rounded-full border font-medium" data-route="journal">Journal (Header)</button>
+        <button id="trigger-modal-top" class="shrink-0 px-3 py-1.5 rounded-full border border-amber-500/40 bg-amber-500/10 text-amber-500 font-semibold">Pop-up</button>
+        <button id="echo-wake-top" class="hidden shrink-0 px-3 py-1.5 rounded-full border border-amber-500/40 bg-amber-500/10 text-amber-500 font-semibold">Wake / Dim</button>
+      </div>
+    </header>
+
+    <!-- Live Interactive Stage -->
+    <div class="flex justify-center">
+      <div id="app-stage" data-theme="dark" class="frame-desktop labyrinth-bg relative overflow-hidden border border-slate-700/60 shadow-2xl flex flex-col">
+
+        <!-- Persistent Full-Stage Minimalist Calligraphic Gold Canvas -->
+        <canvas id="stroke-canvas" class="absolute inset-0 w-full h-full pointer-events-none" style="z-index: 15;" aria-hidden="true"></canvas>
+
+        <!-- App UI -->
+        <div id="stage-ui" class="relative flex-1 flex flex-col min-h-0" style="z-index: 20;"></div>
+
+        <!-- Modal Scrim (under promoted calligraphic flourish) -->
+        <div id="modal-scrim" class="modal-backdrop absolute inset-0 hidden opacity-0" style="z-index: 30;"></div>
+
+        <!-- Modal Dialog Card (above promoted calligraphic flourish) -->
+        <div id="modal-layer" class="absolute inset-0 hidden items-center justify-center p-7 sm:p-12 pointer-events-none" style="z-index: 50;">
+          <div id="modal-card" role="dialog" aria-modal="true" aria-labelledby="modal-title" tabindex="-1"
+               class="modal-card pointer-events-auto w-full max-w-xs sm:max-w-md rounded-2xl p-5 sm:p-6 opacity-0 translate-y-3">
+            <div class="flex items-start justify-between gap-3 mb-4">
+              <h2 id="modal-title" class="font-display text-xl font-bold" style="color: var(--st-text);">Quick Capture</h2>
+              <button id="modal-close" class="w-8 h-8 rounded-full flex items-center justify-center text-sm hover:opacity-80" style="background: var(--st-well); color: var(--st-muted);" aria-label="Close">✕</button>
+            </div>
+            <div id="modal-body" class="space-y-4"></div>
+          </div>
+        </div>
+
+      </div>
+    </div>
+
+  </div>
+
+  <script>
+  (() => {
+    const stage = document.getElementById('app-stage');
+    const canvas = document.getElementById('stroke-canvas');
+    const ctx = canvas.getContext('2d');
+    const stageUI = document.getElementById('stage-ui');
+    const modalScrim = document.getElementById('modal-scrim');
+    const modalLayer = document.getElementById('modal-layer');
+    const modalCard = document.getElementById('modal-card');
+    const modalTitle = document.getElementById('modal-title');
+    const modalBody = document.getElementById('modal-body');
+    const modalClose = document.getElementById('modal-close');
+    const themeToggle = document.getElementById('theme-toggle');
+    const motionToggle = document.getElementById('motion-toggle');
+    const echoWakeTop = document.getElementById('echo-wake-top');
+
+    const prefersReduced = window.matchMedia('(prefers-reduced-motion: reduce)');
+
+    /* =========================================================================
+       DEEP MULTI-LEVEL ATLAS TREE (Generic placeholders only — zero personal data)
+       ========================================================================= */
+    const TREE = {
+      root:     { id: 'root',     label: 'Archive',          children: ['inbox', 'records', 'libraries', 'admin'] },
+      inbox:    { id: 'inbox',    label: 'Inbox',            files: ['Receipt_Dec.pdf', 'Policy_Renewal.pdf', 'Lab_Notes.pdf'] },
+      records:  { id: 'records',  label: 'Records',          children: ['edu', 'health', 'homeauto', 'finance', 'maker'] },
+      libraries:{ id: 'libraries',label: 'Libraries',        children: ['cadlib', 'textbooks'] },
+      admin:    { id: 'admin',    label: 'System & Admin',   files: ['System Index.md', 'Sweep Audit Logs'] },
+
+      edu:      { id: 'edu',      label: 'Education',        children: ['univ', 'cc', 'scholar'] },
+      health:   { id: 'health',   label: 'Health & Medical', children: ['healthins', 'dental'] },
+      homeauto: { id: 'homeauto', label: 'Home & Auto',      children: ['housing', 'auto'] },
+      finance:  { id: 'finance',  label: 'Finance',          children: ['taxes', 'banking'] },
+      maker:    { id: 'maker',    label: 'Projects & Maker', children: ['hwcad', 'builds'] },
+
+      univ:     { id: 'univ',     label: 'University',       children: ['sem_fall', 'sem_win'] },
+      sem_fall: { id: 'sem_fall', label: 'Fall Semester',    children: ['cls_a', 'cls_b', 'cls_c'] },
+      sem_win:  { id: 'sem_win',  label: 'Winter Semester',  children: ['cls_d', 'cls_e'] },
+      cls_a:    { id: 'cls_a',    label: 'Course 101',       files: ['Syllabus.pdf', 'Lecture Notes', 'Exam Prep'] },
+      cls_b:    { id: 'cls_b',    label: 'Course 204',       files: ['Lab Manual.pdf', 'Lab Reports', 'Formula Sheet'] },
+      cls_c:    { id: 'cls_c',    label: 'Course 310',       files: ['Reading List', 'Project Draft'] },
+      cls_d:    { id: 'cls_d',    label: 'Course 220',       files: ['Registration.pdf', 'Course Schedule'] },
+      cls_e:    { id: 'cls_e',    label: 'Course 340',       files: ['Required Textbook List'] },
+
+      cc:       { id: 'cc',       label: 'Community College', children: ['cc_sum', 'cc_pre'] },
+      cc_sum:   { id: 'cc_sum',   label: 'Summer Term',      children: ['math_c', 'chem_c'] },
+      cc_pre:   { id: 'cc_pre',   label: 'Pre-Reqs',         files: ['Transcripts.pdf', 'Certificates'] },
+      math_c:   { id: 'math_c',   label: 'Math Course',      files: ['Lecture Notes', 'Formula Sheet', 'Practice Exams'] },
+      chem_c:   { id: 'chem_c',   label: 'Chemistry Course', files: ['Lab Manual', 'Lab Reports', 'Study Guide'] },
+      scholar:  { id: 'scholar',  label: 'Scholarships',     files: ['Award Letters', 'Renewal Dates'] },
+
+      healthins:{ id: 'healthins',label: 'Health Insurance', files: ['Insurance Card.pdf', 'Benefits Summary.pdf'] },
+      dental:   { id: 'dental',   label: 'Dental',           files: ['Membership Summary', 'Claims & EOBs'] },
+      housing:  { id: 'housing',  label: 'Housing',          files: ['Lease.pdf', 'Renters Insurance.pdf'] },
+      auto:     { id: 'auto',     label: 'Auto',             files: ['Car Insurance.pdf', 'Registration', 'Parking Pass'] },
+      taxes:    { id: 'taxes',    label: 'Taxes',            files: ['2025 Return', '2024 Return', 'W-2s'] },
+      banking:  { id: 'banking',  label: 'Banking',          files: ['Account Reference', 'Statements'] },
+      hwcad:    { id: 'hwcad',    label: 'Hardware & CAD',   files: ['Self-Designed Models', 'Downloaded Models'] },
+      builds:   { id: 'builds',   label: '3D Print Builds',  files: ['Print Profiles', 'Project Notes'] },
+      cadlib:   { id: 'cadlib',   label: 'CAD Archive',      files: ['Mechanical Parts', 'Calibration Models'] },
+      textbooks:{ id: 'textbooks',label: 'Self-Study',       files: ['Reference PDFs', 'Reading Notes'] },
+    };
+
+    const state = {
+      theme: 'dark',
+      device: 'desktop',
+      route: 'home',       // home | tasks | health | atlas | journal
+      subpage: { tasks: 'critical', health: 'overview' },
+      atlasPath: ['root', 'records', 'edu', 'univ', 'sem_fall', 'cls_b'],
+      echoAwake: false,
+      modalOpen: false,
+      modalKind: 'capture',
+      paused: prefersReduced.matches,
+      selectedMood: 'Calm',
+      tasksDone: { t1: false },
+      pointer: { x: 0.5, y: 0.35, inSidebar: false, sideY: 0.35 },
+      homeScrollY: 0,
+    };
+
+    /* =========================================================================
+       1. BOLD 2D MINIMALIST CALLIGRAPHIC GOLD ENGINE
+          - 4-pass rounded high-luster calligraphic gold stroke
+          - Layered overlap splits (front crossbar elevated over legs)
+          - Smooth tip-first follow-the-leader travel + Atlas LCA pivot routing
+       ========================================================================= */
+    let W = 1100, H = 700, DPR = 1;
+    let clock = 0;
+    let lastTime = performance.now();
+
+    const stroke = {
+      pose: [],
+      poseKey: '',
+      width: 24,
+      targetWidth: 24,
+      flying: false,
+      track: null,
+      oldLen: 0,
+      newLen: 0,
+      totalLen: 0,
+      flightT: 0,
+      flightDur: 0.84,
+      morphing: false,
+      morphFrom: [],
+      morphTo: [],
+      morphPivotU: 0,
+      morphT: 0,
+      morphDur: 0.52,
+      flightFromW: 24,
+      travelW: 24,
+      unfurlPending: false,
+      unfurling: false,
+      unfurlT: 0,
+      unfurlDur: 0.6,
+      unfurlFrom: 24,
+      dimFactor: 1,
+      targetDim: 1,
+      hoverRipple: 0,
+      hoverY: 0.35,
+    };
+
+    function resizeCanvas() {
+      const r = stage.getBoundingClientRect();
+      W = Math.max(300, r.width);
+      H = Math.max(360, r.height);
+      DPR = Math.min(window.devicePixelRatio || 1, 2);
+      canvas.width = Math.round(W * DPR);
+      canvas.height = Math.round(H * DPR);
+      ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
+    }
+    new ResizeObserver(() => {
+      resizeCanvas();
+      syncStrokeToLayout(true);
+    }).observe(stage);
+
+    stage.addEventListener('pointermove', (e) => {
+      const r = stage.getBoundingClientRect();
+      state.pointer.x = (e.clientX - r.left) / r.width;
+      state.pointer.y = (e.clientY - r.top) / r.height;
+      state.pointer.inSidebar = (state.device === 'desktop' && (e.clientX - r.left) < 252);
+      if (state.pointer.inSidebar) state.pointer.sideY = state.pointer.y;
+    });
+    stage.addEventListener('pointerleave', () => { state.pointer.inSidebar = false; });
+
+    function cubic2(p0, p1, p2, p3, t) {
+      const mt = 1 - t;
+      const a = mt*mt*mt, b = 3*mt*mt*t, c = 3*mt*t*t, d = t*t*t;
+      return {
+        x: a*p0.x + b*p1.x + c*p2.x + d*p3.x,
+        y: a*p0.y + b*p1.y + c*p2.y + d*p3.y,
+        layer: a*(p0.l||0) + b*(p1.l||0) + c*(p2.l||0) + d*(p3.l||0),
+      };
+    }
+
+    function sampleChain(segs, perSeg = 30) {
+      const raw = [];
+      for (let s = 0; s < segs.length; s++) {
+        const seg = segs[s];
+        const start = s === 0 ? 0 : 1;
+        for (let i = start; i <= perSeg; i++) raw.push(cubic2(seg[0], seg[1], seg[2], seg[3], i / perSeg));
+      }
+      return raw;
+    }
+
+    function buildArc(raw) {
+      const cum = [0];
+      for (let i = 1; i < raw.length; i++) cum.push(cum[i-1] + Math.hypot(raw[i].x - raw[i-1].x, raw[i].y - raw[i-1].y));
+      return { pts: raw, cum, total: cum[cum.length - 1] || 1 };
+    }
+
+    function sampleArc(tbl, dist) {
+      const { pts, cum, total } = tbl;
+      const d = Math.max(0, Math.min(total, dist));
+      let lo = 0, hi = cum.length - 1;
+      while (lo < hi - 1) { const m = (lo + hi) >> 1; if (cum[m] <= d) lo = m; else hi = m; }
+      const f = (d - cum[lo]) / ((cum[hi] - cum[lo]) || 1);
+      const a = pts[lo], b = pts[hi];
+      return {
+        x: a.x + (b.x - a.x) * f,
+        y: a.y + (b.y - a.y) * f,
+        layer: a.layer + (b.layer - a.layer) * f,
+      };
+    }
+
+    function resample(raw, count = 112) {
+      const tbl = buildArc(raw);
+      const out = [];
+      for (let i = 0; i < count; i++) out.push(sampleArc(tbl, (i / (count - 1)) * tbl.total));
+      return { pts: out, len: tbl.total };
+    }
+
+    // Calm, smooth calligraphic travel ease
+    function smoothEase(x) {
+      const t = Math.max(0, Math.min(1, x));
+      const s = 0.5 - 0.5 * Math.cos(Math.PI * t);
+      return s * 0.78 + t * 0.22;
+    }
+
+    /* -------------------------------------------------------------------------
+       MINIMALIST CALLIGRAPHIC POSES
+       ------------------------------------------------------------------------- */
+
+    function makeHomeAPose(cx, cy, s) {
+      const segs = [
+        // Lower-left calligraphic sweep rising smoothly up left leg (layer 0)
+        [
+          { x: cx - 80*s, y: cy + 54*s, l: 0 },
+          { x: cx - 48*s, y: cy + 58*s, l: 0 },
+          { x: cx - 30*s, y: cy - 6*s,  l: 0 },
+          { x: cx - 3*s,  y: cy - 62*s, l: 0 },
+        ],
+        // Graceful rounded apex sweeping down right leg (layer 0)
+        [
+          { x: cx - 3*s,  y: cy - 62*s, l: 0 },
+          { x: cx + 7*s,  y: cy - 66*s, l: 0 },
+          { x: cx + 22*s, y: cy - 2*s,  l: 0 },
+          { x: cx + 48*s, y: cy + 54*s, l: 0 },
+        ],
+        // Sweeping right loop turning onto foreground plane (layer 0 -> 1)
+        [
+          { x: cx + 48*s, y: cy + 54*s, l: 0 },
+          { x: cx + 78*s, y: cy + 58*s, l: 0.5 },
+          { x: cx + 82*s, y: cy - 10*s, l: 1 },
+          { x: cx + 46*s, y: cy - 4*s,  l: 1 },
+        ],
+        // Waving calligraphic crossbar sweeping cleanly IN FRONT of both legs (layer 1)
+        [
+          { x: cx + 46*s, y: cy - 4*s,  l: 1 },
+          { x: cx + 8*s,  y: cy + 12*s, l: 1 },
+          { x: cx - 36*s, y: cy - 14*s, l: 1 },
+          { x: cx - 72*s, y: cy + 12*s, l: 1 },
+        ],
+      ];
+      return resample(sampleChain(segs, 30), 112);
+    }
+
+    function makeSidebarPose(isMob) {
+      if (isMob) {
+        const y = 84;
+        const segs = [[
+          { x: -16,     y: y + 10, l: 0 },
+          { x: W * 0.34, y: y - 14, l: 0 },
+          { x: W * 0.68, y: y + 14, l: 0 },
+          { x: W + 16,  y: y - 8,  l: 0 },
+        ]];
+        return resample(sampleChain(segs, 44), 112);
+      }
+      const cx = 122;
+      const segs = [[
+        { x: cx - 18, y: -32,      l: 0 },
+        { x: cx + 32, y: H * 0.28, l: 0 },
+        { x: cx - 28, y: H * 0.66, l: 0 },
+        { x: cx + 16, y: H + 32,   l: 0 },
+      ]];
+      return resample(sampleChain(segs, 48), 112);
+    }
+
+    function makeHeaderPose(isMob) {
+      const y = isMob ? 56 : 58;
+      const left = isMob ? -14 : 240;
+      const right = W + 14;
+      const span = right - left;
+      const segs = [[
+        { x: left,             y: y + 9,  l: 0 },
+        { x: left + span*0.33, y: y - 11, l: 0 },
+        { x: left + span*0.67, y: y + 11, l: 0 },
+        { x: right,            y: y - 7,  l: 0 },
+      ]];
+      return resample(sampleChain(segs, 44), 112);
+    }
+
+    function makeModalFlourishPose() {
+      const r = modalCard.getBoundingClientRect();
+      const sr = stage.getBoundingClientRect();
+      const isMob = state.device === 'mobile';
+      const cw = r.width > 80 ? r.width : Math.min(W - 60, 400);
+      const ch = r.height > 80 ? r.height : 240;
+      const cx = r.width > 80 ? (r.left - sr.left) + cw * 0.5 : W * 0.5;
+      const cy = r.height > 80 ? (r.top - sr.top) + ch * 0.5 : H * 0.5;
+
+      const padX = isMob ? 26 : 44;
+      const rx = Math.min(cw * 0.5 + (isMob ? 16 : 64), (W * 0.5) - padX);
+      const ry = Math.min(ch * 0.5 + (isMob ? 50 : 54), (H * 0.5) - 38);
+
+      const segs = [
+        [
+          { x: cx - rx * 0.92, y: cy - ry * 0.58, l: 0 },
+          { x: cx - rx * 0.36, y: cy - ry * 1.12, l: 0 },
+          { x: cx + rx * 0.56, y: cy - ry * 1.06, l: 0 },
+          { x: cx + rx * 0.92, y: cy - ry * 0.28, l: 0 },
+        ],
+        [
+          { x: cx + rx * 0.92, y: cy - ry * 0.28, l: 0 },
+          { x: cx + rx * 0.42, y: cy + ry * 0.26, l: 0.4 },
+          { x: cx - rx * 0.52, y: cy - ry * 0.14, l: 0.7 },
+          { x: cx - rx * 0.92, y: cy + ry * 0.40, l: 1 },
+        ],
+        [
+          { x: cx - rx * 0.92, y: cy + ry * 0.40, l: 1 },
+          { x: cx - rx * 0.36, y: cy + ry * 1.10, l: 1 },
+          { x: cx + rx * 0.42, y: cy + ry * 1.06, l: 1 },
+          { x: cx + rx * 0.92, y: cy + ry * 0.58, l: 1 },
+        ],
+      ];
+      return resample(sampleChain(segs, 30), 112);
+    }
+
+    function makeEchoNightPose() {
+      const cx = W * 0.5;
+      const y = H * 0.79;
+      const span = Math.min(W * 0.43, 415);
+      const segs = [
+        [
+          { x: cx - span,       y: y + 10, l: 0 },
+          { x: cx - span*0.64,  y: y - 28, l: 0 },
+          { x: cx - span*0.26,  y: y + 26, l: 0 },
+          { x: cx,              y: y - 6,  l: 0 },
+        ],
+        [
+          { x: cx,              y: y - 6,  l: 0 },
+          { x: cx + span*0.28,  y: y - 32, l: 0 },
+          { x: cx + span*0.66,  y: y + 26, l: 0 },
+          { x: cx + span,       y: y - 8,  l: 0 },
+        ],
+      ];
+      return resample(sampleChain(segs, 32), 112);
+    }
+
+    function makeEchoAwakePose() {
+      const segs = [
+        [
+          { x: -30,     y: H * 0.88, l: 0 },
+          { x: W * 0.24, y: H * 0.10, l: 0 },
+          { x: W * 0.52, y: H * 0.88, l: 0 },
+          { x: W * 0.76, y: H * 0.22, l: 0 },
+        ],
+        [
+          { x: W * 0.76, y: H * 0.22, l: 0 },
+          { x: W * 0.86, y: H * 0.06, l: 0 },
+          { x: W * 0.94, y: H * 0.58, l: 0 },
+          { x: W + 30,  y: H * 0.34, l: 0 },
+        ],
+      ];
+      return resample(sampleChain(segs, 34), 112);
+    }
+
+    function makeAtlasPathPose() {
+      const sr = stage.getBoundingClientRect();
+      const anchors = [];
+      for (const id of state.atlasPath) {
+        const el = stageUI.querySelector(`[data-atlas-node="${id}"]`);
+        if (el) {
+          const er = el.getBoundingClientRect();
+          anchors.push({
+            x: (er.left - sr.left) + er.width * 0.5,
+            y: (er.top - sr.top) + er.height * 0.5,
+          });
+        }
+      }
+      if (anchors.length < 2) return makeHeaderPose(state.device === 'mobile');
+      const segs = [];
+      for (let i = 0; i < anchors.length - 1; i++) {
+        const a = anchors[i], b = anchors[i + 1];
+        const dx = b.x - a.x;
+        segs.push([
+          { x: a.x, y: a.y, l: 0 },
+          { x: a.x + dx * 0.50, y: a.y + (i % 2 ? -12 : 12), l: 0 },
+          { x: a.x + dx * 0.50, y: b.y + (i % 2 ? 12 : -12), l: 0 },
+          { x: b.x, y: b.y, l: 0 },
+        ]);
+      }
+      return resample(sampleChain(segs, 26), 112);
+    }
+
+    function computeDesiredPose() {
+      const isMob = state.device === 'mobile';
+      if (state.modalOpen) {
+        return { ...makeModalFlourishPose(), width: isMob ? 30 : 40, key: `modal:${state.device}:${state.modalKind}` };
+      }
+      if (state.device === 'echo') {
+        return state.echoAwake
+          ? { ...makeEchoAwakePose(), width: 42, key: 'echo:awake' }
+          : { ...makeEchoNightPose(), width: 32, key: 'echo:night' };
+      }
+      if (state.route === 'home') {
+        const cx = isMob ? W * 0.5 : (240 + (W - 240) * 0.5);
+        const cy = (isMob ? 168 : 148) - (isMob ? state.homeScrollY : 0);
+        const sc = isMob ? 0.94 : 0.80;
+        return { ...makeHomeAPose(cx, cy, sc), width: isMob ? 26 : 24, key: `home:${state.device}` };
+      }
+      if (state.route === 'tasks') {
+        return { ...makeSidebarPose(isMob), width: isMob ? 58 : 170, key: `side:tasks:${state.device}` };
+      }
+      if (state.route === 'health' || state.route === 'journal') {
+        return { ...makeHeaderPose(isMob), width: isMob ? 64 : 74, key: `hdr:${state.route}:${state.device}` };
+      }
+      return { ...makeAtlasPathPose(), width: isMob ? 22 : 26, key: `atlas:${state.atlasPath.join('>')}:${state.device}`, atlasPath: [...state.atlasPath] };
+    }
+
+    function launchTipFirstFlight(oldPts, newPts) {
+      const oldEnd = oldPts[oldPts.length - 1];
+      const oldPrev = oldPts[Math.max(0, oldPts.length - 3)];
+      const newStart = newPts[0];
+      const newNext = newPts[Math.min(newPts.length - 1, 2)];
+
+      const outDx = oldEnd.x - oldPrev.x, outDy = oldEnd.y - oldPrev.y;
+      const outL = Math.hypot(outDx, outDy) || 1;
+      const inDx = newNext.x - newStart.x, inDy = newNext.y - newStart.y;
+      const inL = Math.hypot(inDx, inDy) || 1;
+
+      const dist = Math.hypot(newStart.x - oldEnd.x, newStart.y - oldEnd.y);
+      const handle = Math.min(200, Math.max(65, dist * 0.42));
+      const perpX = -(newStart.y - oldEnd.y) / (dist || 1);
+      const perpY = (newStart.x - oldEnd.x) / (dist || 1);
+      const lift = Math.min(68, dist * 0.14);
+
+      const bridgeRaw = sampleChain([[
+        { x: oldEnd.x, y: oldEnd.y, l: oldEnd.layer },
+        { x: oldEnd.x + (outDx / outL) * handle + perpX * lift, y: oldEnd.y + (outDy / outL) * handle + perpY * lift, l: 0.5 },
+        { x: newStart.x - (inDx / inL) * handle - perpX * lift * 0.35, y: newStart.y - (inDy / inL) * handle - perpY * lift * 0.35, l: 0.5 },
+        { x: newStart.x, y: newStart.y, l: newStart.layer },
+      ]], 30);
+
+      const combined = [
+        ...oldPts.map((p) => ({ x: p.x, y: p.y, layer: p.layer })),
+        ...bridgeRaw.slice(1, -1).map((p) => ({ x: p.x, y: p.y, layer: p.layer })),
+        ...newPts.map((p) => ({ x: p.x, y: p.y, layer: p.layer })),
+      ];
+
+      stroke.track = buildArc(combined);
+      stroke.oldLen = buildArc(oldPts).total;
+      stroke.newLen = buildArc(newPts).total;
+      stroke.totalLen = stroke.track.total;
+      stroke.flying = true;
+      stroke.morphing = false;
+      stroke.flightT = 0;
+      // v5.1: when the destination is much wider (A -> Tasks band, A -> header),
+      // travel at a sleek width and unfurl only after arrival.
+      stroke.flightFromW = stroke.width;
+      stroke.unfurling = false;
+      stroke.unfurlPending = stroke.targetWidth > stroke.width * 1.6;
+      stroke.travelW = Math.min(stroke.width, stroke.targetWidth) * 1.1;
+      stroke.flightDur = stroke.unfurlPending ? 0.98 : 0.84;
+    }
+
+    let prevAtlasPath = [];
+
+    function syncStrokeToLayout(instant = false) {
+      const next = computeDesiredPose();
+      stroke.targetDim = (state.device === 'echo' && !state.echoAwake && !state.modalOpen) ? 0.58 : 1.0;
+
+      if (instant || !stroke.pose.length || prefersReduced.matches) {
+        stroke.pose = next.pts;
+        stroke.poseKey = next.key;
+        stroke.width = next.width;
+        stroke.targetWidth = next.width;
+        stroke.flying = false;
+        stroke.morphing = false;
+        stroke.unfurling = false;
+        stroke.unfurlPending = false;
+        stroke.dimFactor = stroke.targetDim;
+        if (next.atlasPath) prevAtlasPath = next.atlasPath;
+        return;
+      }
+
+      if (next.key === stroke.poseKey) {
+        stroke.pose = next.pts;
+        return;
+      }
+
+      const curPts = getCurrentPoints();
+      const wasHdr = stroke.poseKey.startsWith('hdr:');
+      const isHdr = next.key.startsWith('hdr:');
+      const wasAtlas = stroke.poseKey.startsWith('atlas:');
+      const isAtlas = next.key.startsWith('atlas:');
+
+      stroke.poseKey = next.key;
+      stroke.pose = next.pts;
+      stroke.targetWidth = next.width;
+
+      if (wasHdr && isHdr) {
+        stroke.flying = false;
+        stroke.unfurling = false;
+        stroke.unfurlPending = false;
+        stroke.morphing = true;
+        stroke.morphFrom = curPts;
+        stroke.morphTo = next.pts;
+        stroke.morphPivotU = 0;
+        stroke.morphT = 0;
+        stroke.morphDur = 0.50;
+        return;
+      }
+
+      if (wasAtlas && isAtlas) {
+        let shared = 0;
+        const maxShared = Math.min(prevAtlasPath.length, next.atlasPath.length);
+        while (shared < maxShared && prevAtlasPath[shared] === next.atlasPath[shared]) shared++;
+        const pivotFrac = Math.max(0, (shared - 1) / Math.max(1, Math.max(prevAtlasPath.length, next.atlasPath.length) - 1));
+        prevAtlasPath = next.atlasPath;
+
+        stroke.flying = false;
+        stroke.unfurling = false;
+        stroke.unfurlPending = false;
+        stroke.morphing = true;
+        stroke.morphFrom = curPts;
+        stroke.morphTo = next.pts;
+        stroke.morphPivotU = pivotFrac;
+        stroke.morphT = 0;
+        stroke.morphDur = 0.52;
+        return;
+      }
+
+      if (next.atlasPath) prevAtlasPath = next.atlasPath;
+      launchTipFirstFlight(curPts, next.pts);
+    }
+
+    function getCurrentPoints() {
+      const count = 112;
+      if (stroke.flying && stroke.track) {
+        const p = smoothEase(stroke.flightT / stroke.flightDur);
+        const len = stroke.oldLen + (stroke.newLen - stroke.oldLen) * p;
+        const head = stroke.oldLen + (stroke.totalLen - stroke.oldLen) * p;
+        const tail = Math.max(0, head - len);
+        const out = [];
+        for (let i = 0; i < count; i++) out.push(sampleArc(stroke.track, tail + (i / (count - 1)) * (head - tail)));
+        return out;
+      }
+      if (stroke.morphing && stroke.morphFrom.length === count && stroke.morphTo.length === count) {
+        const baseP = smoothEase(stroke.morphT / stroke.morphDur);
+        const out = [];
+        for (let i = 0; i < count; i++) {
+          const u = i / (count - 1);
+          const lag = Math.max(0, (u - stroke.morphPivotU) * 0.2);
+          const p = smoothEase(Math.min(1, Math.max(0, (baseP - lag) / Math.max(0.25, 1 - lag))));
+          const a = stroke.morphFrom[i], b = stroke.morphTo[i];
+          out.push({
+            x: a.x + (b.x - a.x) * p,
+            y: a.y + (b.y - a.y) * p,
+            layer: a.layer + (b.layer - a.layer) * p,
+          });
+        }
+        return out;
+      }
+
+      const isSide = stroke.poseKey.startsWith('side:');
+      const isEchoNight = stroke.poseKey === 'echo:night';
+      const amp = state.paused ? 0 : (isSide ? 4.4 : isEchoNight ? 4.8 : 1.8);
+      return stroke.pose.map((pt, i) => {
+        const u = i / Math.max(1, stroke.pose.length - 1);
+        const distFromMouse = isSide && state.device === 'desktop' ? Math.exp(-Math.pow((u - stroke.hoverY) / 0.18, 2)) : 0;
+        const hoverPushX = distFromMouse * stroke.hoverRipple * 22;
+
+        const bx = isSide ? Math.sin(u * 4.4 - clock * 1.1) * amp + hoverPushX : Math.cos(u * 3.0 - clock * 0.7) * (amp * 0.45);
+        const by = isSide ? 0 : Math.sin(u * (isEchoNight ? 5.6 : 4.0) - clock * 0.95) * amp;
+        return { x: pt.x + bx, y: pt.y + by, layer: pt.layer };
+      });
+    }
+
+    /* -------------------------------------------------------------------------
+       4-PASS HIGH-LUSTER CALLIGRAPHIC GOLD RENDERER (v5.1)
+       - The whole stroke is ALWAYS inked as ONE continuous path, so it can
+         never look like two pieces (fixes the v5 split seam on the Home "A").
+       - Over/under depth at self-crossings is added afterwards as local
+         "crossing patches": a contact shadow masked to the under-strand only,
+         then the over-strand re-inked with butt caps. The re-ink is
+         pixel-identical to the base stroke, so patch edges are invisible.
+       ------------------------------------------------------------------------- */
+    const occ = document.createElement('canvas');
+    const octx = occ.getContext('2d');
+
+    function traceSmoothPath(c, pts, startIdx, endIdx) {
+      c.beginPath();
+      c.moveTo(pts[startIdx].x, pts[startIdx].y);
+      for (let i = startIdx + 1; i < endIdx; i++) {
+        const xc = (pts[i].x + pts[i + 1].x) * 0.5;
+        const yc = (pts[i].y + pts[i + 1].y) * 0.5;
+        c.quadraticCurveTo(pts[i].x, pts[i].y, xc, yc);
+      }
+      c.lineTo(pts[endIdx].x, pts[endIdx].y);
+    }
+
+    // Same curve as traceSmoothPath, restricted to a window (starts/ends on
+    // curve midpoints so the patch lies exactly on the base stroke).
+    function traceWindow(c, pts, s, e, begin = true) {
+      if (begin) c.beginPath();
+      c.moveTo((pts[s].x + pts[s + 1].x) * 0.5, (pts[s].y + pts[s + 1].y) * 0.5);
+      for (let i = s + 1; i < e; i++) {
+        c.quadraticCurveTo(pts[i].x, pts[i].y, (pts[i].x + pts[i + 1].x) * 0.5, (pts[i].y + pts[i + 1].y) * 0.5);
+      }
+    }
+
+    function makeInks() {
+      const isDark = state.theme === 'dark' || state.device === 'echo';
+      const gx0 = W * (0.12 + state.pointer.x * 0.24);
+      const gy0 = H * (0.08 + state.pointer.y * 0.22);
+      const gx1 = W * (0.88 - state.pointer.x * 0.16);
+      const gy1 = H * (0.92 - state.pointer.y * 0.16);
+
+      const g = ctx.createLinearGradient(gx0, gy0, gx1, gy1);
+      g.addColorStop(0.00, isDark ? '#fff3c4' : '#f7dc84');
+      g.addColorStop(0.28, isDark ? '#f2c85b' : '#e0aa32');
+      g.addColorStop(0.62, isDark ? '#d99e28' : '#c68618');
+      g.addColorStop(1.00, isDark ? '#a86c10' : '#9c620b');
+
+      const shine = ctx.createLinearGradient(gx0, gy0, gx1, gy1);
+      shine.addColorStop(0.0, 'rgba(255, 252, 234, 0.88)');
+      shine.addColorStop(0.45, 'rgba(255, 244, 200, 0.52)');
+      shine.addColorStop(0.75, 'rgba(255, 250, 224, 0.82)');
+      shine.addColorStop(1.0, 'rgba(255, 236, 174, 0.36)');
+      return { isDark, g, shine };
+    }
+
+    function isBackdropPose() {
+      return stroke.poseKey.startsWith('side:') || stroke.poseKey.startsWith('hdr:') || stroke.poseKey === 'echo:awake';
+    }
+
+    function drawStrokeBase(pts, lw, dim, inks, alpha) {
+      const last = pts.length - 1;
+      const { isDark, g, shine } = inks;
+
+      // Pass 1: Soft warm ambient glow
+      ctx.save();
+      ctx.globalAlpha = (isDark ? 0.26 : 0.18) * dim;
+      ctx.lineCap = 'round';
+      ctx.lineJoin = 'round';
+      ctx.strokeStyle = '#ebc052';
+      ctx.lineWidth = lw * 1.42;
+      ctx.filter = 'blur(16px)';
+      traceSmoothPath(ctx, pts, 0, last);
+      ctx.stroke();
+      ctx.restore();
+
+      // Pass 2: Bold primary calligraphic gold body with a soft lifted shadow
+      ctx.save();
+      ctx.globalAlpha = alpha;
+      ctx.lineCap = 'round';
+      ctx.lineJoin = 'round';
+      ctx.shadowColor = isDark ? `rgba(2, 6, 16, ${0.6 * dim})` : `rgba(98, 64, 12, ${0.26 * dim})`;
+      ctx.shadowBlur = 18;
+      ctx.shadowOffsetY = 8;
+      ctx.strokeStyle = g;
+      ctx.lineWidth = lw;
+      traceSmoothPath(ctx, pts, 0, last);
+      ctx.stroke();
+      ctx.restore();
+
+      inkHighlights(pts, 0, last, lw, dim, shine, 'round', false);
+    }
+
+    // Passes 3 + 4: luminous champagne satin band and crisp specular crest
+    function inkHighlights(pts, s, e, lw, dim, shine, cap, windowed) {
+      ctx.save();
+      ctx.lineCap = cap;
+      ctx.lineJoin = 'round';
+      ctx.globalAlpha = 0.52 * dim;
+      ctx.strokeStyle = shine;
+      ctx.lineWidth = Math.max(3, lw * 0.26);
+      windowed ? traceWindow(ctx, pts, s, e) : traceSmoothPath(ctx, pts, s, e);
+      ctx.stroke();
+      ctx.globalAlpha = 0.42 * dim;
+      ctx.strokeStyle = '#fffdf0';
+      ctx.lineWidth = Math.max(1.5, lw * 0.085);
+      windowed ? traceWindow(ctx, pts, s, e) : traceSmoothPath(ctx, pts, s, e);
+      ctx.stroke();
+      ctx.restore();
+    }
+
+    // Front strand = layer >= 0.5, under strand = layer < 0.5.
+    function findCrossings(pts) {
+      const M = pts.length, hits = [];
+      for (let i = 1; i < M - 2; i++) {
+        if (pts[i].layer < 0.5) continue;
+        const a = pts[i], b = pts[i + 1];
+        for (let j = 1; j < M - 2; j++) {
+          if (pts[j].layer >= 0.5 || Math.abs(i - j) < 8) continue;
+          const c = pts[j], d = pts[j + 1];
+          const r1x = b.x - a.x, r1y = b.y - a.y, r2x = d.x - c.x, r2y = d.y - c.y;
+          const den = r1x * r2y - r1y * r2x;
+          if (Math.abs(den) < 1e-9) continue;
+          const qx = c.x - a.x, qy = c.y - a.y;
+          const t = (qx * r2y - qy * r2x) / den;
+          const u = (qx * r1y - qy * r1x) / den;
+          if (t < 0 || t > 1 || u < 0 || u > 1) continue;
+          if (hits.some((h) => Math.abs(h.fi - i) < 6 && Math.abs(h.bj - j) < 6)) continue;
+          const sinT = Math.abs(den) / ((Math.hypot(r1x, r1y) * Math.hypot(r2x, r2y)) || 1);
+          hits.push({ fi: i, bj: j, sinT });
+        }
+      }
+      return hits;
+    }
+
+    function windowAround(pts, idx, reach) {
+      const M = pts.length;
+      let s = idx, acc = 0;
+      while (s > 1 && acc < reach) { acc += Math.hypot(pts[s].x - pts[s - 1].x, pts[s].y - pts[s - 1].y); s--; }
+      let e = idx + 1; acc = 0;
+      while (e < M - 1 && acc < reach) { acc += Math.hypot(pts[e + 1].x - pts[e].x, pts[e + 1].y - pts[e].y); e++; }
+      return [Math.max(1, Math.min(s, M - 3)), Math.min(M - 1, Math.max(e, s + 2))];
+    }
+
+    function drawCrossingPatches(pts, lw, dim, inks) {
+      const hits = findCrossings(pts);
+      if (!hits.length) return;
+
+      if (occ.width !== canvas.width || occ.height !== canvas.height) {
+        occ.width = canvas.width;
+        occ.height = canvas.height;
+      }
+      octx.setTransform(1, 0, 0, 1, 0, 0);
+      octx.globalCompositeOperation = 'source-over';
+      octx.filter = 'none';
+      octx.clearRect(0, 0, occ.width, occ.height);
+      octx.setTransform(DPR, 0, 0, DPR, 0, 0);
+
+      // 1) Mask: the under-strand around each crossing
+      octx.lineCap = 'butt';
+      octx.lineJoin = 'round';
+      octx.strokeStyle = '#000';
+      octx.lineWidth = lw;
+      octx.beginPath();
+      const fronts = [];
+      for (const h of hits) {
+        const [bs, be] = windowAround(pts, h.bj, lw * 2.4);
+        traceWindow(octx, pts, bs, be, false);
+        const reach = (lw * 0.5) / Math.max(0.3, h.sinT) + lw * 0.75;
+        fronts.push(windowAround(pts, h.fi, reach));
+      }
+      octx.stroke();
+
+      // 2) Contact shadow of the over-strand, kept only where the under-strand is
+      octx.globalCompositeOperation = 'source-in';
+      octx.filter = `blur(${Math.max(2, lw * 0.22).toFixed(1)}px)`;
+      octx.strokeStyle = inks.isDark ? 'rgba(2, 6, 16, 0.82)' : 'rgba(92, 58, 8, 0.48)';
+      octx.lineWidth = lw * 1.12;
+      octx.lineCap = 'round';
+      octx.save();
+      octx.translate(0, lw * 0.16);
+      octx.beginPath();
+      for (const [fs, fe] of fronts) traceWindow(octx, pts, fs, fe, false);
+      octx.stroke();
+      octx.restore();
+      octx.filter = 'none';
+      octx.globalCompositeOperation = 'source-over';
+
+      ctx.save();
+      ctx.setTransform(1, 0, 0, 1, 0, 0);
+      ctx.globalAlpha = dim;
+      ctx.drawImage(occ, 0, 0);
+      ctx.restore();
+
+      // 3) Re-ink the over-strand (merged windows, butt caps, no extra shadow)
+      fronts.sort((a, b) => a[0] - b[0]);
+      const merged = [];
+      for (const w of fronts) {
+        const lastW = merged[merged.length - 1];
+        if (lastW && w[0] <= lastW[1]) lastW[1] = Math.max(lastW[1], w[1]);
+        else merged.push([w[0], w[1]]);
+      }
+      for (const [fs, fe] of merged) {
+        ctx.save();
+        ctx.globalAlpha = 1;
+        ctx.lineCap = 'butt';
+        ctx.lineJoin = 'round';
+        ctx.strokeStyle = inks.g;
+        ctx.lineWidth = lw;
+        traceWindow(ctx, pts, fs, fe);
+        ctx.stroke();
+        ctx.restore();
+        inkHighlights(pts, fs, fe, lw, dim, inks.shine, 'butt', true);
+      }
+    }
+
+    function drawFrame(dt) {
+      ctx.clearRect(0, 0, W, H);
+      if (!stroke.pose.length) return;
+
+      if (stroke.flying) {
+        stroke.flightT += dt;
+        if (stroke.flightT >= stroke.flightDur) {
+          stroke.flying = false;
+          if (stroke.unfurlPending) {
+            stroke.unfurlPending = false;
+            stroke.unfurling = true;
+            stroke.unfurlT = 0;
+            stroke.unfurlFrom = stroke.width;
+          }
+        }
+      }
+      if (stroke.morphing) {
+        stroke.morphT += dt;
+        if (stroke.morphT >= stroke.morphDur) stroke.morphing = false;
+      }
+
+      if (stroke.flying && stroke.unfurlPending) {
+        // Tip-first travel stays sleek: never widen mid-flight.
+        const p = Math.min(1, stroke.flightT / stroke.flightDur);
+        stroke.width = stroke.flightFromW + (stroke.travelW - stroke.flightFromW) * smoothEase(Math.min(1, p / 0.3));
+      } else if (stroke.unfurling) {
+        // Arrived: unfurl smoothly into the wide band.
+        stroke.unfurlT += dt;
+        const q = Math.min(1, stroke.unfurlT / stroke.unfurlDur);
+        const e = 0.5 - 0.5 * Math.cos(Math.PI * q);
+        stroke.width = stroke.unfurlFrom + (stroke.targetWidth - stroke.unfurlFrom) * e;
+        if (q >= 1) stroke.unfurling = false;
+      } else {
+        stroke.width += (stroke.targetWidth - stroke.width) * Math.min(1, dt * 6.5);
+      }
+      stroke.dimFactor += (stroke.targetDim - stroke.dimFactor) * Math.min(1, dt * 4.5);
+
+      const targetRipple = (state.pointer.inSidebar && state.route === 'tasks' && !state.modalOpen) ? 1 : 0;
+      stroke.hoverRipple += (targetRipple - stroke.hoverRipple) * Math.min(1, dt * 6.0);
+      stroke.hoverY += (state.pointer.sideY - stroke.hoverY) * Math.min(1, dt * 8.0);
+
+      const pts = getCurrentPoints();
+      if (pts.length < 4) return;
+
+      const inks = makeInks();
+      const backdrop = isBackdropPose();
+      const alpha = (backdrop ? (inks.isDark ? 0.86 : 0.88) : 1.0) * stroke.dimFactor;
+      drawStrokeBase(pts, stroke.width, stroke.dimFactor, inks, alpha);
+      // Patches re-ink at full opacity, so only apply them to fully opaque strokes.
+      if (alpha >= 0.995) drawCrossingPatches(pts, stroke.width, stroke.dimFactor, inks);
+    }
+
+    function tick(now) {
+      const dt = Math.min(0.04, (now - lastTime) / 1000);
+      lastTime = now;
+      if (!state.paused) clock += dt;
+      drawFrame(dt);
+      requestAnimationFrame(tick);
+    }
+
+    /* =========================================================================
+       2. CLEAN UI VIEWS (Zero AI filler, zero redundant branding)
+       ========================================================================= */
+
+    function renderDesktopSidebar() {
+      const ribbonIsSidebar = state.route === 'tasks';
+      const nav = [
+        { id: 'home', label: 'Today', ico: '☀' },
+        { id: 'tasks', label: 'Tasks', ico: '✓', badge: '2' },
+        { id: 'health', label: 'Health', ico: '♡' },
+        { id: 'atlas', label: 'Atlas', ico: '◈', badge: '3' },
+        { id: 'journal', label: 'Journal', ico: '✎' },
+      ];
+      return `
+        <aside class="w-60 shrink-0 p-4 flex flex-col justify-between relative transition-colors duration-300"
+               style="border-right: 1px solid ${ribbonIsSidebar ? 'transparent' : 'var(--st-border-soft)'};
+                      background: ${ribbonIsSidebar ? 'transparent' : 'var(--st-nav)'};
+                      backdrop-filter: ${ribbonIsSidebar ? 'none' : 'blur(14px)'};">
+          <div class="space-y-3">
+            <button data-open-modal="capture" class="gold-btn w-full py-2.5 px-3.5 rounded-xl text-xs flex items-center justify-between">
+              <span>+ Capture</span>
+              <span class="opacity-70 font-mono">N</span>
+            </button>
+
+            <nav class="space-y-1.5 pt-1" aria-label="Primary navigation">
+              ${nav.map((n) => {
+                const on = state.route === n.id;
+                const bg = ribbonIsSidebar
+                  ? (on ? 'var(--st-pill-over-on)' : 'var(--st-pill-over)')
+                  : (on ? 'var(--st-gold-soft)' : 'transparent');
+                return `
+                  <button data-nav="${n.id}" class="w-full px-3 py-2 rounded-xl text-xs font-semibold flex items-center justify-between transition-all"
+                          style="background: ${bg}; color: ${on ? 'var(--st-gold)' : 'var(--st-text)'};
+                                 border: 1px solid ${on ? 'var(--st-border)' : 'transparent'};
+                                 backdrop-filter: ${ribbonIsSidebar ? 'blur(10px)' : 'none'};">
+                    <span class="flex items-center gap-2.5"><span>${n.ico}</span><span>${n.label}</span></span>
+                    ${n.badge ? `<span class="px-1.5 py-0.5 rounded-full text-xs" style="background: var(--st-well); color: var(--st-gold);">${n.badge}</span>` : ''}
+                  </button>
+                `;
+              }).join('')}
+            </nav>
+
+            ${ribbonIsSidebar ? `
+              <div class="pt-3 space-y-1">
+                ${[['critical', 'Critical'], ['inbox', 'Inbox'], ['upcoming', 'Upcoming'], ['renewals', 'Renewals']].map(([id, lbl]) => {
+                  const on = state.subpage.tasks === id;
+                  return `
+                    <button data-sub="${id}" class="w-full text-left px-3 py-1.5 rounded-lg text-xs font-medium transition-all"
+                            style="background: ${on ? 'var(--st-pill-over-on)' : 'var(--st-pill-over)'};
+                                   color: ${on ? 'var(--st-gold)' : 'var(--st-muted)'};
+                                   backdrop-filter: blur(8px);">
+                      ${lbl}
+                    </button>
+                  `;
+                }).join('')}
+              </div>
+            ` : ''}
+          </div>
+        </aside>
+      `;
+    }
+
+    function renderMobileBottomBar() {
+      const tabs = [
+        { id: 'home', label: 'Today', ico: '☀' },
+        { id: 'tasks', label: 'Tasks', ico: '✓' },
+        { id: 'atlas', label: 'Atlas', ico: '◈' },
+        { id: 'health', label: 'Health', ico: '♡' },
+        { id: 'journal', label: 'Journal', ico: '✎' },
+      ];
+      return `
+        <button data-open-modal="capture" aria-label="Capture"
+                class="gold-btn absolute right-4 bottom-20 w-12 h-12 rounded-2xl text-xl flex items-center justify-center shadow-xl" style="z-index: 26;">+</button>
+        <nav class="shrink-0 grid grid-cols-5 px-2 py-2 border-t" style="border-color: var(--st-border-soft); background: var(--st-nav); backdrop-filter: blur(16px); z-index: 25;">
+          ${tabs.map((t) => {
+            const on = state.route === t.id;
+            return `
+              <button data-nav="${t.id}" class="flex flex-col items-center justify-center gap-0.5 py-1 rounded-xl"
+                      style="color: ${on ? 'var(--st-gold)' : 'var(--st-faint)'};">
+                <span class="text-base leading-none">${t.ico}</span>
+                <span class="text-xs font-medium">${t.label}</span>
+              </button>
+            `;
+          }).join('')}
+        </nav>
+      `;
+    }
+
+    function renderHomeMain() {
+      const isMob = state.device === 'mobile';
+      return `
+        <div id="home-scroll" class="view-panel flex-1 overflow-y-auto ${isMob ? 'px-4 pt-5 pb-24' : 'px-9 py-6'} space-y-4">
+          ${isMob ? `
+            <div class="text-center space-y-1">
+              <div class="text-xs uppercase tracking-widest font-medium" style="color: var(--st-muted);">Wednesday · December 23</div>
+              <h2 class="font-display text-2xl font-bold">Good evening</h2>
+            </div>
+            <div class="h-40 shrink-0 pointer-events-none"></div>
+            <div class="flex justify-center">
+              <button data-nav="health" class="glass-card px-3.5 py-1.5 rounded-full text-xs font-medium inline-flex items-center gap-2">
+                <span style="color: var(--st-gold);">☾</span> 7h 42m slept · 87% ready
+              </button>
+            </div>
+          ` : `
+            <div class="flex items-center justify-between gap-2 max-w-3xl mx-auto">
+              <div>
+                <h2 class="font-display text-2xl font-bold leading-tight">Good evening</h2>
+                <p class="text-xs mt-0.5" style="color: var(--st-muted);">Wednesday, December 23</p>
+              </div>
+              <button data-nav="health" class="glass-card px-3.5 py-1.5 rounded-full text-xs font-medium flex items-center gap-1.5 shrink-0">
+                <span style="color: var(--st-gold);">☾</span> 7h 42m slept
+              </button>
+            </div>
+            <div class="h-32 shrink-0 pointer-events-none"></div>
+          `}
+
+          <div class="space-y-3.5 max-w-3xl mx-auto">
+            <button data-open-modal="mood" class="glass-card glass-card-btn w-full text-left rounded-2xl p-4 flex items-center justify-between gap-3"
+                    style="border-color: var(--st-border);">
+              <div class="flex items-center gap-3 min-w-0">
+                <span class="w-10 h-10 rounded-xl flex items-center justify-center shrink-0 text-base" style="background: var(--st-gold-soft); color: var(--st-gold);">☾</span>
+                <div class="min-w-0">
+                  <div class="font-display text-base font-bold truncate">Nightly Check-In</div>
+                  <div class="text-xs truncate" style="color: var(--st-muted);">A few taps, one win, and wind down.</div>
+                </div>
+              </div>
+              <span class="text-sm font-bold shrink-0" style="color: var(--st-gold);">→</span>
+            </button>
+
+            <div class="grid ${isMob ? 'grid-cols-1' : 'grid-cols-2'} gap-3.5">
+              <section class="glass-card rounded-2xl p-4 space-y-2.5">
+                <div class="flex items-center justify-between">
+                  <h3 class="text-xs font-semibold uppercase tracking-wider" style="color: var(--st-gold);">Schedule</h3>
+                  <span class="text-xs px-2 py-0.5 rounded-full font-medium" style="background: var(--st-gold-soft); color: var(--st-gold);">Leave by 5:15 PM</span>
+                </div>
+                <div class="space-y-1.5">
+                  <div class="flex justify-between items-center gap-2 px-3 py-2 rounded-xl text-xs" style="background: var(--st-well);">
+                    <span class="font-medium truncate">Seminar</span>
+                    <span class="shrink-0" style="color: var(--st-muted);">6:00 PM</span>
+                  </div>
+                  <div class="flex justify-between items-center gap-2 px-3 py-2 rounded-xl text-xs" style="background: var(--st-well);">
+                    <span class="font-medium truncate">Evening Shift</span>
+                    <span class="shrink-0" style="color: var(--st-muted);">8:00 PM</span>
+                  </div>
+                </div>
+              </section>
+
+              <section class="glass-card rounded-2xl p-4 space-y-2.5">
+                <div class="flex items-center justify-between">
+                  <h3 class="text-xs font-semibold uppercase tracking-wider" style="color: var(--st-gold);">Priority</h3>
+                  <button data-nav="atlas" class="text-xs font-medium" style="color: var(--st-gold);">Atlas →</button>
+                </div>
+                <div class="space-y-1.5">
+                  <button data-toggle-task="t1" class="w-full text-left flex justify-between items-center gap-2 px-3 py-2 rounded-xl text-xs ${state.tasksDone.t1 ? 'opacity-50' : ''}" style="background: var(--st-well);">
+                    <span class="font-medium truncate ${state.tasksDone.t1 ? 'line-through' : ''}">Confirm auto insurance renewal</span>
+                    <span class="shrink-0 font-medium" style="color: var(--st-gold);">${state.tasksDone.t1 ? 'Done' : 'Today'}</span>
+                  </button>
+                  <button data-nav="atlas" data-atlas-jump="inbox" class="w-full text-left flex justify-between items-center gap-2 px-3 py-2 rounded-xl text-xs" style="background: var(--st-well);">
+                    <span class="font-medium truncate">3 files in Inbox</span>
+                    <span class="shrink-0 font-medium" style="color: var(--st-gold);">Review →</span>
+                  </button>
+                </div>
+              </section>
+            </div>
+          </div>
+        </div>
+      `;
+    }
+
+    function renderTasksMain() {
+      const isMob = state.device === 'mobile';
+      const subTabs = [['critical', 'Critical'], ['inbox', 'Inbox'], ['upcoming', 'Upcoming'], ['renewals', 'Renewals']];
+      return `
+        <div class="view-panel flex-1 overflow-y-auto ${isMob ? 'px-4 pt-4 pb-24' : 'px-9 py-7'} space-y-5">
+          <div class="flex items-end justify-between gap-2">
+            <h2 class="font-display text-2xl sm:text-3xl font-bold">Tasks</h2>
+            <button data-open-modal="capture" class="gold-btn px-3.5 py-2 rounded-xl text-xs">+ New Task</button>
+          </div>
+
+          ${isMob ? `
+            <div class="flex items-center gap-2 overflow-x-auto py-2">
+              ${subTabs.map(([id, lbl]) => {
+                const on = state.subpage.tasks === id;
+                return `
+                  <button data-sub="${id}" class="shrink-0 px-3.5 py-1.5 rounded-full text-xs font-semibold"
+                          style="background: ${on ? 'var(--st-pill-over-on)' : 'var(--st-pill-over)'};
+                                 color: ${on ? 'var(--st-gold)' : 'var(--st-text)'};
+                                 border: 1px solid ${on ? 'var(--st-border)' : 'transparent'};
+                                 backdrop-filter: blur(10px);">${lbl}</button>
+                `;
+              }).join('')}
+            </div>
+          ` : ''}
+
+          <div class="space-y-2.5 max-w-3xl">
+            ${[
+              ['Confirm auto insurance renewal packet', 'Home & Auto', 'Today'],
+              ['Submit lab reflection before seminar', 'Education', '5:45 PM'],
+              ['File 3 swept files from Inbox', 'Archive', 'This week'],
+            ].map(([t, s, d]) => `
+              <div class="glass-card rounded-2xl p-4 flex items-center justify-between gap-3">
+                <div class="min-w-0">
+                  <div class="text-sm font-semibold truncate">${t}</div>
+                  <div class="text-xs mt-0.5" style="color: var(--st-muted);">${s}</div>
+                </div>
+                <span class="text-xs px-2.5 py-1 rounded-full shrink-0 font-medium" style="background: var(--st-gold-soft); color: var(--st-gold);">${d}</span>
+              </div>
+            `).join('')}
+          </div>
+        </div>
+      `;
+    }
+
+    function renderHeaderRoom(kind) {
+      const isMob = state.device === 'mobile';
+      const isJournal = kind === 'journal';
+      return `
+        <div class="view-panel flex-1 flex flex-col min-h-0 overflow-y-auto ${isMob ? 'pb-24' : ''}">
+          <header class="${isMob ? 'px-4 h-28' : 'px-10 h-28'} shrink-0 flex items-center justify-between gap-3">
+            <div class="px-4 py-1.5 rounded-2xl" style="background: var(--st-pill-over); backdrop-filter: blur(10px); border: 1px solid var(--st-border-soft);">
+              <h2 class="font-display ${isMob ? 'text-2xl' : 'text-3xl'} font-bold leading-tight">${isJournal ? '2026 Journal' : 'Health'}</h2>
+            </div>
+            <button data-open-modal="mood" class="px-4 py-2 rounded-xl text-xs font-semibold shrink-0 transition-transform hover:-translate-y-0.5"
+                    style="background: var(--st-pill-over-on); color: var(--st-gold); border: 1px solid var(--st-border); backdrop-filter: blur(10px);">
+              ${isJournal ? 'Nightly Check-In' : 'Log Mood'}
+            </button>
+          </header>
+
+          <div class="${isMob ? 'px-4 pt-3' : 'px-10 pt-4'} flex-1">
+            ${isJournal ? `
+              <article class="glass-card rounded-2xl p-5 sm:p-7 max-w-2xl mx-auto space-y-4">
+                <div class="flex items-center justify-between pb-3 border-b" style="border-color: var(--st-border-soft);">
+                  <span class="text-xs font-semibold uppercase tracking-wider" style="color: var(--st-gold);">Wednesday · December 23</span>
+                  <span class="text-xs px-2.5 py-0.5 rounded-full font-medium" style="background: var(--st-gold-soft); color: var(--st-gold);">${state.selectedMood}</span>
+                </div>
+                <p class="text-sm leading-7">
+                  Calm, uncluttered writing space crowned cleanly by the bold calligraphic gold header stroke.
+                </p>
+              </article>
+            ` : `
+              <div class="max-w-3xl mx-auto space-y-4">
+                <div class="grid grid-cols-2 sm:grid-cols-4 gap-3">
+                  ${[['Sleep', '7h 42m', '+18m'], ['Readiness', '87', 'Steady'], ['HRV', '64 ms', 'Baseline'], ['Resting HR', '54 bpm', '-2 bpm']].map(([k, v, s]) => `
+                    <div class="glass-card rounded-2xl p-4">
+                      <div class="text-xs" style="color: var(--st-muted);">${k}</div>
+                      <div class="font-display text-2xl font-bold mt-1">${v}</div>
+                      <div class="text-xs mt-1" style="color: var(--st-gold);">${s}</div>
+                    </div>
+                  `).join('')}
+                </div>
+                <div class="glass-card rounded-2xl p-5 flex flex-wrap items-center justify-between gap-3">
+                  <div>
+                    <div class="text-sm font-semibold">14-Day Personal Baseline</div>
+                    <div class="text-xs mt-0.5" style="color: var(--st-muted);">Ultrahuman Ring synced · Sleep and HRV trending slightly above baseline.</div>
+                  </div>
+                  <span class="text-xs px-3 py-1 rounded-full font-medium" style="background: var(--st-gold-soft); color: var(--st-gold);">On Track</span>
+                </div>
+              </div>
+            `}
+          </div>
+        </div>
+      `;
+    }
+
+    function renderAtlasMain() {
+      const isMob = state.device === 'mobile';
+      const p = state.atlasPath;
+      const lastNode = TREE[p[p.length - 1]] || TREE.root;
+
+      const cols = [];
+      cols.push({ depth: 0, ids: ['root'] });
+      for (let d = 0; d < p.length; d++) {
+        const node = TREE[p[d]];
+        if (node && node.children && node.children.length) {
+          cols.push({ depth: d + 1, ids: node.children });
+        }
+      }
+
+      return `
+        <div class="view-panel flex-1 flex flex-col min-h-0 ${isMob ? 'pb-16' : ''}">
+          <div class="px-5 sm:px-7 pt-5 pb-3 flex flex-wrap items-center justify-between gap-2">
+            <div class="flex items-center gap-1.5 flex-wrap text-xs">
+              <h2 class="font-display text-xl sm:text-2xl font-bold mr-1.5">Atlas</h2>
+              ${p.slice(1).map((id, idx) => `
+                <span style="color: var(--st-faint);">/</span>
+                <button data-atlas-crumb="${idx + 1}" class="px-2 py-0.5 rounded-lg font-medium"
+                        style="background: ${idx + 1 === p.length - 1 ? 'var(--st-gold-soft)' : 'transparent'}; color: ${idx + 1 === p.length - 1 ? 'var(--st-gold)' : 'var(--st-muted)'};">
+                  ${TREE[id].label}
+                </button>
+              `).join('')}
+            </div>
+
+            <div class="flex items-center gap-1.5">
+              <button data-atlas-pan="-220" class="glass-card w-7 h-7 rounded-lg text-xs flex items-center justify-center" title="Scroll left" aria-label="Scroll mind map left">‹</button>
+              <button data-atlas-pan="220" class="glass-card w-7 h-7 rounded-lg text-xs flex items-center justify-center" title="Scroll right" aria-label="Scroll mind map right">›</button>
+              <button data-open-modal="capture" class="gold-btn px-3 py-1.5 rounded-xl text-xs ml-1">+ Upload</button>
+            </div>
+          </div>
+
+          <div id="atlas-canvas" class="flex-1 overflow-x-auto overflow-y-auto px-5 sm:px-7 py-4">
+            <div class="inline-flex items-center gap-7 sm:gap-9 min-h-full py-2 pr-6">
+              ${cols.map((col) => `
+                <div class="flex flex-col gap-2.5 shrink-0 ${isMob ? 'w-36' : 'w-44'}">
+                  ${col.ids.map((id) => {
+                    const n = TREE[id];
+                    const on = p[col.depth] === id;
+                    const hasKids = !!(n.children && n.children.length);
+                    return `
+                      <button data-atlas-node="${id}" data-atlas-depth="${col.depth}"
+                              class="glass-card glass-card-btn w-full text-left rounded-2xl px-3.5 py-2.5 transition-all"
+                              style="border-color: ${on ? 'var(--st-gold)' : 'var(--st-border-soft)'};
+                                     background: ${on ? 'var(--st-card-solid)' : 'var(--st-card)'};">
+                        <div class="flex items-center justify-between gap-1.5">
+                          <span class="text-xs sm:text-sm font-semibold truncate" style="color: ${on ? 'var(--st-gold)' : 'var(--st-text)'};">${n.label}</span>
+                          <span class="text-xs shrink-0" style="color: ${on ? 'var(--st-gold)' : 'var(--st-faint)'};">${hasKids ? '›' : '•'}</span>
+                        </div>
+                      </button>
+                    `;
+                  }).join('')}
+                </div>
+              `).join('')}
+
+              ${lastNode.files ? `
+                <div class="glass-card rounded-2xl p-4 w-56 shrink-0 space-y-2.5" style="border-color: var(--st-border);">
+                  <div class="font-display text-base font-bold" style="color: var(--st-gold);">${lastNode.label}</div>
+                  <div class="space-y-1.5">
+                    ${lastNode.files.map((f) => `
+                      <div class="rounded-xl px-3 py-2 text-xs font-medium flex items-center justify-between gap-2" style="background: var(--st-well);">
+                        <span class="truncate">${f}</span>
+                        <span style="color: var(--st-gold);">↗</span>
+                      </div>
+                    `).join('')}
+                  </div>
+                </div>
+              ` : ''}
+            </div>
+          </div>
+        </div>
+      `;
+    }
+
+    function renderEchoShow() {
+      if (!state.echoAwake) {
+        return `
+          <button data-echo-toggle class="view-panel flex-1 w-full h-full flex flex-col items-center justify-center cursor-pointer p-4"
+                  aria-label="Tap to wake bedside display">
+            <div class="font-clock leading-none select-none" style="font-size: 13.5rem; color: var(--st-text); transform: translateY(-34px);">10:42</div>
+          </button>
+        `;
+      }
+      return `
+        <div class="view-panel flex-1 grid grid-cols-12 gap-5 p-6 items-stretch">
+          <div class="col-span-7 flex flex-col justify-between pr-2">
+            <div>
+              <div class="flex items-baseline gap-2.5">
+                <span class="font-clock leading-none" style="font-size: 8.8rem;">10:42</span>
+                <span class="font-display text-3xl" style="color: var(--st-muted);">PM</span>
+              </div>
+              <div class="font-display text-2xl mt-2 flex items-center gap-3" style="color: var(--st-muted);">
+                <span>Wednesday, December 23</span>
+                <button data-echo-toggle class="px-2.5 py-1 rounded-lg text-xs border font-sans" style="border-color: var(--st-border-soft); color: var(--st-faint);">☾ Dim</button>
+              </div>
+            </div>
+
+            <div class="flex items-center gap-4">
+              <div class="glass-card rounded-2xl px-4 py-3 flex items-center gap-3">
+                <span class="text-2xl">☾</span>
+                <div>
+                  <div class="font-display text-2xl font-bold leading-none">34°</div>
+                  <div class="text-xs mt-0.5" style="color: var(--st-muted);">Clear · Feels 29°</div>
+                </div>
+              </div>
+              <div class="glass-card rounded-2xl px-4 py-3 flex-1">
+                <div class="text-sm font-semibold" style="color: var(--st-gold);">7h 42m slept · 87% ready</div>
+                <div class="text-xs mt-0.5" style="color: var(--st-muted);">Steady 14-day baseline</div>
+              </div>
+            </div>
+          </div>
+
+          <div class="col-span-5 flex flex-col justify-between gap-3">
+            <div class="glass-card rounded-2xl p-5 flex-1 flex flex-col justify-between">
+              <div>
+                <div class="flex items-center justify-between text-xs">
+                  <span class="uppercase tracking-wider font-semibold" style="color: var(--st-gold);">Tomorrow</span>
+                  <span class="font-semibold" style="color: var(--st-gold);">Leave 8:15 AM</span>
+                </div>
+                <div class="font-display text-2xl font-bold mt-2 leading-snug">Morning Shift</div>
+                <div class="text-sm mt-1" style="color: var(--st-muted);">9:00 AM · Connecteam</div>
+              </div>
+              <div class="pt-3 border-t text-xs flex justify-between" style="border-color: var(--st-border-soft); color: var(--st-muted);">
+                <span>Seminar</span>
+                <span>1:30 PM</span>
+              </div>
+            </div>
+
+            <div class="grid grid-cols-2 gap-2.5">
+              <button data-open-modal="mood" class="gold-btn py-3 rounded-xl text-xs">Nightly Check-In</button>
+              <button data-open-modal="capture" class="glass-card py-3 rounded-xl text-xs font-semibold">Log Mood</button>
+            </div>
+          </div>
+        </div>
+      `;
+    }
+
+    function renderStage(instantStroke = false) {
+      stage.classList.remove('frame-desktop', 'frame-mobile', 'frame-echo');
+      stage.classList.add(
+        state.device === 'mobile' ? 'frame-mobile' :
+        state.device === 'echo' ? 'frame-echo' : 'frame-desktop'
+      );
+
+      if (state.device === 'echo') {
+        stage.dataset.theme = state.echoAwake ? 'dark' : 'echo-night';
+        echoWakeTop.classList.remove('hidden');
+        echoWakeTop.textContent = state.echoAwake ? '☾ Dim Night Clock' : '☀ Wake Echo Show';
+      } else {
+        stage.dataset.theme = state.theme;
+        echoWakeTop.classList.add('hidden');
+      }
+
+      const mainHtml =
+        state.route === 'home' ? renderHomeMain() :
+        state.route === 'tasks' ? renderTasksMain() :
+        state.route === 'atlas' ? renderAtlasMain() :
+        renderHeaderRoom(state.route);
+
+      if (state.device === 'echo') {
+        stageUI.innerHTML = renderEchoShow();
+      } else if (state.device === 'mobile') {
+        stageUI.innerHTML = `<div class="flex-1 flex flex-col min-h-0 relative">${mainHtml}${renderMobileBottomBar()}</div>`;
+      } else {
+        stageUI.innerHTML = `<div class="flex-1 flex min-h-0">${renderDesktopSidebar()}${mainHtml}</div>`;
+      }
+
+      const homeScroll = document.getElementById('home-scroll');
+      if (homeScroll) {
+        state.homeScrollY = 0;
+        homeScroll.addEventListener('scroll', () => {
+          state.homeScrollY = homeScroll.scrollTop;
+          if (state.device === 'mobile' && state.route === 'home' && !state.modalOpen) {
+            syncStrokeToLayout(true);
+          }
+        }, { passive: true });
+      }
+
+      const atlasCanvas = document.getElementById('atlas-canvas');
+      if (atlasCanvas) {
+        atlasCanvas.scrollLeft = atlasCanvas.scrollWidth;
+        atlasCanvas.addEventListener('scroll', () => {
+          if (state.route === 'atlas' && !state.modalOpen) {
+            const p = computeDesiredPose();
+            if (stroke.morphing) stroke.morphTo = p.pts;
+            else if (!stroke.flying) stroke.pose = p.pts;
+          }
+        }, { passive: true });
+      }
+
+      const panel = stageUI.querySelector('.view-panel');
+      if (panel && !prefersReduced.matches) {
+        panel.classList.add('entering');
+        requestAnimationFrame(() => panel.classList.remove('entering'));
+      }
+
+      document.querySelectorAll('.choreo-btn').forEach((btn) => {
+        const on = state.device !== 'echo' && !state.modalOpen && btn.dataset.route === state.route;
+        btn.style.background = on ? 'var(--primary)' : 'transparent';
+        btn.style.color = on ? 'var(--primary-foreground)' : 'var(--foreground)';
+        btn.style.borderColor = on ? 'var(--primary)' : 'var(--border)';
+      });
+      document.querySelectorAll('.dev-btn').forEach((btn) => {
+        const on = btn.dataset.dev === state.device;
+        btn.style.background = on ? 'var(--primary)' : 'transparent';
+        btn.style.color = on ? 'var(--primary-foreground)' : 'var(--muted-foreground)';
+      });
+
+      themeToggle.textContent = state.theme === 'dark' ? 'Night · Midnight Gold' : 'Day · Aegean Marble';
+      motionToggle.textContent = state.paused ? 'Play motion' : 'Pause motion';
+
+      requestAnimationFrame(() => {
+        resizeCanvas();
+        syncStrokeToLayout(instantStroke);
+      });
+    }
+
+    function openModal(kind) {
+      state.modalOpen = true;
+      state.modalKind = kind;
+      canvas.style.zIndex = '40';
+
+      if (kind === 'mood') {
+        modalTitle.textContent = 'Nightly Check-In';
+        const moods = ['Energized', 'Calm', 'Focused', 'Tired', 'Stressed'];
+        modalBody.innerHTML = `
+          <div class="grid grid-cols-3 gap-2">
+            ${moods.map((m) => `
+              <button data-pick-mood="${m}" class="py-2.5 px-2.5 rounded-xl text-xs font-semibold border transition-all"
+                      style="border-color: ${state.selectedMood === m ? 'var(--st-gold)' : 'var(--st-border-soft)'};
+                             background: ${state.selectedMood === m ? 'var(--st-gold-soft)' : 'var(--st-well)'};
+                             color: ${state.selectedMood === m ? 'var(--st-gold)' : 'var(--st-text)'};">${m}</button>
+            `).join('')}
+          </div>
+          <div class="flex justify-end gap-2 pt-1">
+            <button data-close-modal class="px-3.5 py-2 rounded-xl text-xs font-medium" style="background: var(--st-well); color: var(--st-muted);">Cancel</button>
+            <button data-close-modal class="gold-btn px-4 py-2 rounded-xl text-xs">Save</button>
+          </div>
+        `;
+      } else {
+        modalTitle.textContent = 'Quick Capture';
+        modalBody.innerHTML = `
+          <input type="text" placeholder="Task, note, or journal line..." class="w-full px-3.5 py-2.5 rounded-xl text-sm outline-none border"
+                 style="background: var(--st-well); border-color: var(--st-border); color: var(--st-text);" />
+          <div class="flex justify-end gap-2 pt-1">
+            <button data-close-modal class="px-3.5 py-2 rounded-xl text-xs font-medium" style="background: var(--st-well); color: var(--st-muted);">Cancel</button>
+            <button data-close-modal class="gold-btn px-4 py-2 rounded-xl text-xs">Save</button>
+          </div>
+        `;
+      }
+
+      modalScrim.classList.remove('hidden');
+      modalLayer.classList.remove('hidden');
+      modalLayer.classList.add('flex');
+      requestAnimationFrame(() => {
+        modalScrim.classList.remove('opacity-0');
+        modalCard.classList.remove('opacity-0', 'translate-y-3');
+        modalCard.focus();
+        syncStrokeToLayout(false);
+      });
+    }
+
+    function closeModal() {
+      if (!state.modalOpen) return;
+      state.modalOpen = false;
+      modalScrim.classList.add('opacity-0');
+      modalCard.classList.add('opacity-0', 'translate-y-3');
+      syncStrokeToLayout(false);
+      setTimeout(() => {
+        if (!state.modalOpen) {
+          modalScrim.classList.add('hidden');
+          modalLayer.classList.add('hidden');
+          modalLayer.classList.remove('flex');
+          canvas.style.zIndex = '15';
+        }
+      }, 280);
+    }
+
+    stageUI.addEventListener('click', (e) => {
+      const echoBtn = e.target.closest('[data-echo-toggle]');
+      if (echoBtn) { state.echoAwake = !state.echoAwake; renderStage(false); return; }
+
+      const panBtn = e.target.closest('[data-atlas-pan]');
+      if (panBtn) {
+        const ac = document.getElementById('atlas-canvas');
+        if (ac) ac.scrollBy({ left: Number(panBtn.dataset.atlasPan), behavior: 'smooth' });
+        return;
+      }
+
+      const crumbBtn = e.target.closest('[data-atlas-crumb]');
+      if (crumbBtn) {
+        const idx = Number(crumbBtn.dataset.atlasCrumb);
+        state.atlasPath = state.atlasPath.slice(0, idx + 1);
+        renderStage(false);
+        return;
+      }
+
+      const atlasNode = e.target.closest('[data-atlas-node]');
+      if (atlasNode) {
+        const id = atlasNode.dataset.atlasNode;
+        const depth = Number(atlasNode.dataset.atlasDepth);
+        const nextPath = state.atlasPath.slice(0, depth);
+        nextPath.push(id);
+        state.atlasPath = nextPath;
+        renderStage(false);
+        return;
+      }
+
+      const navBtn = e.target.closest('[data-nav]');
+      if (navBtn) {
+        state.route = navBtn.dataset.nav;
+        if (navBtn.dataset.atlasJump) state.atlasPath = ['root', navBtn.dataset.atlasJump];
+        renderStage(false);
+        return;
+      }
+
+      const subBtn = e.target.closest('[data-sub]');
+      if (subBtn && state.subpage[state.route] !== undefined) {
+        state.subpage[state.route] = subBtn.dataset.sub;
+        renderStage(false);
+        return;
+      }
+
+      const modalBtn = e.target.closest('[data-open-modal]');
+      if (modalBtn) { openModal(modalBtn.dataset.openModal); return; }
+
+      const taskBtn = e.target.closest('[data-toggle-task]');
+      if (taskBtn) {
+        state.tasksDone[taskBtn.dataset.toggleTask] = !state.tasksDone[taskBtn.dataset.toggleTask];
+        renderStage(true);
+      }
+    });
+
+    modalBody.addEventListener('click', (e) => {
+      const moodBtn = e.target.closest('[data-pick-mood]');
+      if (moodBtn) { state.selectedMood = moodBtn.dataset.pickMood; openModal('mood'); return; }
+      if (e.target.closest('[data-close-modal]')) closeModal();
+    });
+
+    modalClose.addEventListener('click', closeModal);
+    modalScrim.addEventListener('click', closeModal);
+    window.addEventListener('keydown', (e) => { if (e.key === 'Escape' && state.modalOpen) closeModal(); });
+
+    document.querySelectorAll('.choreo-btn').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        if (state.device === 'echo') state.device = 'desktop';
+        if (state.modalOpen) closeModal();
+        state.route = btn.dataset.route;
+        renderStage(false);
+      });
+    });
+
+    document.getElementById('trigger-modal-top').addEventListener('click', () => {
+      if (state.device === 'echo' && !state.echoAwake) { state.echoAwake = true; renderStage(false); }
+      openModal(state.device === 'echo' ? 'mood' : 'capture');
+    });
+
+    echoWakeTop.addEventListener('click', () => { state.echoAwake = !state.echoAwake; renderStage(false); });
+
+    document.querySelectorAll('.dev-btn').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        if (state.modalOpen) closeModal();
+        state.device = btn.dataset.dev;
+        if (state.device === 'echo') state.echoAwake = false;
+        renderStage(true);
+      });
+    });
+
+    themeToggle.addEventListener('click', () => {
+      state.theme = state.theme === 'dark' ? 'light' : 'dark';
+      if (state.device === 'echo') state.device = 'desktop';
+      renderStage(true);
+    });
+
+    motionToggle.addEventListener('click', () => {
+      state.paused = !state.paused;
+      renderStage(true);
+    });
+
+    renderStage(true);
+    requestAnimationFrame(tick);
+  })();
+  </script>
+</body>
+</html>
