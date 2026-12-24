@@ -1,5 +1,5 @@
 import { useRef, useState } from 'preact/hooks'
-import { DEFAULT_GAS_URL, gasCallWith, saveGasConfig } from '../lib/gas'
+import { DEFAULT_GAS_URL, gasCallWith, saveGasConfig, validateGasUrl } from '../lib/gas'
 import { hydrateBootstrap } from '../lib/db'
 import { setState, toast } from '../lib/store'
 import { Icon } from '../ui/icons'
@@ -17,7 +17,7 @@ export function AuthScreen() {
   const [token, setToken] = useState('')
   const [url, setUrl] = useState('')
   const [showToken, setShowToken] = useState(false)
-  const [showCustomUrl, setShowCustomUrl] = useState(false)
+  const [showCustomUrl, setShowCustomUrl] = useState(!DEFAULT_GAS_URL)
   const [busy, setBusy] = useState(false)
   const [err, setErr] = useState('')
   const tokenRef = useRef<HTMLInputElement>(null)
@@ -34,8 +34,9 @@ export function AuthScreen() {
       tokenRef.current?.focus()
       return
     }
-    if (!/^https:\/\/script\.google\.com\/macros\/s\/.+\/exec$/i.test(cleanUrl) && !/^https:\/\//i.test(cleanUrl)) {
-      setErr('Apps Script URL must start with https://')
+    const check = validateGasUrl(cleanUrl)
+    if (!check.ok) {
+      setErr(check.error || 'Enter a valid https:// Apps Script Web App URL.')
       setShowCustomUrl(true)
       setTimeout(() => urlRef.current?.focus(), 20)
       return
@@ -44,11 +45,11 @@ export function AuthScreen() {
     setErr('')
     setBusy(true)
     try {
-      const data = await gasCallWith<Record<string, unknown>>(cleanUrl, cleanToken, 'bootstrap')
+      const data = await gasCallWith<Record<string, unknown>>(check.url, cleanToken, 'bootstrap')
       saveGasConfig(cleanToken, url.trim())
       hydrateBootstrap(data)
       setState({ connected: true })
-      toast('Device connected')
+      toast(check.warning ? `Connected (${check.warning})` : 'Device connected')
     } catch (e) {
       const msg = (e as Error).message || 'Could not connect.'
       setErr(/unauthorized|token/i.test(msg) ? 'That API token was rejected by Apps Script.' : msg)
@@ -60,7 +61,6 @@ export function AuthScreen() {
 
   return (
     <div class="center lockscreen">
-      <div class="morph" aria-hidden="true"><i /><i /><i /></div>
       <div class="auth">
         <img class="logo still" src={logoUrl(savedLogo())} alt="" />
         <h1>Connect to Ariadne</h1>
@@ -110,17 +110,19 @@ export function AuthScreen() {
             <span id="token-help" class="hint">Stored locally on this device; never saved in GitHub.</span>
           </div>
 
-          <div style="margin: -2px 0 14px">
-            <button
-              type="button"
-              class="btn ghost sm"
-              aria-expanded={showCustomUrl}
-              aria-controls="custom-gas-url-wrap"
-              onClick={() => setShowCustomUrl(!showCustomUrl)}
-            >
-              {showCustomUrl ? 'Hide custom Apps Script URL' : 'Use a different Apps Script URL'}
-            </button>
-          </div>
+          {DEFAULT_GAS_URL && (
+            <div style="margin: -2px 0 14px">
+              <button
+                type="button"
+                class="btn ghost sm"
+                aria-expanded={showCustomUrl}
+                aria-controls="custom-gas-url-wrap"
+                onClick={() => setShowCustomUrl(!showCustomUrl)}
+              >
+                {showCustomUrl ? 'Hide custom Apps Script URL' : 'Use a different Apps Script URL'}
+              </button>
+            </div>
+          )}
 
           {showCustomUrl && (
             <div id="custom-gas-url-wrap" class="field">
@@ -134,11 +136,15 @@ export function AuthScreen() {
                 autoCorrect="off"
                 autoCapitalize="none"
                 spellcheck={false}
-                placeholder={DEFAULT_GAS_URL}
+                placeholder="https://script.google.com/macros/s/…/exec"
                 value={url}
                 onInput={(e) => setUrl((e.target as HTMLInputElement).value)}
               />
-              <span class="hint">Leave blank to use the default Ariadne Web App URL.</span>
+              <span class="hint">
+                {DEFAULT_GAS_URL
+                  ? 'Leave blank to use the configured Web App URL.'
+                  : 'Paste your deployed Apps Script Web App URL ending in /exec.'}
+              </span>
             </div>
           )}
 

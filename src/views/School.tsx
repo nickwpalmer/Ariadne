@@ -86,8 +86,10 @@ export function KeyDateSheet({
   onClose: () => void
 }) {
   const [f, setF] = useState<Partial<KeyDate> | null>(null)
+  const [confirmDelete, setConfirmDelete] = useState(false)
   useEffect(() => {
     setF(value ? { kind: 'deadline', day: today(), done: false, ...value } : null)
+    setConfirmDelete(false)
   }, [value])
 
   if (!value || !f) return <Sheet open={false} onClose={onClose}>{null}</Sheet>
@@ -174,20 +176,40 @@ export function KeyDateSheet({
       <button type="button" class="btn primary block" onClick={save}>
         Save
       </button>
-      {f.id && (
+      {f.id && !confirmDelete && (
         <button
           type="button"
           class="btn ghost danger block"
           style="margin-top:8px"
-          onClick={() => {
-            if (confirm('Delete this key date?')) {
-              dropRow('key_dates', f.id!).catch(() => {})
-              onClose()
-            }
-          }}
+          onClick={() => setConfirmDelete(true)}
         >
           <Icon name="trash" size={18} /> Delete
         </button>
+      )}
+      {f.id && confirmDelete && (
+        <div class="card" style="margin-top:10px;padding:12px;border-color:var(--danger)">
+          <p class="small" style="margin:0 0 10px">Delete this key date?</p>
+          <div class="row" style="gap:8px;justify-content:flex-end">
+            <button type="button" class="btn ghost sm" onClick={() => setConfirmDelete(false)}>Cancel</button>
+            <button
+              type="button"
+              class="btn primary sm"
+              style="background:var(--danger);color:var(--on-accent)"
+              onClick={async () => {
+                const id = f.id!
+                setConfirmDelete(false)
+                onClose()
+                try {
+                  await dropRow('key_dates', id)
+                } catch {
+                  /* toast shown */
+                }
+              }}
+            >
+              Delete
+            </button>
+          </div>
+        </div>
       )}
     </Sheet>
   )
@@ -285,9 +307,10 @@ export function SchoolPanel() {
           : null
 
   const nextClass = new Map<string, string>()
+  const nowMs = Date.now()
   for (const e of events
-    .filter((e) => e.calendar_name === 'Classes' && e.starts_at >= new Date().toISOString() && daysUntil(localDay(e.starts_at, e.all_day)) <= 7)
-    .sort((a, b) => a.starts_at.localeCompare(b.starts_at))) {
+    .filter((e) => e.calendar_name === 'Classes' && Date.parse(e.starts_at) >= nowMs && daysUntil(localDay(e.starts_at, e.all_day)) <= 7)
+    .sort((a, b) => Date.parse(a.starts_at) - Date.parse(b.starts_at))) {
     if (!nextClass.has(e.title)) nextClass.set(e.title, e.starts_at)
   }
 
@@ -407,7 +430,7 @@ export function SchoolPanel() {
                       </span>
                     )}
                     {d.canvasDay && (
-                      <div class="tiny" style="color:var(--gold)">
+                      <div class="tiny" style="color:var(--gold-text)">
                         Canvas says {fmtWeekday(d.canvasDay)} {fmtShort(d.canvasDay)}. Check which is right.
                       </div>
                     )}

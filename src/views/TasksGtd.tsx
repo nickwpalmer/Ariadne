@@ -182,8 +182,12 @@ export function WaitingView({ onOpen }: { onOpen: (t: Task) => void }) {
     if (!clean) return
     setTitle('')
     haptic()
-    await addTask({ title: clean, status: 'waiting' }).catch(() => {})
-    toast('Added to Waiting')
+    try {
+      await addTask({ title: clean, status: 'waiting' })
+      toast('Added to Waiting')
+    } catch {
+      /* error toast already shown by db.ts */
+    }
   }
 
   return (
@@ -192,6 +196,7 @@ export function WaitingView({ onOpen }: { onOpen: (t: Task) => void }) {
         <div class="add-row">
           <input
             class="input"
+            aria-label="Add waiting item"
             placeholder="Waiting on someone… (e.g. advisor reply, scholarship notice)"
             value={title}
             onInput={(e) => setTitle((e.target as HTMLInputElement).value)}
@@ -216,7 +221,7 @@ export function WaitingView({ onOpen }: { onOpen: (t: Task) => void }) {
           waiting.map((t) => {
             const area = areas.find((a) => a.id === t.area_id)
             return (
-              <div class="task" style="cursor:pointer" onClick={() => onOpen(t)}>
+              <div key={t.id} class="task">
                 <button
                   type="button"
                   class="check"
@@ -229,7 +234,12 @@ export function WaitingView({ onOpen }: { onOpen: (t: Task) => void }) {
                 >
                   <Icon name="check" size={15} stroke={3} />
                 </button>
-                <div class="grow" style="min-width:0">
+                <button
+                  type="button"
+                  class="grow"
+                  style="min-width:0;text-align:left;display:block"
+                  onClick={() => onOpen(t)}
+                >
                   <div class="t-title">{t.title}</div>
                   <div class="t-meta">
                     {area && (
@@ -239,10 +249,10 @@ export function WaitingView({ onOpen }: { onOpen: (t: Task) => void }) {
                     )}
                     {t.due_date && <span>Follow up {fmtDay(t.due_date)}</span>}
                     {t.tags?.map((tg) => (
-                      <span>{tg.startsWith('@') ? tg : `#${tg}`}</span>
+                      <span key={tg}>{tg.startsWith('@') ? tg : `#${tg}`}</span>
                     ))}
                   </div>
-                </div>
+                </button>
                 <button
                   type="button"
                   class="btn ghost sm"

@@ -28,7 +28,7 @@ function MetricMini({ m }: { m: Metric }) {
         <span>{m.name}</span>
         <span class="faint">{m.role === 'habit' ? `${c.hit}/14 days` : a != null ? `avg ${fmtValue(m, a)}` : 'nothing logged yet'}</span>
       </div>
-      {s.some((x) => x != null) && <BarChart days={days} values={s} color="var(--accent, #a98bff)" target={m.target} />}
+      {s.some((x) => x != null) && <BarChart days={days} values={s} color="var(--accent, var(--gold))" target={m.target} />}
     </div>
   )
 }
@@ -193,7 +193,7 @@ export function Breathe({ open, onClose, initialMode = 'box' }: { open: boolean;
       <div class="breathe">
         {mode === 'timer' ? (
           <div class={`med-ring ${running && !done ? 'pulse' : ''}`}>
-            <span class="med-timer" style="margin:0;color:#1d1330">{circleLabel}</span>
+            <span class="med-timer" style="margin:0;color:var(--text)">{circleLabel}</span>
           </div>
         ) : (
           <div class={circleCls}>
@@ -265,13 +265,13 @@ function Mental() {
           min={1}
           max={10}
           series={[
-            { label: 'Mood', color: '#ff8cc8', values: mood },
-            { label: 'Anxiety', color: '#8fc4ff', values: anx },
+            { label: 'Mood', color: 'var(--pink)', values: mood },
+            { label: 'Anxiety', color: 'var(--sky)', values: anx },
           ]}
         />
         <div class="legend">
-          <span><i class="dot" style="background:#ff8cc8" /> Mood</span>
-          <span><i class="dot" style="background:#8fc4ff" /> Anxiety</span>
+          <span><i class="dot" style="background:var(--pink)" /> Mood</span>
+          <span><i class="dot" style="background:var(--sky)" /> Anxiety</span>
         </div>
         {withMed != null && without != null && Math.abs(withMed - without) >= 0.3 && mood.filter((v) => v != null).length >= 10 && (
           <p class="small" style="margin-top:10px">

@@ -2,7 +2,8 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="description" content="Ariadne Bedside — calm glanceable clock, weather, schedule, and quick check-in display.">
 <meta name="color-scheme" content="dark">
 <meta name="referrer" content="no-referrer">
 <meta name="robots" content="noindex, nofollow">
@@ -45,6 +46,18 @@ html, body {
 }
 button, input { font: inherit; color: inherit; }
 button { background: none; border: 0; cursor: pointer; }
+:focus-visible { outline: 2px solid var(--gold); outline-offset: 2px; }
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}
 
 /* Subtle orthogonal labyrinth background (awake mode only) */
 #maze {
@@ -94,14 +107,12 @@ button { background: none; border: 0; cursor: pointer; }
   white-space: nowrap;
 }
 #clock {
+  margin: 0;
   font-size: 36vh;
   font-weight: 500;
   letter-spacing: -0.03em;
-  background: var(--gold-grad);
-  -webkit-background-clip: text;
-  background-clip: text;
-  color: transparent;
-  -webkit-text-fill-color: transparent;
+  color: var(--ink);
+  text-shadow: 0 2px 24px rgba(8, 16, 31, 0.45);
 }
 #ampm {
   font-size: 6.5vh;
@@ -137,6 +148,13 @@ button { background: none; border: 0; cursor: pointer; }
   background: var(--card);
   font-size: 3.8vh;
   transition: color 0.2s, border-color 0.2s;
+}
+.toolBtn svg {
+  width: 4.1vh;
+  height: 4.1vh;
+  min-width: 20px;
+  min-height: 20px;
+  display: block;
 }
 .toolBtn:active { color: var(--gold); border-color: var(--line-gold); }
 
@@ -315,6 +333,7 @@ body.night #clock {
   font-weight: 500;
   letter-spacing: -0.025em;
   background: none;
+  text-shadow: none;
   -webkit-text-fill-color: var(--gold-dim);
   color: var(--gold-dim);
 }
@@ -410,7 +429,6 @@ body.peek #shift { filter: brightness(0.76); }
   border: 1px solid var(--line);
   background: var(--card);
   color: var(--ink);
-  outline: none;
   min-width: 0;
   user-select: text;
   -webkit-user-select: text;
@@ -458,31 +476,33 @@ body.peek #shift { filter: brightness(0.76); }
   overflow-y: auto;
 }
 #setup.open { display: flex; }
-#setupHead { display: flex; align-items: center; justify-content: space-between; margin-bottom: 2vh; width: 100%; max-width: 74vw; }
-#setup h1 { font-size: 7vh; font-weight: 500; }
-#setup p { font-size: 3.8vh; color: var(--mute); margin-bottom: 2.4vh; width: 100%; max-width: 74vw; }
-#setupForm { display: flex; flex-direction: column; gap: 2vh; width: 100%; max-width: 74vw; }
-.sfield label { display: block; font-size: 3.6vh; color: var(--mute); margin-bottom: 0.8vh; }
+#setupHead { display: flex; align-items: center; justify-content: space-between; margin-bottom: 1.6vh; width: 100%; max-width: 74vw; }
+#setup h2 { font-size: 6.4vh; font-weight: 500; }
+#setup p { font-size: 3.4vh; color: var(--mute); margin-bottom: 2vh; width: 100%; max-width: 74vw; }
+#setupForm { display: flex; flex-direction: column; gap: 1.8vh; width: 100%; max-width: 74vw; }
+.srow { display: grid; grid-template-columns: 1fr 1fr; gap: 1.4vw; }
+.sfield label { display: block; font-size: 3.4vh; color: var(--mute); margin-bottom: 0.6vh; }
 .sfield input {
   width: 100%;
   min-height: 48px;
-  font-size: 4.4vh;
-  padding: 1.6vh 1.8vw;
+  font-size: 4.1vh;
+  padding: 1.4vh 1.6vw;
   border-radius: 2vh;
   border: 1px solid var(--line);
   background: var(--card);
   color: var(--ink);
-  outline: none;
   user-select: text;
   -webkit-user-select: text;
 }
 .sfield input:focus { border-color: var(--gold); }
-#setupErr { font-size: 3.8vh; color: var(--danger); min-height: 4.2vh; }
+#setupErr { font-size: 3.5vh; color: var(--danger); min-height: 3.8vh; }
 .sactions { display: flex; gap: 1.4vw; align-items: center; flex-wrap: wrap; }
-.sbtn { min-height: 48px; padding: 1.6vh 3vw; border-radius: 2.2vh; font-size: 4.4vh; font-weight: 600; }
+.sbtn { min-height: 48px; padding: 1.5vh 2.8vw; border-radius: 2.2vh; font-size: 4.2vh; font-weight: 600; }
 .sbtn.pri { background: var(--gold-grad); color: var(--gold-ink); }
 .sbtn.sec { background: var(--card); border: 1px solid var(--line); color: var(--mute); }
 .sbtn:disabled { opacity: 0.5; }
+.shint { font-size: 3.2vh; color: var(--dim); margin-left: auto; }
+.shint a { color: var(--gold); text-decoration: none; }
 </style>
 </head>
 <body>
@@ -490,14 +510,18 @@ body.peek #shift { filter: brightness(0.76); }
 <canvas id="thread" aria-hidden="true"></canvas>
 
 <div id="shift">
-  <div id="app">
+  <main id="app">
     <div id="left">
       <div>
-        <div id="clockRow"><span id="clock">--:--</span><span id="ampm"></span></div>
+        <div id="clockRow"><h1 id="clock">--:--</h1><span id="ampm"></span></div>
         <div id="dateRow">
           <div id="date"></div>
-          <button id="dimBtn" class="toolBtn" type="button" aria-label="Dim display" title="Dim display" onclick="sleepNow()">☾</button>
-          <button id="cfgBtn" class="toolBtn" type="button" aria-label="Device settings" title="Device settings" onclick="openSetup()">⚙</button>
+          <button id="dimBtn" class="toolBtn" type="button" aria-label="Dim display" title="Dim display" onclick="sleepNow()">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"/></svg>
+          </button>
+          <button id="cfgBtn" class="toolBtn" type="button" aria-label="Device settings" title="Device settings" onclick="openSetup()">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09a1.65 1.65 0 0 0-1-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09a1.65 1.65 0 0 0 1.51-1 1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
+          </button>
         </div>
       </div>
       <div id="bottomMeta">
@@ -521,49 +545,62 @@ body.peek #shift { filter: brightness(0.76); }
         <button type="button" class="btn" id="bMorning" onclick="openCk('morning')">Log Mood</button>
       </div>
     </div>
-  </div>
+  </main>
 </div>
 
 <div id="ck" role="dialog" aria-modal="true" aria-labelledby="ckQ">
   <div id="ckTop">
-    <button type="button" class="ico" aria-label="Back" onclick="back()">‹</button>
+    <button type="button" class="ico" id="ckBack" aria-label="Back" onclick="back()">‹</button>
     <div id="ckQ"></div>
     <button type="button" class="ico" id="ckClose" aria-label="Close" onclick="closeCk()">✕</button>
   </div>
   <div id="ckDots"></div>
   <div id="ckBody"></div>
 </div>
-<div id="ckMsg" role="status"><div></div><div></div></div>
+<div id="ckMsg" role="status" aria-live="polite"><div></div><div></div></div>
 
 <div id="setup" role="dialog" aria-modal="true" aria-labelledby="setupTitle">
   <div id="setupHead">
-    <h1 id="setupTitle">Connect Bedside</h1>
+    <h2 id="setupTitle">Connect Bedside</h2>
     <button type="button" class="ico" id="setupCancel" aria-label="Close setup" onclick="closeSetup()" style="display:none">✕</button>
   </div>
-  <p>Enter your personal API token once. It stays in local storage on this device.</p>
+  <p>Enter your Apps Script Web App URL and API token once. Saved in local storage on this device only.</p>
   <form id="setupForm" novalidate>
+    <div class="sfield" id="setupUrlWrap">
+      <label for="setupUrl">Apps Script Web App URL</label>
+      <input id="setupUrl" name="url" type="url" autocorrect="off" autocapitalize="none" spellcheck="false" placeholder="https://script.google.com/macros/s/.../exec" required>
+    </div>
     <div class="sfield">
       <label for="setupToken">API Token</label>
       <input id="setupToken" name="token" type="password" autocomplete="current-password" autocorrect="off" autocapitalize="none" spellcheck="false" enterkeyhint="done" placeholder="Paste API_TOKEN" required>
     </div>
-    <div class="sfield" id="setupUrlWrap" style="display:none">
-      <label for="setupUrl">Apps Script Web App URL</label>
-      <input id="setupUrl" name="url" type="url" autocorrect="off" autocapitalize="none" spellcheck="false" placeholder="https://script.google.com/macros/s/.../exec">
+    <div class="srow" id="setupWxWrap" style="display:none">
+      <div class="sfield">
+        <label for="setupLat">Weather Latitude (optional)</label>
+        <input id="setupLat" name="lat" type="number" step="any" inputmode="decimal" placeholder="e.g. 40.71">
+      </div>
+      <div class="sfield">
+        <label for="setupLon">Weather Longitude (optional)</label>
+        <input id="setupLon" name="lon" type="number" step="any" inputmode="decimal" placeholder="e.g. -74.01">
+      </div>
     </div>
     <div id="setupErr" role="alert" aria-live="polite"></div>
     <div class="sactions">
       <button type="submit" class="sbtn pri" id="setupSave">Connect</button>
-      <button type="button" class="sbtn sec" id="toggleUrlBtn" onclick="toggleUrlField()">Custom URL</button>
+      <button type="button" class="sbtn sec" id="toggleWxBtn" onclick="toggleWxFields()">Weather location</button>
+      <span class="shint"><a href="?demo=awake">Demo preview</a></span>
     </div>
   </form>
 </div>
 
 <script>
 /* ================= config (this device only; zero secrets in repo) ================= */
-var DEFAULT_GAS_URL = 'https://script.google.com/macros/s/AKfycby6JXn5Na6R7kzUXRPEctmtPmlfNuF9FnoU1CuURgR8Lv1jeL3TiS1KDMwjVrnGYHlW7g/exec';
-var LAT = 42.66, LON = -83.38;
+var DEFAULT_GAS_URL = '';
+var DEFAULT_LAT = null, DEFAULT_LON = null;
 var NIGHT_START = 22, NIGHT_END = 6;
 var EVENING_START = 18;
+var ROLLOVER_HOUR = 4;
+var RPC_TIMEOUT_MS = 25000;
 var LEAVE_BY = {'Classes':50, 'Connecteam':45, 'Work':45};
 var DUE_CALS = {};
 var BRIGHT = {day:110, night:1};
@@ -575,36 +612,123 @@ var forcedNight = DEMO_MODE === 'night';
 function ls(k,v){try{if(v===undefined)return localStorage.getItem(k)||'';if(v===null)localStorage.removeItem(k);else localStorage.setItem(k,v);return v||'';}catch(e){return ''}}
 function getToken(){return ls('bedside_token').trim()}
 function getUrl(){return ls('bedside_url').trim()||DEFAULT_GAS_URL}
+function isConfigured(){return !!(getToken()&&getUrl())}
+function getCoords(view){
+  var v=view||lastView;
+  if(v&&v.weather&&v.weather.lat!=null&&v.weather.lon!=null){
+    var vlat=Number(v.weather.lat),vlon=Number(v.weather.lon);
+    if(isFinite(vlat)&&isFinite(vlon)&&vlat>=-90&&vlat<=90&&vlon>=-180&&vlon<=180)return {lat:vlat,lon:vlon};
+  }
+  if(v&&v.prefs&&v.prefs.weather&&v.prefs.weather.lat!=null&&v.prefs.weather.lon!=null){
+    var plat=Number(v.prefs.weather.lat),plon=Number(v.prefs.weather.lon);
+    if(isFinite(plat)&&isFinite(plon)&&plat>=-90&&plat<=90&&plon>=-180&&plon<=180)return {lat:plat,lon:plon};
+  }
+  if(v&&v.lat!=null&&v.lon!=null){
+    var rlat=Number(v.lat),rlon=Number(v.lon);
+    if(isFinite(rlat)&&isFinite(rlon)&&rlat>=-90&&rlat<=90&&rlon>=-180&&rlon<=180)return {lat:rlat,lon:rlon};
+  }
+  var sLat=ls('bedside_lat').trim(),sLon=ls('bedside_lon').trim();
+  if(sLat!==''&&sLon!==''){
+    var lat=Number(sLat),lon=Number(sLon);
+    if(isFinite(lat)&&isFinite(lon)&&lat>=-90&&lat<=90&&lon>=-180&&lon<=180)return {lat:lat,lon:lon};
+  }
+  if(DEFAULT_LAT!=null&&DEFAULT_LON!=null)return {lat:DEFAULT_LAT,lon:DEFAULT_LON};
+  return null;
+}
 
 /* ================= helpers ================= */
 function $(id){return document.getElementById(id)}
 function pad(n){return (n<10?'0':'')+n}
 function hm(d){var h=d.getHours();return (h%12||12)+':'+pad(d.getMinutes())+' '+(h>=12?'PM':'AM')}
 function sameDay(a,b){return a.getFullYear()===b.getFullYear()&&a.getMonth()===b.getMonth()&&a.getDate()===b.getDate()}
-function esc(s){return String(s==null?'':s).replace(/[&<>"]/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]})}
+function esc(s){return String(s==null?'':s).replace(/[&<>"']/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]})}
 function until(ms){var m=Math.round(ms/60000);if(m<1)return 'now';if(m<60)return 'in '+m+'m';var h=Math.floor(m/60),r=m%60;return 'in '+h+'h'+(r?' '+r+'m':'')}
 function period(h){return (h>=NIGHT_START||h<NIGHT_END)?'night':h<11?'morning':h<EVENING_START?'day':'evening'}
+function localDayKey(d){
+  try{
+    var parts=new Intl.DateTimeFormat('en-US',{timeZone:'America/Detroit',year:'numeric',month:'2-digit',day:'2-digit'}).formatToParts(d);
+    var map={};
+    for(var i=0;i<parts.length;i++)map[parts[i].type]=parts[i].value;
+    if(map.year&&map.month&&map.day)return map.year+'-'+map.month+'-'+map.day;
+  }catch(e){}
+  return d.getFullYear()+'-'+pad(d.getMonth()+1)+'-'+pad(d.getDate());
+}
+function detroitHour(d){
+  try{
+    var h=new Intl.DateTimeFormat('en-US',{timeZone:'America/Detroit',hour:'2-digit',hourCycle:'h23'}).format(d);
+    var n=parseInt(h,10);
+    if(isFinite(n))return n%24;
+  }catch(e){}
+  return d.getHours();
+}
+function checkinDayKey(now){
+  var d=now||new Date();
+  var base=detroitHour(d)<ROLLOVER_HOUR?new Date(d.getTime()-864e5):d;
+  return localDayKey(base);
+}
+
+function fetchWithTimeout(url,opts,ms,readBody){
+  var timeout=ms||RPC_TIMEOUT_MS;
+  var hasAbort=typeof AbortController==='function';
+  var ctrl=hasAbort?new AbortController():null;
+  var done=false;
+  var timedOut=false;
+  return new Promise(function(resolve,reject){
+    var tid=setTimeout(function(){
+      if(done)return;
+      done=true;
+      timedOut=true;
+      if(ctrl){try{ctrl.abort();}catch(e){}}
+      reject(new Error('Request timed out'));
+    },timeout);
+    var nextOpts=ctrl?Object.assign({},opts||{},{signal:ctrl.signal}):(opts||{});
+    fetch(url,nextOpts).then(function(r){
+      return readBody?readBody(r):r;
+    }).then(function(res){
+      if(!done){done=true;clearTimeout(tid);resolve(res);}
+    },function(err){
+      if(!done){
+        done=true;
+        clearTimeout(tid);
+        if(timedOut||(err&&err.name==='AbortError'))reject(new Error('Request timed out'));
+        else reject(err);
+      }
+    });
+  });
+}
+
+function validateBedsideUrl(url){
+  var raw=String(url||'').trim();
+  if(!raw)return {ok:false,error:'Please enter your Apps Script Web App URL.'};
+  var parsed;
+  try{parsed=new URL(raw);}catch(e){return {ok:false,error:'Enter a valid https:// Web App URL.'};}
+  if(parsed.protocol!=='https:')return {ok:false,error:'URL must start with https://'};
+  if(parsed.username||parsed.password)return {ok:false,error:'Web App URL must not include embedded credentials.'};
+  return {ok:true,url:raw};
+}
 
 function rpcWith(url,token,action,payload){
+  var check=validateBedsideUrl(url);
+  if(!check.ok)return Promise.reject(new Error(check.error));
   var body=Object.assign({token:token,action:action},payload||{});
-  return fetch(url,{
+  return fetchWithTimeout(check.url,{
     method:'POST',
     redirect:'follow',
     headers:{'Content-Type':'text/plain;charset=utf-8'},
     body:JSON.stringify(body)
-  }).then(function(r){
-    return r.text().then(function(txt){
-      var j;
-      try{j=JSON.parse(txt);}catch(e){throw new Error(r.ok?'Invalid response':'HTTP '+r.status);}
-      if(!r.ok||(j&&j.ok===false))throw new Error((j&&j.error)||('HTTP '+r.status));
-      return j;
-    });
+  },RPC_TIMEOUT_MS,function(r){
+    return r.text().then(function(txt){return {ok:r.ok,status:r.status,txt:txt};});
+  }).then(function(res){
+    var j;
+    try{j=JSON.parse(res.txt);}catch(e){throw new Error(res.ok?'Invalid response':'HTTP '+res.status);}
+    if(!res.ok||(j&&j.ok===false))throw new Error((j&&j.error)||('HTTP '+res.status));
+    return j;
   });
 }
 function rpc(action,payload){return rpcWith(getUrl(),getToken(),action,payload);}
 
 /* ================= Calligraphic Gold Thread Canvas (lightweight for Silk browser) ================= */
-var cv=$('thread'),ctx=cv.getContext('2d'),CW=960,CH=480,CDPR=1,tClock=0,lastDraw=0,isNightDraw=true,blendNight=1;
+var cv=$('thread'),ctx=cv.getContext('2d'),CW=960,CH=480,CDPR=1,tClock=0,lastDraw=0,isNightDraw=true,blendNight=1,rafId=null;
 var reduced=window.matchMedia&&window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 function sizeThread(){
   CW=Math.max(320,window.innerWidth||960);
@@ -614,7 +738,7 @@ function sizeThread(){
   cv.height=Math.round(CH*CDPR);
   ctx.setTransform(CDPR,0,0,CDPR,0,0);
 }
-window.addEventListener('resize',function(){sizeThread();drawThread(performance.now());});
+window.addEventListener('resize',function(){sizeThread();fitClock();drawThread(performance.now(),true);});
 function cubic(p0,p1,p2,p3,t){
   var m=1-t,a=m*m*m,b=3*m*m*t,c=3*m*t*t,d=t*t*t;
   return {x:a*p0.x+b*p1.x+c*p2.x+d*p3.x,y:a*p0.y+b*p1.y+c*p2.y+d*p3.y};
@@ -648,10 +772,11 @@ function trace(pts){
   }
   ctx.lineTo(pts[pts.length-1].x,pts[pts.length-1].y);
 }
-function drawThread(now){
+function drawThread(now,force){
   if(document.hidden)return;
-  if(now-lastDraw<33&&!reduced)return; // cap ~30fps for Silk CPU comfort
-  var dt=Math.min(0.08,(now-lastDraw)/1000||0.033);
+  if(!force&&now-lastDraw<33&&!reduced)return; // cap ~30fps for Silk CPU comfort
+  var dt=Math.min(0.08,lastDraw?(now-lastDraw)/1000:0.033);
+  if(dt<0)dt=0.033;
   lastDraw=now;
   if(!reduced)tClock+=dt;
   var target=isNightDraw?1:0;
@@ -675,12 +800,15 @@ function drawThread(now){
   g.addColorStop(0.62,'#d99e28');
   g.addColorStop(1,'#a86c10');
 
+  /* Layered semi-transparent wide strokes for crisp universal glow without ctx.filter blur */
   ctx.save();
   ctx.lineCap='round';ctx.lineJoin='round';
-  ctx.globalAlpha=0.22*dim;
-  ctx.strokeStyle='#ebc052';ctx.lineWidth=lw*1.38;
-  ctx.filter='blur(14px)';
-  trace(pts);ctx.stroke();
+  ctx.strokeStyle='#ebc052';
+  trace(pts);
+  ctx.globalAlpha=0.05*dim;ctx.lineWidth=lw*1.92;ctx.stroke();
+  ctx.globalAlpha=0.08*dim;ctx.lineWidth=lw*1.62;ctx.stroke();
+  ctx.globalAlpha=0.11*dim;ctx.lineWidth=lw*1.38;ctx.stroke();
+  ctx.globalAlpha=0.13*dim;ctx.lineWidth=lw*1.18;ctx.stroke();
   ctx.restore();
 
   ctx.save();
@@ -700,45 +828,139 @@ function drawThread(now){
   trace(pts);ctx.stroke();
   ctx.restore();
 }
-function loop(now){
-  drawThread(now);
-  if(!reduced)requestAnimationFrame(loop);
+function stopLoop(){
+  if(rafId!==null){cancelAnimationFrame(rafId);rafId=null;}
 }
+function startLoop(){
+  if(reduced||document.hidden||rafId!==null)return;
+  rafId=requestAnimationFrame(loop);
+}
+function loop(now){
+  if(document.hidden||reduced){rafId=null;return;}
+  drawThread(now,false);
+  rafId=requestAnimationFrame(loop);
+}
+document.addEventListener('visibilitychange',function(){
+  if(document.hidden){
+    stopLoop();
+  }else{
+    lastDraw=0;
+    drawThread(performance.now(),true);
+    startLoop();
+  }
+});
+
+/* ================= modal accessibility (Escape, initial focus, focus trap, restore) ================= */
+var activeModalTrigger=null;
+function activeDialog(){
+  if($('setup').classList.contains('open'))return $('setup');
+  if($('ck').classList.contains('open'))return $('ck');
+  return null;
+}
+function getFocusable(el){
+  var nodes=el.querySelectorAll('button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), a[href], [tabindex]:not([tabindex="-1"])');
+  var out=[];
+  for(var i=0;i<nodes.length;i++){
+    if(nodes[i].offsetParent!==null)out.push(nodes[i]);
+  }
+  return out;
+}
+function captureTrigger(){
+  if(!activeDialog())activeModalTrigger=document.activeElement;
+}
+function focusInto(dlg,preferredId){
+  var target=preferredId?$(preferredId):null;
+  if(target&&target.offsetParent!==null&&!target.disabled){try{target.focus();}catch(e){}return;}
+  var f=getFocusable(dlg);
+  if(f.length){try{f[0].focus();}catch(e){}}
+}
+function restoreFocus(){
+  if(activeDialog())return;
+  var t=activeModalTrigger;
+  activeModalTrigger=null;
+  if(t&&typeof t.focus==='function'){try{t.focus();}catch(e){}}
+}
+document.addEventListener('keydown',function(ev){
+  var dlg=activeDialog();
+  if(!dlg)return;
+  if(ev.key==='Escape'||ev.keyCode===27){
+    ev.preventDefault();
+    if(dlg.id==='ck')closeCk();
+    else if(dlg.id==='setup')closeSetup();
+    return;
+  }
+  if(ev.key==='Tab'||ev.keyCode===9){
+    var f=getFocusable(dlg);
+    if(!f.length){ev.preventDefault();return;}
+    var first=f[0],last=f[f.length-1];
+    if(ev.shiftKey){
+      if(document.activeElement===first||!dlg.contains(document.activeElement)){
+        ev.preventDefault();last.focus();
+      }
+    }else{
+      if(document.activeElement===last||!dlg.contains(document.activeElement)){
+        ev.preventDefault();first.focus();
+      }
+    }
+  }
+});
 
 /* ================= setup overlay ================= */
 function openSetup(){
+  captureTrigger();
+  $('setupUrl').value=ls('bedside_url')||DEFAULT_GAS_URL;
   $('setupToken').value=getToken();
-  $('setupUrl').value=ls('bedside_url');
+  $('setupLat').value=ls('bedside_lat');
+  $('setupLon').value=ls('bedside_lon');
+  var hasWx=!!(ls('bedside_lat')||ls('bedside_lon'));
+  $('setupWxWrap').style.display=hasWx?'grid':'none';
+  $('toggleWxBtn').textContent=hasWx?'Hide location':'Weather location';
   $('setupErr').textContent='';
-  $('setupCancel').style.display=getToken()?'flex':'none';
+  $('setupCancel').style.display=isConfigured()?'flex':'none';
   $('setup').classList.add('open');
   tick();
+  focusInto($('setup'),$('setupUrl').value?'setupToken':'setupUrl');
 }
 function closeSetup(){
-  if(!getToken())return;
+  if(!isConfigured())return;
   $('setup').classList.remove('open');
   tick();
+  restoreFocus();
 }
-function toggleUrlField(){
-  var w=$('setupUrlWrap');
+function toggleWxFields(){
+  var w=$('setupWxWrap');
   var show=w.style.display==='none';
-  w.style.display=show?'':'none';
-  $('toggleUrlBtn').textContent=show?'Hide custom URL':'Custom URL';
+  w.style.display=show?'grid':'none';
+  $('toggleWxBtn').textContent=show?'Hide location':'Weather location';
 }
 $('setupForm').addEventListener('submit',function(ev){
   ev.preventDefault();
-  var tok=$('setupToken').value.trim();
   var u=$('setupUrl').value.trim();
+  var tok=$('setupToken').value.trim();
+  var latRaw=$('setupLat').value.trim();
+  var lonRaw=$('setupLon').value.trim();
   var target=u||DEFAULT_GAS_URL;
+  var urlCheck=validateBedsideUrl(target);
+  if(!urlCheck.ok){$('setupErr').textContent=urlCheck.error;$('setupUrl').focus();return;}
   if(!tok){$('setupErr').textContent='Please enter your API token.';$('setupToken').focus();return;}
-  if(!/^https:\/\//i.test(target)){$('setupErr').textContent='URL must start with https://';return;}
+  var saveLat='',saveLon='';
+  if(latRaw!==''||lonRaw!==''){
+    var latN=Number(latRaw),lonN=Number(lonRaw);
+    if(latRaw===''||lonRaw===''||!isFinite(latN)||!isFinite(lonN)||latN<-90||latN>90||lonN<-180||lonN>180){
+      $('setupErr').textContent='Enter valid latitude (-90..90) and longitude (-180..180), or leave both blank.';
+      return;
+    }
+    saveLat=String(latN);saveLon=String(lonN);
+  }
   $('setupErr').textContent='';
   $('setupSave').disabled=true;$('setupSave').textContent='Connecting…';
   rpcWith(target,tok,'bedside_view',{}).then(function(v){
     ls('bedside_token',tok);
-    if(u&&u!==DEFAULT_GAS_URL)ls('bedside_url',u); else ls('bedside_url',null);
-    lastView=v;render(v);
-    $('setup').classList.remove('open');tick();
+    ls('bedside_url',u);
+    if(saveLat&&saveLon){ls('bedside_lat',saveLat);ls('bedside_lon',saveLon);}
+    else{ls('bedside_lat',null);ls('bedside_lon',null);}
+    lastView=v;render(v);loadWeather(v);
+    $('setup').classList.remove('open');tick();restoreFocus();
   }).catch(function(err){
     $('setupErr').textContent=err&&err.message?err.message:'Could not connect.';
   }).finally(function(){
@@ -769,7 +991,7 @@ function tick(){
   document.documentElement.className=night?'night':'';
   setBright(night?BRIGHT.night:BRIGHT.day);
   var fk=$('clock').textContent+document.body.className;if(fk!==lastFit){lastFit=fk;fitClock();}
-  if(reduced)drawThread(performance.now());
+  if(reduced)drawThread(performance.now(),true);
   if(now.getSeconds()===0){
     $('shift').style.transform='translate('+(Math.round(Math.random()*10)-5)+'px,'+(Math.round(Math.random()*6)-3)+'px)';
     if(lastView)render(lastView);
@@ -798,18 +1020,33 @@ var WMO={0:['☀️','Clear'],1:['🌤','Mostly clear'],2:['⛅','Partly cloudy'
  71:['🌨','Light snow'],73:['🌨','Snow'],75:['❄️','Heavy snow'],77:['🌨','Snow'],80:['🌦','Showers'],81:['🌧','Showers'],82:['⛈','Downpours'],
  85:['🌨','Snow showers'],86:['❄️','Snow showers'],95:['⛈','Storms'],96:['⛈','Storms'],99:['⛈','Storms']};
 function precipWord(code){return code>=71&&code<=86&&code!==80&&code!==81&&code!==82?'snow':'rain'}
-function loadWeather(){
+function loadWeather(view){
+  var wx=$('wx');
   if(DEMO_MODE){
+    wx.style.display='flex';
     $('wxIcon').textContent='🌤';
     $('wxTemp').textContent='34°';
     $('wxMeta').innerHTML='Tonight<br><b>38° / 26°</b>';
     return;
   }
-  var u='https://api.open-meteo.com/v1/forecast?latitude='+LAT+'&longitude='+LON+
+  var coords=getCoords(view);
+  if(!coords){
+    wx.style.display='none';
+    $('wxIcon').textContent='';
+    $('wxTemp').textContent='--';
+    $('wxMeta').textContent='';
+    return;
+  }
+  wx.style.display='flex';
+  var tz=(view&&view.tz)||(lastView&&lastView.tz)||'America/Detroit';
+  var u='https://api.open-meteo.com/v1/forecast?latitude='+encodeURIComponent(coords.lat)+'&longitude='+encodeURIComponent(coords.lon)+
     '&current=temperature_2m,weather_code'+
     '&daily=weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max'+
-    '&temperature_unit=fahrenheit&timezone=America%2FDetroit&forecast_days=2';
-  fetch(u).then(function(r){return r.json()}).then(function(w){
+    '&temperature_unit=fahrenheit&timezone='+encodeURIComponent(tz)+'&forecast_days=2';
+  fetchWithTimeout(u,{},15000,function(r){
+    if(!r.ok)throw new Error('HTTP '+r.status);
+    return r.json();
+  }).then(function(w){
     var c=w.current,d=w.daily,i=new Date().getHours()>=EVENING_START?1:0;
     var wc=WMO[c.weather_code]||['·',''],pp=d.precipitation_probability_max[i];
     $('wxIcon').textContent=wc[0];
@@ -822,7 +1059,7 @@ function loadWeather(){
 /* ================= agenda ================= */
 function parseView(v){
   var now=new Date(),base=new Date(now);
-  if(now.getHours()<5) base=new Date(now.getTime()-864e5);
+  if(now.getHours()<ROLLOVER_HOUR) base=new Date(now.getTime()-864e5);
   var tmr=new Date(base.getTime()+864e5),out={today:[],tomorrow:[],dueToday:[],dueTomorrow:[]};
   (v.events||[]).forEach(function(e){
     var st=e.start||e.starts_at,enIso=e.end||e.ends_at,cal=e.cal||e.calendar_name||'';
@@ -873,10 +1110,15 @@ function render(v){
   var rd=$('ready');
   if(rd&&v&&v.readiness&&(v.readiness.recovery_index!=null||v.readiness.sleep_hours!=null)){
     var R=v.readiness,bits=[];
-    if(R.sleep_hours!=null) bits.push(Math.floor(R.sleep_hours)+'h '+Math.round((R.sleep_hours%1)*60)+'m slept');
-    if(R.recovery_index!=null) bits.push(Math.round(R.recovery_index)+'% ready');
-    rd.style.display='inline-flex';
-    rd.textContent=bits.join(' · ');
+    if(R.sleep_hours!=null&&isFinite(R.sleep_hours)&&R.sleep_hours>=0){
+      var totalMins=Math.round(R.sleep_hours*60);
+      bits.push(Math.floor(totalMins/60)+'h '+(totalMins%60)+'m slept');
+    }
+    if(R.recovery_index!=null&&isFinite(R.recovery_index)) bits.push(Math.round(R.recovery_index)+'% ready');
+    if(bits.length){
+      rd.style.display='inline-flex';
+      rd.textContent=bits.join(' · ');
+    }else{ rd.style.display='none'; }
   }else if(rd){ rd.style.display='none'; }
 
   var lookAhead=(p==='evening'||p==='night'||A.today.length===0);
@@ -910,19 +1152,19 @@ function render(v){
   while(nx.scrollHeight>nx.clientHeight+1&&th.lastElementChild){th.removeChild(th.lastElementChild);}
 
   var ci=checkinStatus(v);
-  var isNightWindow=hr>=18||hr<5||forcedAwake;
+  var isNightWindow=hr>=EVENING_START||hr<ROLLOVER_HOUR||forcedAwake;
   var bN=$('bNight'),bM=$('bMorning');
   bN.textContent=ci.night?'Nightly Check-In ✓':'Nightly Check-In';
   bN.className='btn'+(ci.night?' done':(isNightWindow?' due':''));
-  bM.textContent='Log Mood';
-  bM.className='btn'+(!isNightWindow&&!ci.morning?' due':'');
+  bM.textContent=ci.morning?'Log Mood ✓':'Log Mood';
+  bM.className='btn'+(ci.morning?' done':(!isNightWindow?' due':''));
 }
 
 function demoView(){
   var tmr=new Date(Date.now()+864e5);
   var mk=function(h,m){var d=new Date(tmr);d.setHours(h,m,0,0);return d.toISOString();};
   return {
-    day:new Date().toISOString().slice(0,10),
+    day:checkinDayKey(new Date()),
     events:[
       {title:'Morning Shift',start:mk(9,0),end:mk(13,0),cal:'Work'},
       {title:'Seminar',start:mk(13,30),end:mk(15,0),cal:'Classes'}
@@ -935,8 +1177,12 @@ function demoView(){
 
 function loadView(){
   if(DEMO_MODE){lastView=demoView();render(lastView);return;}
-  if(!getToken()){openSetup();return;}
-  rpc('bedside_view',{}).then(function(v){lastView=v;render(v);})
+  if(!isConfigured()){openSetup();return;}
+  rpc('bedside_view',{}).then(function(v){
+    var hadCoords=!!getCoords(lastView);
+    lastView=v;render(v);
+    if(!hadCoords&&getCoords(v))loadWeather(v);
+  })
   .catch(function(e){
     if(/unauthorized|token/i.test(e.message||'')){openSetup();$('setupErr').textContent=e.message;return;}
     if(!lastView){$('nLabel').textContent='Offline';$('nTitle').textContent='Reconnecting…';$('nWhen').textContent=e.message||'';}
@@ -948,29 +1194,51 @@ var FORMS={
   morning:[['mood','Mood right now?','scale','low','great'],['energy','Energy?','scale','drained','charged'],['stress','Stress?','scale','calm','maxed'],['focus','Focus?','scale','scattered','locked in']],
   night:[['mood','Mood today?','scale','low','great'],['energy','Energy now?','scale','drained','charged'],['stress','Stress today?','scale','calm','maxed'],['focus','Focus today?','scale','scattered','locked in'],['win','One win today','text'],['tomorrow','Tomorrow I want to…','text']]
 };
-var kind=null,step=0,vals={};
+var kind=null,step=0,vals={},ckTimer=null,msgTimer=null;
+function clearCkTimer(){if(ckTimer!==null){clearTimeout(ckTimer);ckTimer=null;}}
 function openCk(k){
-  if(!DEMO_MODE&&!getToken()){openSetup();return;}
+  if(!FORMS[k])return;
+  if(!DEMO_MODE&&!isConfigured()){openSetup();return;}
+  clearCkTimer();
+  captureTrigger();
   kind=k;step=0;vals={};$('ck').classList.add('open');show();tick();
+  focusInto($('ck'),'ckClose');
 }
-function closeCk(){$('ck').classList.remove('open');kind=null;tick();}
-function back(){if(step>0){step--;show();}else closeCk();}
+function closeCk(){
+  clearCkTimer();
+  $('ck').classList.remove('open');
+  kind=null;
+  tick();
+  restoreFocus();
+}
+function back(){
+  clearCkTimer();
+  if(!kind||!FORMS[kind]){closeCk();return;}
+  if(step>0){step--;show();}else closeCk();
+}
 function answered(){for(var k in vals)if(vals[k]!=='')return true;return false}
 function show(){
+  if(!kind||!FORMS[kind]||!FORMS[kind][step])return;
   var f=FORMS[kind],q=f[step],d='';
   $('ckQ').textContent=q[1];
   f.forEach(function(x,i){d+='<i class="'+(i===step?'on':(vals[x[0]]?'done':''))+'"></i>';});
   $('ckDots').innerHTML=d;
   if(q[2]==='scale'){
     var h='<div style="display:flex;flex-direction:column;height:100%"><div class="grid10" style="flex:1">';
-    for(var i=1;i<=10;i++)h+='<button type="button" data-v="'+i+'"'+(vals[q[0]]==i?' class="on"':'')+'>'+i+'</button>';
-    h+='</div><div class="hint"><span>1 · '+q[3]+'</span><span>'+(answered()?'Tap ✓ to save':'')+'</span><span>'+q[4]+' · 10</span></div></div>';
+    for(var i=1;i<=10;i++){
+      var isOn=vals[q[0]]==i;
+      h+='<button type="button" data-v="'+i+'" aria-pressed="'+(isOn?'true':'false')+'"'+(isOn?' class="on"':'')+'>'+i+'</button>';
+    }
+    h+='</div><div class="hint"><span>1 · '+esc(q[3])+'</span><span>'+(answered()?'Tap ✓ to save':'')+'</span><span>'+esc(q[4])+' · 10</span></div></div>';
     $('ckBody').innerHTML=h;
   }else{
     var last=step===f.length-1;
-    $('ckBody').innerHTML='<div class="txt"><input id="ckIn" maxlength="300" autocomplete="off" value="'+esc(vals[q[0]]||'')+'">'+
+    $('ckBody').innerHTML='<div class="txt"><label class="sr-only" for="ckIn">'+esc(q[1])+'</label>'+
+      '<input id="ckIn" type="text" maxlength="300" autocomplete="off" aria-label="'+esc(q[1])+'" value="'+esc(vals[q[0]]||'')+'">'+
       '<button type="button" class="go" onclick="textNext()">'+(last?'Save ✓':'Next ›')+'</button></div>'+
       '<div class="hint"><span>Optional</span><button type="button" onclick="skipText()" style="color:var(--mute);font-size:inherit">Skip ›</button></div>';
+    var inp=$('ckIn');
+    if(inp){try{inp.focus();}catch(e){}}
   }
   var c=$('ckClose');
   c.textContent=answered()?'✓':'✕';
@@ -978,23 +1246,49 @@ function show(){
   c.onclick=answered()?save:closeCk;
 }
 $('ckBody').addEventListener('click',function(ev){
-  var b=ev.target.closest?ev.target.closest('button[data-v]'):null;
-  if(!b)return;
-  var q=FORMS[kind][step];vals[q[0]]=b.dataset.v;
-  Array.prototype.forEach.call(b.parentNode.children,function(c){c.classList.toggle('on',c===b);});
-  setTimeout(function(){if(step<FORMS[kind].length-1){step++;show();}else save();},220);
+  var b=ev&&ev.target&&typeof ev.target.closest==='function'?ev.target.closest('button[data-v]'):null;
+  if(!b||!kind||!FORMS[kind]||!FORMS[kind][step])return;
+  clearCkTimer();
+  var q=FORMS[kind][step];
+  vals[q[0]]=b.dataset.v;
+  Array.prototype.forEach.call(b.parentNode.children,function(c){
+    var on=c===b;
+    c.classList.toggle('on',on);
+    c.setAttribute('aria-pressed',on?'true':'false');
+  });
+  var activeKind=kind,activeStep=step;
+  ckTimer=setTimeout(function(){
+    ckTimer=null;
+    if(!kind||!FORMS[kind]||kind!==activeKind||step!==activeStep)return;
+    if(step<FORMS[kind].length-1){step++;show();}else save();
+  },220);
 });
-function textNext(){var q=FORMS[kind][step];vals[q[0]]=$('ckIn').value;if(step===FORMS[kind].length-1)save();else{step++;show();}}
-function skipText(){if(step===FORMS[kind].length-1)save();else{step++;show();}}
-function msg(icon,text,ms){var m=$('ckMsg');m.children[0].textContent=icon;m.children[1].textContent=text;m.classList.add('show');setTimeout(function(){m.classList.remove('show')},ms)}
+function textNext(){
+  clearCkTimer();
+  if(!kind||!FORMS[kind]||!FORMS[kind][step])return;
+  var q=FORMS[kind][step],inp=$('ckIn');
+  vals[q[0]]=inp?inp.value:'';
+  if(step===FORMS[kind].length-1)save();else{step++;show();}
+}
+function skipText(){
+  clearCkTimer();
+  if(!kind||!FORMS[kind])return;
+  if(step===FORMS[kind].length-1)save();else{step++;show();}
+}
+function msg(icon,text,ms){
+  if(msgTimer!==null){clearTimeout(msgTimer);msgTimer=null;}
+  var m=$('ckMsg');m.children[0].textContent=icon;m.children[1].textContent=text;m.classList.add('show');
+  msgTimer=setTimeout(function(){msgTimer=null;m.classList.remove('show');},ms);
+}
 function save(){
-  if(!kind)return;
+  clearCkTimer();
+  if(!kind||!FORMS[kind])return;
   if(!answered()){closeCk();return;}
   if(DEMO_MODE){closeCk();msg('☾','Saved',1500);return;}
-  var k=kind;
-  rpc('bedside_checkin',{kind:k,vals:vals}).then(function(){
+  var k=kind,payloadVals=Object.assign({},vals);
+  rpc('bedside_checkin',{kind:k,vals:payloadVals}).then(function(){
     closeCk();msg(k==='morning'?'✦':'☾',k==='morning'?'Logged':'Sleep well',2000);loadView();
-  }).catch(function(e){msg('⚠','Not saved: '+e.message,3200);});
+  }).catch(function(e){msg('⚠','Not saved: '+(e&&e.message?e.message:'Error'),3200);});
 }
 
 /* ================= daily 4 AM OTA reload ================= */
@@ -1002,20 +1296,20 @@ var reloadedToday='';
 setInterval(function(){
   if(DEMO_MODE)return;
   var d=new Date(),key=d.getFullYear()+'-'+d.getMonth()+'-'+d.getDate();
-  if(d.getHours()===4&&d.getMinutes()===0&&reloadedToday!==key){reloadedToday=key;location.reload();}
+  if(d.getHours()===ROLLOVER_HOUR&&d.getMinutes()===0&&reloadedToday!==key){reloadedToday=key;location.reload();}
 },15000);
 
 /* ================= start ================= */
 sizeThread();
 tick();
-loadWeather();
+loadWeather(lastView);
 loadView();
-drawThread(performance.now());
-if(!reduced)requestAnimationFrame(loop);
+drawThread(performance.now(),true);
+startLoop();
 setInterval(tick,1000);
 if(!DEMO_MODE){
   setInterval(loadView,5*60*1000);
-  setInterval(loadWeather,30*60*1000);
+  setInterval(function(){loadWeather(lastView);},30*60*1000);
 }
 </script>
 </body>

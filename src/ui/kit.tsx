@@ -1,18 +1,22 @@
 import { createPortal } from 'preact/compat'
 import type { ComponentChildren } from 'preact'
-import { useEffect, useState, useRef } from 'preact/hooks'
+import { useEffect, useId, useState, useRef } from 'preact/hooks'
 import { useStore, setState } from '../lib/store'
 import { Icon } from './icons'
 import { goBack, isTabRoot, parentOf, replaceRoute } from '../lib/nav'
 import { haptic } from '../lib/haptics'
 import { setThreadModal } from '../thread/store'
 
-/** Bottom sheet on phones, centered card on wide screens. Esc closes. */
+const FOCUSABLE = 'a[href], button:not([disabled]), textarea:not([disabled]), input:not([disabled]), select:not([disabled]), [tabindex]:not([tabindex="-1"])'
+
+/** Bottom sheet on phones, centered card on wide screens. Esc closes, Tab trapped inside, focus restored on close. */
 export function Sheet({ open, onClose, children, title, wide, drawer, threadFlourish }: { open: boolean; onClose: () => void; children: ComponentChildren; title?: string; wide?: boolean; drawer?: boolean; threadFlourish?: boolean }) {
   const [shown, setShown] = useState(open)
   const [leaving, setLeaving] = useState(false)
   const sheetRef = useRef<HTMLDivElement>(null)
   const prevFocusRef = useRef<HTMLElement | null>(null)
+  const onCloseRef = useRef(onClose)
+  onCloseRef.current = onClose
   const modalKey = title || 'modal'
   useEffect(() => {
     if (open) {
@@ -24,8 +28,9 @@ export function Sheet({ open, onClose, children, title, wide, drawer, threadFlou
       const t = setTimeout(() => {
         setShown(false)
         setLeaving(false)
-        prevFocusRef.current?.focus?.()
+        const prev = prevFocusRef.current
         prevFocusRef.current = null
+        if (prev && prev.isConnected) prev.focus?.()
       }, 200)
       return () => clearTimeout(t)
     }
@@ -38,10 +43,56 @@ export function Sheet({ open, onClose, children, title, wide, drawer, threadFlou
     return () => setThreadModal(null)
   }, [open, threadFlourish, shown, modalKey])
   useEffect(() => {
+    if (!open || !shown) return
+    const raf = requestAnimationFrame(() => {
+      const root = sheetRef.current
+      if (!root) return
+      if (root.contains(document.activeElement)) return
+      const target =
+        root.querySelector<HTMLElement>('[autofocus]') ||
+        root.querySelector<HTMLElement>(FOCUSABLE) ||
+        root
+      target.focus()
+    })
+    return () => cancelAnimationFrame(raf)
+  }, [open, shown])
+  useEffect(() => {
     if (!open) return
-    const f = (e: KeyboardEvent) => { if (e.key === 'Escape') onClose() }
-    addEventListener('keydown', f); document.body.classList.add('noscroll')
-    return () => { removeEventListener('keydown', f); document.body.classList.remove('noscroll') }
+    const f = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        e.stopPropagation()
+        onCloseRef.current()
+        return
+      }
+      if (e.key === 'Tab') {
+        const root = sheetRef.current
+        if (!root) return
+        const items = [...root.querySelectorAll<HTMLElement>(FOCUSABLE)].filter((el) => el.offsetParent !== null)
+        if (!items.length) {
+          e.preventDefault()
+          root.focus()
+          return
+        }
+        const first = items[0]
+        const last = items[items.length - 1]
+        const active = document.activeElement as HTMLElement | null
+        if (e.shiftKey) {
+          if (!active || !root.contains(active) || active === first) {
+            e.preventDefault()
+            last.focus()
+          }
+        } else if (!active || !root.contains(active) || active === last) {
+          e.preventDefault()
+          first.focus()
+        }
+      }
+    }
+    addEventListener('keydown', f)
+    document.body.classList.add('noscroll')
+    return () => {
+      removeEventListener('keydown', f)
+      document.body.classList.remove('noscroll')
+    }
   }, [open])
   // Swipe down from the top of the sheet to close it, like a native sheet.
   const drag = useRef<{ y: number; dy: number; el: HTMLElement } | null>(null)
@@ -60,16 +111,16 @@ export function Sheet({ open, onClose, children, title, wide, drawer, threadFlou
   const onTouchEnd = () => {
     const d = drag.current; drag.current = null; if (!d) return
     d.el.style.transition = ''; d.el.style.transform = ''
-    if (d.dy > 110) onClose()
+    if (d.dy > 110) onCloseRef.current()
   }
   if (!shown) return null
   // Portal to <body>: an animated ancestor (the page-enter transform) would otherwise trap position:fixed.
   return createPortal(
     <>
-      <div class={`scrim ${leaving ? 'out' : ''}`} onClick={onClose} />
-      <div ref={sheetRef} class={`sheet ${wide ? 'wide' : ''} ${drawer ? 'drawer' : ''} ${threadFlourish ? 'thread-flourish' : ''} ${leaving ? 'out' : ''}`} role="dialog" aria-modal="true" aria-label={title || 'Dialog'} onTouchStart={onTouchStart} onTouchMove={onTouchMove} onTouchEnd={onTouchEnd}>
+      <div class={`scrim ${leaving ? 'out' : ''}`} onClick={() => onCloseRef.current()} />
+      <div ref={sheetRef} tabIndex={-1} class={`sheet ${wide ? 'wide' : ''} ${drawer ? 'drawer' : ''} ${threadFlourish ? 'thread-flourish' : ''} ${leaving ? 'out' : ''}`} role="dialog" aria-modal="true" aria-label={title || 'Dialog'} onTouchStart={onTouchStart} onTouchMove={onTouchMove} onTouchEnd={onTouchEnd}>
         <div class="grabber" />
-        {title && <div class="sheet-h"><h2>{title}</h2><button type="button" class="icon-btn sm" aria-label="Close" onClick={onClose}><Icon name="x" size={18} /></button></div>}
+        {title && <div class="sheet-h"><h2>{title}</h2><button type="button" class="icon-btn sm" aria-label="Close" onClick={() => onCloseRef.current()}><Icon name="x" size={18} /></button></div>}
         {children}
       </div>
     </>,
@@ -80,9 +131,9 @@ export function Sheet({ open, onClose, children, title, wide, drawer, threadFlou
 export function ScalePicker({ value, onChange, low = 'Low', high = 'High', tone = 'warm' }: { value: number | null; onChange: (v: number) => void; low?: string; high?: string; tone?: 'warm' | 'cool' | 'rev' }) {
   return (
     <div>
-      <div class={`scale ${tone}`}>
+      <div class={`scale ${tone}`} role="group" aria-label={`${low} to ${high}`}>
         {Array.from({ length: 10 }, (_, i) => i + 1).map((n) => (
-          <button type="button" class={value === n ? 'on' : value != null && n < value ? 'under' : ''} style={`--i:${n}`} onClick={() => { haptic(); onChange(n) }}>{n}</button>
+          <button type="button" aria-pressed={value === n} class={value === n ? 'on' : value != null && n < value ? 'under' : ''} style={`--i:${n}`} onClick={() => { haptic(); onChange(n) }}>{n}</button>
         ))}
       </div>
       <div class="scale-labels"><span>{low}</span><span>{high}</span></div>
@@ -105,14 +156,16 @@ export function Stepper({ value, onChange, step = 1, min = 0, label }: { value: 
 }
 
 /** Progress ring, 0..1. */
-export function Ring({ value, size = 44, stroke = 5, color = 'url(#ringgrad)', children }: { value: number; size?: number; stroke?: number; color?: string; children?: ComponentChildren }) {
+export function Ring({ value, size = 44, stroke = 5, color, children }: { value: number; size?: number; stroke?: number; color?: string; children?: ComponentChildren }) {
+  const gradId = `ringgrad-${useId().replace(/[^a-zA-Z0-9_-]/g, '')}`
   const r = (size - stroke) / 2, c = 2 * Math.PI * r
+  const strokeColor = color ?? `url(#${gradId})`
   return (
     <span class="ring" style={`width:${size}px;height:${size}px`}>
       <svg width={size} height={size} viewBox={`0 0 ${size} ${size}`}>
-        <defs><linearGradient id="ringgrad" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#fff3c4" /><stop offset=".5" stop-color="#ecc058" /><stop offset="1" stop-color="#b87914" /></linearGradient></defs>
+        <defs><linearGradient id={gradId} x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#fff3c4" /><stop offset=".5" stop-color="#ecc058" /><stop offset="1" stop-color="#b87914" /></linearGradient></defs>
         <circle cx={size / 2} cy={size / 2} r={r} fill="none" stroke="var(--surface-3)" stroke-width={stroke} />
-        <circle class="ring-fg" cx={size / 2} cy={size / 2} r={r} fill="none" stroke={color} stroke-width={stroke} stroke-linecap="round"
+        <circle class="ring-fg" cx={size / 2} cy={size / 2} r={r} fill="none" stroke={strokeColor} stroke-width={stroke} stroke-linecap="round"
           stroke-dasharray={c} stroke-dashoffset={c * (1 - Math.max(0, Math.min(1, value)))} transform={`rotate(-90 ${size / 2} ${size / 2})`} />
       </svg>
       {children && <span class="ring-c">{children}</span>}
@@ -196,7 +249,7 @@ export function ListInputs({ values, onChange, placeholder, count = 3 }: { value
   return (
     <div class="list-inputs">
       {vals.map((v, i) => (
-        <input class="input" value={v} placeholder={`${placeholder} ${i + 1}`}
+        <input key={i} class="input" value={v} aria-label={`${placeholder} ${i + 1}`} placeholder={`${placeholder} ${i + 1}`}
           onInput={(e) => { const next = [...vals]; next[i] = (e.target as HTMLInputElement).value; onChange(next) }} />
       ))}
     </div>

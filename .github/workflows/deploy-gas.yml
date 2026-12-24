@@ -43,6 +43,10 @@ jobs:
         with:
           node-version: 22
 
+      - name: Check gas/Code.js syntax
+        if: steps.check.outputs.ready == 'true'
+        run: node --check gas/Code.js
+
       - name: Install clasp
         if: steps.check.outputs.ready == 'true'
         run: npm install --global @google/clasp@2.4.2
@@ -53,8 +57,8 @@ jobs:
           CLASPRC_JSON: ${{ secrets.CLASPRC_JSON }}
           GAS_SCRIPT_ID: ${{ secrets.GAS_SCRIPT_ID }}
         run: |
+          umask 077
           printf '%s' "$CLASPRC_JSON" > "$HOME/.clasprc.json"
-          chmod 600 "$HOME/.clasprc.json"
           jq -n --arg id "$GAS_SCRIPT_ID" '{scriptId: $id, rootDir: "."}' > gas/.clasp.json
 
       - name: Push gas/ to Google Apps Script
@@ -73,7 +77,7 @@ jobs:
             clasp deploy -i "$GAS_DEPLOYMENT_ID" -d "GitHub Actions (${SHORT_SHA})"
             echo "Updated live Web App deployment successfully."
           else
-            echo "::notice::Pushed Code.js to Apps Script, but GAS_DEPLOYMENT_ID secret is not set — skipping live Web App redeployment."
+            echo "::warning::Pushed Code.js to Apps Script, but GAS_DEPLOYMENT_ID secret is not set — skipping live Web App redeployment."
           fi
 
       - name: Clean up credentials

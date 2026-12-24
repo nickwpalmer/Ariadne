@@ -124,7 +124,20 @@ export function People() {
           </Card>}
           <Card title="Everyone" icon="users">
             {people.length ? [...people].sort((a, b) => a.name.localeCompare(b.name)).map((p) => (
-              <div class="row" style="padding:10px 0;border-bottom:1px solid var(--line);cursor:pointer" onClick={() => setEdit(p)}>
+              <div
+                class="row"
+                role="button"
+                tabIndex={0}
+                style="padding:10px 0;border-bottom:1px solid var(--line);cursor:pointer"
+                onClick={() => setEdit(p)}
+                onKeyDown={(e) => {
+                  if (e.target !== e.currentTarget) return
+                  if (e.key === 'Enter' || e.key === ' ') {
+                    e.preventDefault()
+                    setEdit(p)
+                  }
+                }}
+              >
                 <span class="m-ico" style="width:38px;height:38px;border-radius:50%;display:grid;place-items:center;background:color-mix(in srgb, var(--coral) 18%, transparent);color:var(--coral);font-weight:700;flex:none">{p.name[0]}</span>
                 <span class="grow" style="min-width:0"><div>{p.name}</div><div class="faint small ellipsis">{[p.relation, p.org, p.last_contact ? `talked ${fmtShort(p.last_contact)}` : ''].filter(Boolean).join(' · ')}</div></span>
                 <button class="btn sm ghost" onClick={(e) => { e.stopPropagation(); update('people', p.id, { last_contact: today() }); toast(`Logged time with ${p.name}`) }}>Talked</button>

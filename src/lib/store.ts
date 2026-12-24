@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'preact/hooks'
+import { useEffect, useRef, useState } from 'preact/hooks'
 import type { Area, Metric, Task, Log, Checkin, JournalEntry, Note, Goal, Person, Review, CalEvent, Profile, CommuteBundle, DriveSummary } from './types'
 
 /**
@@ -33,6 +33,8 @@ type State = Data & {
   /** Background write / offline queue status. */
   writeStatus: WriteStatus
   pendingWrites: number
+  /** Permanently failed queued writes quarantined for manual review/retry. */
+  failedWrites: import('./queue').FailedWrite[]
   /** Global Command Palette (Ctrl/Cmd+K), Feedback sheet, and Changelog modal. */
   searchOpen: boolean
   feedbackOpen: boolean
@@ -57,6 +59,7 @@ let state: State = {
   feel: false,
   writeStatus: 'idle',
   pendingWrites: 0,
+  failedWrites: [],
   searchOpen: false,
   feedbackOpen: false,
   changelogOpen: false,
@@ -71,14 +74,48 @@ export function setState(patch: Partial<State>) {
   if (!queued) { queued = true; queueMicrotask(() => { queued = false; subs.forEach((f) => f()) }) }
 }
 
+function shallowEqual(a: unknown, b: unknown): boolean {
+  if (Object.is(a, b)) return true
+  if (typeof a !== 'object' || typeof b !== 'object' || a === null || b === null) return false
+  if (Array.isArray(a) || Array.isArray(b)) {
+    if (!Array.isArray(a) || !Array.isArray(b) || a.length !== b.length) return false
+    for (let i = 0; i < a.length; i++) if (!Object.is(a[i], b[i])) return false
+    return true
+  }
+  if (a instanceof Date || b instanceof Date || a instanceof Map || b instanceof Map || a instanceof Set || b instanceof Set) {
+    return false
+  }
+  const ka = Object.keys(a)
+  const kb = Object.keys(b)
+  if (ka.length !== kb.length) return false
+  const ao = a as Record<string, unknown>
+  const bo = b as Record<string, unknown>
+  for (let i = 0; i < ka.length; i++) {
+    const k = ka[i]
+    if (!Object.prototype.hasOwnProperty.call(bo, k) || !Object.is(ao[k], bo[k])) return false
+  }
+  return true
+}
+
 export function useStore<T>(pick: (s: State) => T): T {
   const [, force] = useState(0)
+  const pickRef = useRef(pick)
+  pickRef.current = pick
+  const selected = pick(state)
+  const valRef = useRef(selected)
+  valRef.current = selected
   useEffect(() => {
-    const f = () => force((n) => n + 1)
+    const f = () => {
+      const next = pickRef.current(state)
+      if (!shallowEqual(valRef.current, next)) {
+        valRef.current = next
+        force((n) => n + 1)
+      }
+    }
     subs.add(f)
     return () => { subs.delete(f) }
   }, [])
-  return pick(state)
+  return selected
 }
 
 let toastTimer: number | undefined

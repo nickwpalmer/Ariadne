@@ -6,6 +6,7 @@
  * inside Ariadne/ and trigger System Index.md regeneration on the backend.
  */
 import { gasCall } from './gas'
+import { detroitYear } from './dates'
 import { getState, setState } from './store'
 import type { DriveFileItem, DriveFolderNode, DriveSummary, DriveTreePayload, JournalDocInfo } from './types'
 
@@ -96,6 +97,7 @@ function demoTreePayload(): DriveTreePayload {
       { id: 'demo-in1', name: '2026-12-22 - Insurance Summary.pdf', mimeType: 'application/pdf', kind: 'pdf', url: 'https://drive.google.com/file/d/demo-in1/view', size: 245000, updated_at: now, path: 'Ariadne / Inbox' },
       { id: 'demo-in2', name: '2026-12-21 - Lab Notes.md', mimeType: 'text/markdown', kind: 'text', url: 'https://drive.google.com/file/d/demo-in2/view', size: 4200, updated_at: now, path: 'Ariadne / Inbox' },
     ],
+    total_inbox_count: 2,
     index: { id: 'demo-idx', name: 'System Index.md', url: 'https://drive.google.com/file/d/demo-idx/view', updated_at: now },
     built_at: now,
   }
@@ -119,12 +121,22 @@ export function demoDriveSummary(): DriveSummary {
     index_id: 'demo-idx',
     index_url: 'https://drive.google.com/file/d/demo-idx/view',
     index_updated_at: now,
-    journal_year: new Date().getFullYear(),
+    journal_year: detroitYear(),
     journal_url: 'https://docs.google.com/document/d/demo-journal/edit',
   }
 }
 
+const DRIVE_TREE_CACHE_KEY = 'life_v3_drive_tree'
 let cachedTree: DriveTreePayload | null = null
+
+export function clearDriveCache(): void {
+  cachedTree = null
+  try {
+    localStorage.removeItem(DRIVE_TREE_CACHE_KEY)
+  } catch {
+    /* private mode */
+  }
+}
 
 export function peekDriveTree(): DriveTreePayload | null {
   return cachedTree
@@ -137,10 +149,13 @@ export async function fetchDriveTree(force = false): Promise<DriveTreePayload> {
   }
   if (!force && cachedTree) return cachedTree
   const res = await gasCall<DriveTreePayload & { ok?: boolean }>('drive_tree', { force })
+  const inboxFiles = res.inbox_files ?? []
+  const totalInboxCount = typeof res.total_inbox_count === 'number' ? res.total_inbox_count : inboxFiles.length
   cachedTree = {
     tree: res.tree,
     root_files: res.root_files ?? [],
-    inbox_files: res.inbox_files ?? [],
+    inbox_files: inboxFiles,
+    total_inbox_count: totalInboxCount,
     index: res.index ?? null,
     built_at: res.built_at ?? new Date().toISOString(),
   }
@@ -150,7 +165,7 @@ export async function fetchDriveTree(force = false): Promise<DriveTreePayload> {
     setState({
       drive: {
         ...cur,
-        inbox_count: cachedTree.inbox_files.length,
+        inbox_count: totalInboxCount,
         index_url: cachedTree.index?.url ?? cur.index_url,
         index_updated_at: cachedTree.index?.updated_at ?? cur.index_updated_at,
       },
@@ -313,7 +328,7 @@ export async function moveDriveFile(fileId: string, targetFolderId: string): Pro
 }
 
 export async function fetchJournalDocInfo(): Promise<JournalDocInfo> {
-  const yr = new Date().getFullYear()
+  const yr = detroitYear()
   if (getState().demo) {
     return {
       year: yr,

@@ -112,7 +112,20 @@ function DayCard({ day, events, onSelect }: { day: string; events: CalEvent[]; o
     <Card title={fmtDay(day)} icon="calday" accent="var(--sky)">
       {list.length ? (
         list.map((e) => (
-          <div class="event" style={`--c:${calColor(e.calendar_name)};cursor:${onSelect ? 'pointer' : 'default'}`} onClick={() => onSelect?.(e)}>
+          <div
+            class="event"
+            style={`--c:${calColor(e.calendar_name)};cursor:${onSelect ? 'pointer' : 'default'}`}
+            role={onSelect ? 'button' : undefined}
+            tabIndex={onSelect ? 0 : undefined}
+            onClick={() => onSelect?.(e)}
+            onKeyDown={(ev) => {
+              if (!onSelect) return
+              if (ev.key === 'Enter' || ev.key === ' ') {
+                ev.preventDefault()
+                onSelect(e)
+              }
+            }}
+          >
             <span class="when">
               {e.all_day ? (
                 'All day'
@@ -230,10 +243,15 @@ function Week({
               <div class={`col ${d === today() ? 'today' : ''}`}>
                 <h3>{fromKey(d).toLocaleDateString([], { weekday: 'short', day: 'numeric' })}</h3>
                 {eventsOn(events, d).map((e) => (
-                  <div class="ev" style={`--c:${calColor(e.calendar_name)};cursor:pointer`} onClick={() => onSelect(e)}>
+                  <button
+                    type="button"
+                    class="ev"
+                    style={`--c:${calColor(e.calendar_name)};width:100%;text-align:left;cursor:pointer;font:inherit`}
+                    onClick={() => onSelect(e)}
+                  >
                     <div class="t">{e.all_day ? 'All day' : fmtTime(e.starts_at)}</div>
                     {e.title}
-                  </div>
+                  </button>
                 ))}
                 {tasks
                   .filter((t) => openTask(t) && t.due_date === d)
@@ -454,7 +472,7 @@ function PayCard({ p, week, next, month, perHour, drive }: { p: Prefs; week: num
       }
     >
       <div class="stats3" style="margin:0">
-        <div><b style="color:var(--gold)">{fmtMoney(week * perHour)}</b><span>this week</span></div>
+        <div><b style="color:var(--gold-text)">{fmtMoney(week * perHour)}</b><span>this week</span></div>
         <div><b>{fmtMoney(next * perHour)}</b><span>next week</span></div>
         <div><b>{fmtMoney(month * perHour)}</b><span>this month</span></div>
       </div>
@@ -655,7 +673,7 @@ export function Calendar({ mode: m }: { mode?: string }) {
       )}
       {(mode === 'week' || mode === 'month') && (
         <p class="faint small" style="text-align:center">
-          Live from Main, Classes, and Connecteam. Action items and renewal reminders live in Tasks &amp; Ariadne DB.
+          Live from Main, Classes, and Work shifts. Action items and renewal reminders live in Tasks &amp; Ariadne DB.
         </p>
       )}
       <EventSheet event={editEv} onClose={() => setEditEv(null)} />

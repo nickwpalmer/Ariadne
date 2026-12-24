@@ -213,7 +213,19 @@ function GoalRow({ g, onOpen }: { g: Goal; onOpen: () => void }) {
   const stalled = g.status === 'active' && !g.next_step && !hasOpenTask
   return (
     <div class="goal">
-      <div class="row top" onClick={onOpen} style="cursor:pointer">
+      <div
+        class="row top"
+        role="button"
+        tabIndex={0}
+        onClick={onOpen}
+        onKeyDown={(e) => {
+          if (e.key === 'Enter' || e.key === ' ') {
+            e.preventDefault()
+            onOpen()
+          }
+        }}
+        style="cursor:pointer"
+      >
         <ProgressRing value={p} max={1} size={50} stroke={5} color={a?.color || 'var(--gold)'} label={g.title}>
           <b style="font-size:12px">{Math.round(p * 100)}%</b>
         </ProgressRing>
@@ -230,7 +242,7 @@ function GoalRow({ g, onOpen }: { g: Goal; onOpen: () => void }) {
             {g.target_date && <span class={daysUntil(g.target_date) < 14 ? 'soon' : ''}>by {fmtShort(g.target_date)}</span>}
             {g.status === 'paused' && <span>paused</span>}
             {stalled && (
-              <span class="pill" style="--c:var(--gold)">
+              <span class="pill" style="--c:var(--gold-text)">
                 Needs next step
               </span>
             )}

@@ -108,18 +108,18 @@ export function demoData(): Data {
     ...extra,
   })
   const tasks: Task[] = [
-    T('Problem set 6', 'education', { due_date: today(), priority: 3, estimate_min: 45, tags: ['MAT-2010', 'campus'] }),
-    T('Read chapter 9 for MAT-2010', 'education', { due_date: inDays(2), priority: 2, estimate_min: 30, tags: ['MAT-2010', 'home'] }),
-    T('Lab report draft', 'education', { due_date: inDays(-1), priority: 2, estimate_min: 60, tags: ['BE-1200', 'computer'] }),
-    T('Honors reflection essay', 'education', { due_date: inDays(6), priority: 2, tags: ['HON-1000'] }),
-    T('Confirm advisor override for CHE 1320', 'education', { status: 'waiting', due_date: inDays(3), tags: ['CHE-1320', 'email'] }),
+    T('Problem set 6', 'education', { due_date: today(), priority: 3, estimate_min: 45, tags: ['MATH-101', 'campus'] }),
+    T('Read chapter 9 for MATH-101', 'education', { due_date: inDays(2), priority: 2, estimate_min: 30, tags: ['MATH-101', 'home'] }),
+    T('Lab report draft', 'education', { due_date: inDays(-1), priority: 2, estimate_min: 60, tags: ['ENGR-101', 'computer'] }),
+    T('Honors reflection essay', 'education', { due_date: inDays(6), priority: 2, tags: ['HONR-100'] }),
+    T('Confirm advisor override for CHEM 102', 'education', { status: 'waiting', due_date: inDays(3), tags: ['CHEM-102', 'email'] }),
     T('Ask about Dec shift swap', 'work', { due_date: inDays(1), estimate_min: 10 }),
     T('Book dentist cleaning', 'health', { estimate_min: 10, tags: ['phone'] }),
     T('Gift for Alex', 'relationships', { due_date: inDays(9), priority: 2, tags: ['errands'] }),
-    T('Print hand parts for e-Nable', 'growth'),
+    T('Print prototype parts for Maker Club', 'growth'),
     T('Order new desk lamp', 'home', { tags: ['someday'] }),
     T('look into summer research programs', 'education', { status: 'inbox', area_id: null }),
-    T('Finish MAT quiz 8', 'education', { status: 'done', completed_at: new Date().toISOString() }),
+    T('Finish MATH quiz 8', 'education', { status: 'done', completed_at: new Date().toISOString() }),
   ]
   const checkins: Checkin[] = days.slice(-10).flatMap((d, i) => [
     {
@@ -166,7 +166,7 @@ export function demoData(): Data {
       starts_at: s.toISOString(),
       ends_at: new Date(s.getTime() + dur * 3600e3).toISOString(),
       all_day: false,
-      location: cal === 'Classes' ? 'STEM ILC 0201 · Wayne State' : cal === 'Connecteam' ? 'Shelby Township, MI' : null,
+      location: cal === 'Classes' ? 'Science Hall 201 · State University' : cal === 'Connecteam' ? 'Clinic' : null,
       calendar_name: cal,
       writable,
     }
@@ -175,11 +175,11 @@ export function demoData(): Data {
   const soonStart = new Date(Date.now() + 95 * 60e3)
   events.push({
     id: id(),
-    title: 'MAT 2010 · Calculus I',
+    title: 'MATH 101 · Calculus I',
     starts_at: soonStart.toISOString(),
     ends_at: new Date(soonStart.getTime() + 90 * 60e3).toISOString(),
     all_day: false,
-    location: 'STEM 0201 · Wayne State',
+    location: 'Science Hall 201 · State University',
     calendar_name: 'Classes',
     writable: true,
   })
@@ -187,8 +187,8 @@ export function demoData(): Data {
     const d = dayKey(addDays(new Date(), i))
     const wd = addDays(new Date(), i).getDay()
     if (wd >= 1 && wd <= 5) {
-      events.push(ev(d, 9, 'BE 1200 Lecture', 'Classes', 1.25))
-      if (wd % 2) events.push(ev(d, 13, 'MAT 2010 Lecture', 'Classes'))
+      events.push(ev(d, 9, 'ENGR 101 Lecture', 'Classes', 1.25))
+      if (wd % 2) events.push(ev(d, 13, 'MATH 101 Lecture', 'Classes'))
     }
     if (wd === 6) events.push(ev(d, 10, 'Clinic Shift', 'Connecteam', 6, false))
     if (wd === 3) events.push(ev(d, 19, 'Dinner with Sam', 'Main', 2, true))
@@ -203,9 +203,9 @@ export function demoData(): Data {
     events,
     drive: demoDriveSummary(),
     commute: {
-      home: 'Waterford, MI 48328',
+      home: 'Anytown, MI 48000',
       school: {
-        destination: 'Wayne State University, Detroit, MI',
+        destination: 'State University',
         base_min: 44,
         weather_extra_min: 11,
         buffer_min: 8,
@@ -215,7 +215,7 @@ export function demoData(): Data {
         distance_mi: 34.2,
       },
       work: {
-        destination: 'Shelby Township, MI',
+        destination: 'Clinic',
         base_min: 28,
         weather_extra_min: 7,
         buffer_min: 5,
@@ -254,7 +254,7 @@ export function demoData(): Data {
         id: id(),
         area_id: A('education'),
         title: 'Class schedule',
-        body: 'Mon/Wed/Fri 9:00 BE 1200\nTue/Thu 1:00 MAT 2010\n\nSee [[Knowledge: Starting a campus club (example)]] for e-NABLE notes.',
+        body: 'Mon/Wed/Fri 9:00 ENGR 101\nTue/Thu 1:00 MATH 101\n\nSee [[Knowledge: Starting a campus club (example)]] for Maker Club notes.',
         pinned: true,
         tags: [],
         updated_at: new Date().toISOString(),

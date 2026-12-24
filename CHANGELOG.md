@@ -1,0 +1,133 @@
+# Changelog
+
+All notable changes to **Ariadne** are documented in this file.
+This Markdown changelog is kept in sync with the canonical in-app changelog in [`src/lib/changelog.ts`](src/lib/changelog.ts) (newest first).
+
+> Note: `package.json` remains at `5.0.0` while the v5.0 overnight audit & hardening patch is tracked as `v5.0.1` in `src/lib/changelog.ts` and below.
+
+---
+
+## v5.0.1 — Dec 24, 2026
+
+**Overnight audit: backend hardening, WCAG AA polish, privacy scrub, tests & CI**
+
+Local branch: `overnight-audit-2026-12-24` (unpushed; no live Apps Script deploy or Google Workspace mutations performed).
+
+### Backend (`gas/Code.js` v5.0), Auth, Concurrency & Backups (M1)
+- Added re-entrant `LockService.getScriptLock()` serialization (`withScriptLock_`, 15 s wait) across all mutating `doPost` actions and scheduled triggers (including `importJournalAndNotesFromDrive`), returning `{ ok: false, error: 'BUSY: retry shortly' }` on contention.
+- Hardened authentication with constant-time comparison (`constTimeEq_`) strictly from `POST` JSON bodies; rejected query-string tokens in both `doGet` and `doPost`.
+- Enforced strict `force === true` protection against hard-deleting `Config`, `profiles`, and `File_Redundancies` (blank/null IDs treated as safe no-ops).
+- Reconciled `DEFAULT_SHEET_HEADERS` across all 24 `Ariadne DB` tabs (including `Tasks.estimate_min`, `Tasks.external_id`, `Degree_Reqs`, `Edu_Schools`, `Scholarships`, `Key_Dates`, `Edu_Courses`, `Books`, `Checkins`, `Goals`, and `Metrics`).
+- Made `insertRow_` idempotent on non-empty caller `id` values (auto-generating UUIDs and protecting timestamps on blank/null IDs); deduplicated yearly Journal Doc appends (`[ar-j:<id>]`) and returned `doc_synced` / `doc_deduped` / `doc_error` metadata; parsed date-only `occurred_at` in `America/Detroit`.
+- Fixed all-day Google Calendar UTC-to-Detroit date shifts (`parseAllDayDate_`, duration-preserving partial moves, DST-safe next-day noon bumps), prevented double-JSON serialization (`serializeCell_`), enforced `@` text formats on `DATE_ONLY_COLS`/`TIME_ONLY_COLS`, expanded `isFormulaRisk_`, and replaced all `.appendRow()` calls with batched `setValues()`.
+- Broadened `detectSecretRisk_` (hard-blocks PEM/PGP private key blocks; warns on API tokens, SSNs, and Luhn-valid card numbers), guarded `Config.settings: null` updates and `Date` serialization, and shallow-merged `Config.settings` across string or object updates.
+- Aligned check-in rollover to 4:00 AM `America/Detroit` (`CHECKIN_ROLLOVER_HOUR = 4`) in both `buildBedsideView_` and `handleBedsideCheckin_`.
+- Hardened Drive/sync helpers: `resolveDrivePath_` root handling & `.`/`..` rejection, `escMd_` escaping in `System Index.md`, `total_inbox_count` + 400-file search cap with bounded BFS fallback, strict error on missing non-`Main` calendars (`findCalendarForRole_`), underscore support in `extractLsId_`/`stripLsId_`, `syncGoogleTasks` pagination/`external_id`/notes sync, and `syncUltrahumanRing` auth abort (including mixed `401`/`403` + `404`), 5xx/429 retry/backoff, field merge, and DST-safe `noonIso_`.
+- Added non-destructive `backupAriadneDbSnapshot()` exporting timestamped JSON snapshots (`ariadne-db-snapshot-v1`) to `My Drive / Ariadne / System & Admin / Backups/` without auto-deleting prior snapshots (`backup_snapshot` action + weekly Sunday 2 AM `America/Detroit` trigger in `setupAutoSync()`).
+- Untracked `.clasp.json` (kept intact locally), updated `scripts/gas-setup.sh` to use `jq` + `chmod 600` targeting `gas/.clasp.json`, added `node --check gas/Code.js` + `umask 077` in `.github/workflows/deploy-gas.yml`, and corrected `scripts/logos.py` docstring.
+- Scrubbed hardcoded coordinates, addresses, workplace/school/calendar names, and owner defaults from `gas/Code.js` (now configured via `Script Properties` / `Config` with generic defaults).
+
+### Client Core Libs, Offline Queue, Sync, Shell & PWA (M2 + M6c)
+- Scrubbed personal data from `src/lib/demo.ts`, `src/lib/commute.ts`, `src/lib/parse.ts`, `src/lib/readiness.ts`, and `src/lib/db.ts` (`'default'` profile fallback); removed hardcoded live Apps Script endpoint URL from `src/lib/gas.ts` in favor of optional `VITE_GAS_URL` (wired into `.github/workflows/deploy.yml`) plus device `localStorage` override.
+- Added centralized HTTPS `validateGasUrl()` (with URL credential rejection) and `AbortController` timeouts (`25 s` default, `60 s` heavy ops) in `src/lib/gas.ts`.
+- Hardened `src/lib/queue.ts` with expanded `isTransientError` (`429`, `BUSY`, `lock`, `AbortError`, `5xx`, network/timeout), exponential backoff (capped at 5 min), and persisted `failedWrites` quarantine (`life_v3_failed_queue`) instead of silently dropping writes.
+- Serialized `syncAll()` (`flushQueue` → `syncGoogleTasks` → `syncRing` → single `bootstrap`) in `src/lib/sync.ts` and removed redundant second `bootstrap()` inside `syncRing()`.
+- Exported `America/Detroit` helpers (`DETROIT_TZ`, `CHECKIN_ROLLOVER_HOUR = 4`, `detroitHour`, `detroitHHMM`, `detroitYear`) and DST-safe `fromKey()`/`weekStart()` in `src/lib/dates.ts`; switched `cal.ts`, `drive.ts`, `Assets.tsx`, and `Records.tsx` to `detroitYear()`; switched `repeat.ts`/`parse.ts` to UTC-noon date math with leap-day clamping and regex-safe hyphenated course codes.
+- Added `shallowEqual` slice equality in `src/lib/store.ts`; added `timeOnly`/`birthdayOnly` normalization, optimistic rollback on rejection, and `insert()` response metadata forwarding (`deduped`, `doc_synced`, `doc_deduped`, `doc_error`, `warning`) in `src/lib/db.ts` (forwarding finalized in M5); added `clearDriveCache()` and `total_inbox_count` support in `src/lib/drive.ts`.
+- Added Preact `ErrorBoundary`, `keydown` cleanup, effect-scoped `setTabs()`, `atlas` shortcut (`1–7`), and skip link / `#main-content` in `src/app.tsx`.
+- Hardened UI primitives: `Sheet` focus trap/initial focus/fresh `onCloseRef`, unique `Ring` SVG gradient IDs (`useId`), `ScalePicker` `aria-pressed`, `ListInputs` labels (`src/ui/kit.tsx`); ref-safe step/timer + accessible `<button>` step dots (`src/ui/flow.tsx`); theme-aware `var(--line)` gridlines and gold palette (`src/ui/charts.tsx`).
+- Added `<meta name="description">` in `index.html` and excluded unused `logos/*.png` from Workbox precache in `vite.config.ts` (`2505.22 KiB` / 31 entries → `1257.78 KiB` / 21 entries after M2; `1271.71 KiB` / 21 entries after M5 build).
+
+### Styles, Daylight WCAG AA Contrast & Views (M3a + M3b + M6c + M6e + M6f)
+- `src/styles.css`: Fixed Daylight and Night contrast tokens to meet WCAG AA (≥ 4.5:1 across `--cta-ink`, `--on-accent`, `--gold-text`, `--faint`, semantic/chart series including `--surface-3` and Night `--gold-soft`, tuned `--grad-3` / `.scale.cool button.on`, dark-surface toast accent tokens `--toast-gold`/`--toast-mint`/`--toast-danger`, theme-aware `--breathe-grad` with `--cta-ink` on `.b-circle`, `.days button.on .wd`, and solid-accent controls, plus `color-mix(in srgb, var(--c) 10%, var(--surface))` on `.pill` and `.rec-cat-pill`), removed duplicate `.app` and `.atlas-files-col` media overrides, added `.skip-link` and `.flow-bar button` rules, and expanded coarse-pointer touch targets to ≥ 44 px.
+- Deleted dead `src/views/HomeWidgets.tsx` (206 lines, 0 imports).
+- Primary & utility views (M3a): Fixed `CommandPalette` icon keys, `#/atlas` route, dialog a11y, and Detroit dates; fixed `Atlas` cache invalidation (`cacheEpoch`), per-file `Move` targeting, error/Retry states, and generalized category keywords; fixed `Today` `Priority` link, `calRole`, and numeric `Date.parse()`; fixed `Tasks`/`TasksGtd` false toasts, hash sync, `Show N more` toggle, and blur timer cleanup; aligned `Health`/`Insights`/`Ring` chart tokens, `"Stress"` label, deterministic check-in sorting, duplicate CTA removal, and `useMemo`; fixed `Journal` Detroit year, unsaved-edits guard, `doc_synced` warning check, and editor deps; replaced `Checkin` native confirmation dialog with an in-app `Sheet`; added modal focus trap/Escape/gold tokens to `ChangelogModal`; surfaced quarantined `failedWrites` with Retry/Dismiss in `SyncStatus`; updated `Auth`, `Feedback`, and `Help`.
+- Secondary views (M3b + M6c + M6e + M6f): Hardened `Settings` (`clearData(true)` + local draft wipe, `validateGasUrl`, `.catch()` on `savePrefs`/`saveProfile`, controlled inputs, demo-mode connection status, `"Save DB Snapshot"` action, accessible disconnect `Sheet`); fixed `Education` to pass plain `Courses.meta` objects (zero `JSON.stringify`), fixed broken icon keys (`settings` → `gear`, `calendar` → `cal`), switched inline Daylight `color:var(--gold)` text in `Education`, `School`, and `Calendar` and Daylight `--c: var(--gold)` pills in `Goals`, `Review`, `Ring`, `Records`, and `Education` (`COURSE_COLORS[0]`) to `var(--gold-text)`, replaced 5 native confirmation dialogs with in-app UI, switched all 8 inline `--danger` confirm buttons across `Education` (4), `Settings`, `School`, `Records`, and `CalendarPlus` from `#fff` to `var(--on-accent)` (Night WCAG AA `2.43:1` → `7.78:1`; Daylight `6.53:1`), replaced pastel hexes with theme tokens, and fixed numeric date compares; expanded `Records` `looksSecret` (Luhn card check, API keys, PEM/PGP private keys, SSN); eliminated all native confirmation dialogs across `src/`, false delete success toasts (`Reading`, `Inventory`, `Feel`), and remaining personal placeholders/real-world labels (`Assets`, `Calendar`, `CalendarPlus`, `Capture`, `Education`, `Notes`, `Settings`); added keyboard accessibility (`Calendar`, `Education`, `Goals`, `Notes`, `People`, `Settings`) and fixed `Area` theme tokens.
+
+### Calligraphic Thread Engine & Echo Show 5 Bedside (M4 + M6c)
+- Replaced `ctx.filter` / `octx.filter` blur assignments in both `src/thread/engine.ts` and `public/bedside.html` with layered semi-transparent strokes for cross-browser and Silk performance.
+- Hardened `src/thread/engine.ts`: backdrop highlight alpha scaling, `findCrossings()` caching, `document.hidden` render guards, and `syncPose(true)` during scroll anchor refreshes.
+- Hardened `public/bedside.html`: removed hardcoded live endpoint and GPS coordinates (now read from backend payload or device `localStorage` via `#setup`), added `fetchWithTimeout` (`AbortController`, 25 s RPC / 15 s weather), aligned 4:00 AM `America/Detroit` check-in rollover (`checkinDayKey`), fixed rounding, `ev.target` guards, and rapid-tap check-in timer races, forced canvas redraw on resize, paused rAF when hidden, unlocked zoom, added `<meta name="description">`, `<main>`, solid warm-ivory Awake `#clock` `<h1>`, `:focus-visible` rings, inline SVG icons, `#ckIn` label, morning completion checkmark, modal Escape/focus trap/restoration, and single-quote escaping in `esc()`.
+
+### Automated Tests, PR CI, Docs & Backups Migration (M5 + M6c)
+- Added zero-dependency Node 22 `node:test` suite using existing `esbuild` (`tests/helpers/load-ts.mjs`, `tests/lib.test.mjs`, `tests/gas.test.mjs`, `tests/guardrails.test.mjs`) with tightened privacy/safety guardrails and regression tests covering M6c fixes (`npm test`).
+- Configured PR CI in `.github/workflows/ci.yml` (`npm ci`, `npx tsc --noEmit`, `npm test`, `npm run build`, `node --check gas/Code.js`, `bash -n scripts/gas-setup.sh`, `python3 -m py_compile scripts/logos.py`).
+- Verified `package.json` `test` and `gas:push` (`-P gas`) alignment with `scripts/gas-setup.sh`; aligned `README.md` (`APP_VERSION = 'v5.0.1'`), `.gitignore` (`__pycache__/`, `*.pyc`), and `AGENTS.md` to v5.0 and marked `REBUILD_PLAN.md` as archived/superseded.
+- Updated `life-system-backups` docs (`README.md`, `RESTORE.md`, `BACKUP_MIGRATION.md` aligned to `tab_count >= 20` and opt-in pruning) and hardened the inactive `.github/workflows/ariadne-sheets-backup.yml.template` (`trap` temp-file cleanup, `--passphrase-fd 0`, `BUSY`/429/5xx retry/backoff + timeout, commented-out opt-in 26-week pruning for additive-only safety). All 3 legacy `.dump.gpg` archives and legacy workflows preserved untouched.
+
+### Verification Snapshot (Post-M6e Verification Gate)
+- `npx tsc --noEmit`: 0 errors
+- `npm run build`: exit 0 (`vite build` in `2.32s`, precache `21 entries (1278.13 KiB)`)
+- `npm test`: `31/31` pass (`0 fail / 0 skipped`) across `TZ=UTC`, `TZ=America/Detroit`, and `TZ=Pacific/Kiritimati`
+- Inline contrast check: 0 remaining `var(--danger)` buttons with `#fff` / `white` across `src/views/` and `src/ui/`
+- `node --check gas/Code.js && bash -n scripts/gas-setup.sh && python3 -m py_compile scripts/logos.py`: OK
+- Zero-PII and zero-secret checks clean across modified files (`src/lib/changelog.ts` historical entries scrubbed in M6a).
+
+### Manual-Approval Follow-Ups (Kept Untouched)
+- Live Google Drive `System & Admin/` still contains 2 extra index files (`Libraries Index.md`, `Records Index.md`) alongside `System Index.md`.
+- Private `life-system-backups` repository retains legacy `SUPABASE_DB_URL` / `ULTRAHUMAN_TOKEN` GitHub secrets, manually disabled legacy workflows, and 3 encrypted `.dump.gpg` archives.
+- Public git history retains legacy `.clasp.json` commit (`17159c7`) and earlier hardcoded strings until the owner decides whether to rewrite history, rotate deployment IDs, or configure the `VITE_GAS_URL` secret.
+- Deploying `gas/` to live Apps Script and opening/merging a PR from `overnight-audit-2026-12-24` into `main` require explicit owner approval.
+
+---
+
+## v5.0 — Dec 23, 2026
+
+**Minimalist Calligraphic Gold redesign, living Thread transitions & Echo Show 5 v5**
+
+### Midnight Navy & Aegean Marble + Living Gold Thread
+- Redesigned desktop, mobile, and bedside views around Midnight Navy & Gold (Night) and Aegean Marble & Gold (Daylight) with Outfit and Plus Jakarta Sans typography.
+- Added a persistent 2D Calligraphic Gold Thread forming an unbroken "A" on Today, a reactive sidebar on Tasks, integrated headers on Health and Journal, the horizontal mind map in Atlas, and Capture/Log Mood modal frames.
+- Added a Pause ribbon motion toggle in Settings and full reduced-motion support.
+
+### Uncluttered Home, Deep Atlas & Echo Show 5
+- Streamlined Today to essentials: date & greeting, sleep pill, time-of-day check-in, Schedule with Leave-by cue, and Priority tasks + Inbox triage count.
+- Upgraded Atlas into a progressive horizontal mind map across desktop and iPhone with dynamic subfolder drilling, pan controls, and inline file actions.
+- Rebuilt `bedside.html` with true-black Night Dim antique-gold clock + double wave (tap to wake) and Midnight Navy Awake view.
+
+---
+
+## v4.0 — Dec 23, 2026
+
+**Ariadne rebrand, Atlas mind-map archive viewer & live Drive Vault sync**
+
+### Atlas — Interactive Drive Archive Viewer
+- Explore `My Drive › Ariadne` in a nested Mind Map (zoom, pan, expandable branches) or mobile Tree view.
+- Browse folders, search across Ariadne, open files in Google Drive, upload PDFs/photos into Records, create standalone reference Google Docs, and triage Inbox drops without ever auto-deleting.
+- Every file change automatically regenerates `Ariadne / System & Admin / System Index.md`.
+
+### Yearly Journal, Records & Streamlined Calendars
+- Journal entries mirror directly to `Ariadne / Records / Journal / <YYYY> Journal` (auto-rolling over each January 1).
+- Records cards link directly to Google Drive files & folders, with an integrated Drive file picker inside the Record editor.
+- Calendars streamlined to Main, Classes, and live read-only work shifts across web, mobile, and Echo Show 5 bedside.
+
+---
+
+## v3.0 — Dec 15, 2026
+
+**Bright Material 3 Expressive redesign, smart weather commutes & GTD workflow**
+
+### Fresh Design & Motion
+- Bright Daylight orange & purple palette (plus refined Plum Dark mode) with a quick header theme switcher.
+- Google Material 3 Expressive spring physics on buttons, sheets, chips, and View Transitions.
+
+### Home, Calendar & GTD Tasks
+- Weather- & traffic-aware Leave-by commute card (flags snow & ice delays + 1-tap Google Maps directions).
+- Physiology-backed Ultrahuman readiness summary vs. your 14-day personal baseline.
+- Visual hourly Timeline + List toggle on Calendar, manual Event create/edit/delete, and optional suggestions without forced time-blocking.
+- 1-tap Snooze chips, GTD Waiting tab, `@context` / `~duration` filters, course-aware Capture, `Cmd/Ctrl+K` Command Palette, and Google Tasks widget sync.
+
+### Education, Health & System
+- Customizable progressive course pages with room, office hours, links drawer, linked notes, and a built-in Study Timer.
+- Cross-metric insights connecting Ring sleep/HRV/recovery & habits to mood, focus, and energy.
+- Instant offline-safe SWR caching + write queue, Morning Readiness on Echo Show 5, `[[wiki-links]]` in Notes, and a persistent Feedback bubble.
+
+---
+
+## v2.1 — Dec 14, 2026
+
+**Education Degree Plan & Ultrahuman Health Overhaul**
+
+### Highlights
+- Full Ultrahuman readiness hero, 7-night sleep strip, stage breakdown, and interactive scrubbable trend charts.
+- Degree program tracker, key-date editor, GPA trajectory chart, and scholarship pipeline.

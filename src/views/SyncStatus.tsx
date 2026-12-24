@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'preact/hooks'
 import { useStore, toast } from '../lib/store'
 import { syncAll, syncGoogleTasks, syncRing, sourceTimes, type Times } from '../lib/sync'
+import { retryFailedWrite, clearFailedWrites } from '../lib/queue'
 import { rebuildDriveIndex } from '../lib/drive'
 import { lastLoadedAt } from '../lib/db'
 import { relTime, daysBetween, today, fmtShort } from '../lib/dates'
@@ -22,6 +23,7 @@ export function SyncStatus() {
   const synced = useStore((s) => s.synced_at)
   const drive = useStore((s) => s.drive)
   const demo = useStore((s) => s.demo)
+  const failedWrites = useStore((s) => s.failedWrites)
   const [t, setT] = useState<Times | null>(null)
   const [busy, setBusy] = useState<string | null>(null)
   const load = () => sourceTimes().then(setT).catch(() => {})
@@ -53,9 +55,9 @@ export function SyncStatus() {
     setBusy('index')
     try {
       const res = await rebuildDriveIndex()
-      toast(`System Index.md updated (${res.inbox_count} in Inbox)`)
+      toast(`Index refreshed (${res.inbox_count} in Inbox)`)
     } catch (e) {
-      toast((e as Error).message || 'Could not rebuild System Index.md', 'error')
+      toast((e as Error).message || 'Could not rebuild index', 'error')
     } finally {
       setBusy(null)
     }
@@ -94,16 +96,16 @@ export function SyncStatus() {
     >
       {row('Google Sheet (Ariadne DB)', 'layers', pulled ? 'ok' : 'off', pulled ? new Date(pulled).toISOString() : null, 'Pulled on open, every 5 minutes while active, and on Sync now.')}
       {row(
-        'Google Drive (Ariadne Archive)',
+        'Google Drive Archive',
         'folder',
         drive?.index_updated_at ? 'ok' : drive ? 'warn' : 'off',
         drive?.index_updated_at ?? null,
-        `System Index.md auto-updates on file changes.${drive ? ` Inbox: ${drive.inbox_count} item${drive.inbox_count === 1 ? '' : 's'}.` : ''}`,
+        `Index stays in sync on file changes.${drive ? ` Inbox: ${drive.inbox_count} item${drive.inbox_count === 1 ? '' : 's'}.` : ''}`,
         <button type="button" class="btn ghost sm" disabled={!!busy} onClick={reindex}>
           {busy === 'index' ? 'Indexing…' : 'Rebuild'}
         </button>,
       )}
-      {row('Google Calendar', 'cal', synced ? 'ok' : 'off', synced, 'Live from Google Calendar on every refresh (Main, Classes, Connecteam-Shelby Township, MI).')}
+      {row('Google Calendar', 'cal', synced ? 'ok' : 'off', synced, 'Live from Google Calendar on every refresh (Main, Classes, Work shifts).')}
       {row(
         'Google Tasks (“Ariadne”)',
         'tasks',
@@ -123,6 +125,44 @@ export function SyncStatus() {
         <button type="button" class="btn ghost sm" disabled={!!busy} onClick={ring}>
           {busy === 'ring' ? 'Syncing…' : 'Sync'}
         </button>,
+      )}
+
+      {failedWrites.length > 0 && (
+        <div class="alert-banner" style="margin:12px 0 0;flex-direction:column;align-items:stretch;gap:8px;border-color:color-mix(in srgb, var(--danger) 45%, transparent);background:color-mix(in srgb, var(--danger) 10%, var(--surface))">
+          <div class="row between wrap" style="gap:8px">
+            <b class="small" style="color:var(--danger)">
+              {failedWrites.length} change{failedWrites.length === 1 ? '' : 's'} couldn’t sync
+            </b>
+            <button type="button" class="btn ghost sm" onClick={() => clearFailedWrites()}>
+              Dismiss all
+            </button>
+          </div>
+          {failedWrites.map((fw) => (
+            <div key={fw.id} class="row between" style="gap:8px;padding-top:6px;border-top:1px solid var(--line)">
+              <div class="grow" style="min-width:0">
+                <div class="small ellipsis"><b>{fw.action}</b> · {relTime(fw.failed_at)}</div>
+                <div class="tiny faint ellipsis">{fw.error}</div>
+              </div>
+              <button
+                type="button"
+                class="btn sm"
+                disabled={!!busy}
+                onClick={async () => {
+                  setBusy(`fw-${fw.id}`)
+                  try {
+                    await retryFailedWrite(fw.id)
+                  } catch (e) {
+                    toast((e as Error).message || 'Retry failed', 'error')
+                  } finally {
+                    setBusy(null)
+                  }
+                }}
+              >
+                {busy === `fw-${fw.id}` ? 'Retrying…' : 'Retry'}
+              </button>
+            </div>
+          ))}
+        </div>
       )}
     </Card>
   )

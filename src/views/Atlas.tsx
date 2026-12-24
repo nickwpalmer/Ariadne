@@ -1,3 +1,4 @@
+import { Fragment } from 'preact'
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks'
 import {
   createDriveDoc,
@@ -28,7 +29,7 @@ function kindBadge(kind: DriveFileItem['kind']): { label: string; color: string;
     case 'sheet':
       return { label: 'Sheet', color: 'var(--mint)', icon: 'layers' }
     case 'slides':
-      return { label: 'Slides', color: 'var(--gold)', icon: 'layers' }
+      return { label: 'Slides', color: 'var(--gold-text)', icon: 'layers' }
     case 'pdf':
       return { label: 'PDF', color: 'var(--coral)', icon: 'file' }
     case 'image':
@@ -52,7 +53,7 @@ function guessCategoryFromPath(path: string | null): string {
   if (p.includes('tax')) return 'taxes'
   if (p.includes('credential') || p.includes('identity') || p.includes('legal')) return 'identity'
   if (p.includes('health') || p.includes('medical') || p.includes('dental') || p.includes('immunization')) return 'medical'
-  if (p.includes('education') || p.includes('wayne') || p.includes('occ') || p.includes('scholarship')) return 'school'
+  if (p.includes('education') || p.includes('university') || p.includes('college') || p.includes('school') || p.includes('scholarship')) return 'school'
   return 'other'
 }
 
@@ -60,6 +61,7 @@ function guessCategoryFromPath(path: string | null): string {
 
 function FolderInspectorSheet({
   folderRef,
+  initialMoveFile,
   allFolders,
   onClose,
   onOpenFolder,
@@ -67,6 +69,7 @@ function FolderInspectorSheet({
   onMutated,
 }: {
   folderRef: { id: string; name: string; path: string; url: string } | null
+  initialMoveFile?: DriveFileItem | null
   allFolders: DriveFolderNode[]
   onClose: () => void
   onOpenFolder: (f: { id: string; name: string; path: string; url: string }) => void
@@ -98,10 +101,13 @@ function FolderInspectorSheet({
       setListing(null)
       setCreatingDoc(false)
       setMovingFile(null)
+      setMoveTargetId('')
       return
     }
+    setMovingFile(initialMoveFile ?? null)
+    setMoveTargetId('')
     reload(folderRef.id)
-  }, [folderRef?.id])
+  }, [folderRef?.id, initialMoveFile?.id])
 
   const recordTargets = useMemo(
     () => allFolders.filter((f) => f.path.startsWith('Ariadne / Records') || f.name === 'Inbox' || f.name === 'Libraries'),
@@ -117,7 +123,7 @@ function FolderInspectorSheet({
     try {
       const res = await uploadDriveFile(folderRef.id, file)
       haptic('success')
-      toast(`Uploaded “${res.file.name}”${res.index_updated ? ' · System Index updated' : ''}`)
+      toast(`Uploaded “${res.file.name}”${res.index_updated ? ' · Index refreshed' : ''}`)
       reload(folderRef.id)
       onMutated()
     } catch (er) {
@@ -134,7 +140,7 @@ function FolderInspectorSheet({
     try {
       const res = await createDriveDoc(folderRef.id, docTitle.trim(), docBody)
       haptic('success')
-      toast(`Created “${res.file.name}”${res.index_updated ? ' · System Index updated' : ''}`)
+      toast(`Created “${res.file.name}”${res.index_updated ? ' · Index refreshed' : ''}`)
       setDocTitle('')
       setDocBody('')
       setCreatingDoc(false)
@@ -153,7 +159,7 @@ function FolderInspectorSheet({
     try {
       const res = await moveDriveFile(movingFile.id, moveTargetId)
       haptic('success')
-      toast(`Filed to ${res.file.path || 'folder'} · System Index updated`)
+      toast(`Filed to ${res.file.path || 'folder'} · Index refreshed`)
       setMovingFile(null)
       reload(folderRef.id)
       onMutated()
@@ -236,7 +242,7 @@ function FolderInspectorSheet({
           {movingFile && (
             <div class="atlas-subpanel">
               <div class="small w6" style="margin-bottom:6px">Move “{movingFile.name}”</div>
-              <p class="faint tiny" style="margin:0 0 8px">Moves inside Ariadne only (never deletes). System Index.md updates automatically.</p>
+              <p class="faint tiny" style="margin:0 0 8px">Moves inside Ariadne only. Index stays in sync.</p>
               <label class="field">
                 <span>Destination folder</span>
                 <select
@@ -356,7 +362,7 @@ function FolderInspectorSheet({
           ) : null}
 
           <p class="faint tiny" style="margin-top:14px">
-            Uploads (≤ 8 MB), new Docs, and moves automatically refresh <b>System &amp; Admin / System Index.md</b>. Zero auto-deletes.
+            Uploads (≤ 8 MB), new Docs, and moves keep the index in sync. Files are never auto-deleted.
           </p>
         </div>
       )}
@@ -376,20 +382,24 @@ export function DriveFilePickerSheet({
   onPick: (picked: { name: string; location: string; link: string; category?: string }) => void
 }) {
   const [tree, setTree] = useState<DriveTreePayload | null>(() => peekDriveTree())
+  const [treeErr, setTreeErr] = useState('')
   const [query, setQuery] = useState('')
   const [results, setResults] = useState<DriveFileItem[] | null>(null)
   const [activeFolder, setActiveFolder] = useState<DriveFolderListing | null>(null)
   const [busy, setBusy] = useState(false)
 
+  const loadPickerTree = () => {
+    setBusy(true)
+    setTreeErr('')
+    fetchDriveTree()
+      .then(setTree)
+      .catch((e) => setTreeErr((e as Error).message || 'Could not load Drive folders.'))
+      .finally(() => setBusy(false))
+  }
+
   useEffect(() => {
     if (!open) return
-    if (!tree) {
-      setBusy(true)
-      fetchDriveTree()
-        .then(setTree)
-        .catch(() => {})
-        .finally(() => setBusy(false))
-    }
+    if (!tree) loadPickerTree()
   }, [open])
 
   const recordFolders = useMemo(() => {
@@ -432,16 +442,23 @@ export function DriveFilePickerSheet({
       <form class="row" style="gap:8px;margin-bottom:12px" onSubmit={runSearch}>
         <input
           class="input grow"
+          aria-label="Search Drive files"
           placeholder="Search files in Ariadne…"
           value={query}
           onInput={(e) => setQuery((e.target as HTMLInputElement).value)}
         />
-        <button type="submit" class="btn primary sm" disabled={busy}>
+        <button type="submit" class="btn primary sm" disabled={busy} aria-label="Search Drive">
           <Icon name="search" size={14} />
         </button>
       </form>
 
       {busy && <div class="center" style="padding:18px 0"><Spinner /></div>}
+      {treeErr && !tree && !busy && (
+        <div class="alert-banner" style="flex-direction:column;align-items:flex-start;gap:8px">
+          <p class="err small" style="margin:0">{treeErr}</p>
+          <button type="button" class="btn primary sm" onClick={loadPickerTree}>Retry</button>
+        </div>
+      )}
 
       {results && (
         <div style="margin-bottom:12px">
@@ -570,16 +587,6 @@ function toMiniTree(n: DriveFolderNode): MiniFolder {
   }
 }
 
-function findMiniPath(root: MiniFolder, targetId: string, trail: MiniFolder[] = []): MiniFolder[] | null {
-  const next = [...trail, root]
-  if (root.id === targetId) return next
-  for (const ch of root.children) {
-    const found = findMiniPath(ch, targetId, next)
-    if (found) return found
-  }
-  return null
-}
-
 function buildColumnData(
   root: MiniFolder,
   selectedIds: string[],
@@ -643,14 +650,18 @@ export function Atlas({ hub }: { hub?: Hub }) {
   const [err, setErr] = useState('')
   const [selectedIds, setSelectedIds] = useState<string[]>([])
   const [folderCache, setFolderCache] = useState<Record<string, DriveFolderListing>>({})
+  const [cacheEpoch, setCacheEpoch] = useState(0)
   const [leafBusy, setLeafBusy] = useState(false)
+  const [leafErr, setLeafErr] = useState('')
   const [inspectFolder, setInspectFolder] = useState<{ id: string; name: string; path: string; url: string } | null>(null)
+  const [inspectMoveFile, setInspectMoveFile] = useState<DriveFileItem | null>(null)
   const [query, setQuery] = useState('')
   const [searchRes, setSearchRes] = useState<DriveFileItem[] | null>(null)
   const [searching, setSearching] = useState(false)
   const [rebuilding, setRebuilding] = useState(false)
   const [indexOpen, setIndexOpen] = useState(false)
   const [indexText, setIndexText] = useState<{ url: string; updated_at: string; content: string } | null>(null)
+  const [indexErr, setIndexErr] = useState('')
   const [inboxOpen, setInboxOpen] = useState(false)
   const [inboxDest, setInboxDest] = useState<Record<string, string>>({})
   const [triageBusy, setTriageBusy] = useState<string | null>(null)
@@ -665,7 +676,10 @@ export function Atlas({ hub }: { hub?: Hub }) {
     fetchDriveTree(force)
       .then((payload) => {
         setData(payload)
-        if (force) setFolderCache({})
+        if (force) {
+          setFolderCache({})
+          setCacheEpoch((n) => n + 1)
+        }
         setSelectedIds((prev) => {
           if (prev.length > 0 && !force) return prev
           const recs = payload.tree.children.find((c) => c.name === 'Records')
@@ -691,25 +705,32 @@ export function Atlas({ hub }: { hub?: Hub }) {
   const activeLeaf = trail[trail.length - 1] ?? null
   const activeLeafListing = activeLeaf ? folderCache[activeLeaf.id] ?? null : null
 
-  // Fetch files & deeper subfolders whenever selected leaf changes
+  // Fetch files & deeper subfolders whenever selected leaf changes or cache invalidates
   useEffect(() => {
     if (!activeLeaf) return
-    if (folderCache[activeLeaf.id]) return
+    if (folderCache[activeLeaf.id]) {
+      setLeafErr('')
+      return
+    }
     let alive = true
     setLeafBusy(true)
+    setLeafErr('')
     fetchDriveFolder(activeLeaf.id, activeLeaf.path)
       .then((res) => {
         if (!alive) return
         setFolderCache((prev) => ({ ...prev, [activeLeaf.id]: res }))
       })
-      .catch(() => {})
+      .catch((e) => {
+        if (!alive) return
+        setLeafErr((e as Error).message || 'Could not load folder contents.')
+      })
       .finally(() => {
         if (alive) setLeafBusy(false)
       })
     return () => {
       alive = false
     }
-  }, [activeLeaf?.id])
+  }, [activeLeaf?.id, cacheEpoch])
 
   // Drive the persistent living calligraphic gold Thread along the visible mind-map path!
   const visiblePathIds = useMemo(() => trail.slice(1).map((n) => n.id), [trail])
@@ -767,7 +788,7 @@ export function Atlas({ hub }: { hub?: Hub }) {
     try {
       const res = await rebuildDriveIndex()
       haptic('success')
-      toast(`System Index updated (${res.inbox_count} in Inbox)`)
+      toast(`Index refreshed (${res.inbox_count} in Inbox)`)
       loadTree(true)
     } catch (er) {
       toast((er as Error).message || 'Could not rebuild index', 'error')
@@ -778,10 +799,12 @@ export function Atlas({ hub }: { hub?: Hub }) {
 
   async function openIndexViewer() {
     setIndexOpen(true)
+    setIndexText(null)
+    setIndexErr('')
     try {
       setIndexText(await readDriveIndex())
     } catch (er) {
-      toast((er as Error).message || 'Could not read System Index.md', 'error')
+      setIndexErr((er as Error).message || 'Could not load index.')
     }
   }
 
@@ -806,6 +829,7 @@ export function Atlas({ hub }: { hub?: Hub }) {
 
   const saveFileAsRecord = (f: DriveFileItem) => {
     setInspectFolder(null)
+    setInspectMoveFile(null)
     setRecordDraft({
       name: f.name.replace(/\.[^.]+$/, ''),
       category: guessCategoryFromPath(f.path),
@@ -814,16 +838,14 @@ export function Atlas({ hub }: { hub?: Hub }) {
     })
   }
 
-  const openLeafInspector = () => {
+  const openLeafInspector = (moveFile?: DriveFileItem) => {
     if (!activeLeaf) return
+    setInspectMoveFile(moveFile ?? null)
     setInspectFolder({ id: activeLeaf.id, name: activeLeaf.name, path: activeLeaf.path, url: activeLeaf.url })
   }
 
   const inboxCount = data?.inbox_files.length ?? drive?.inbox_count ?? 0
   const indexUpdated = data?.index?.updated_at ?? drive?.index_updated_at ?? null
-
-  // Suppress unused helper warnings while keeping findMiniPath available
-  void findMiniPath
 
   return (
     <div class="atlas-v5">
@@ -841,7 +863,7 @@ export function Atlas({ hub }: { hub?: Hub }) {
                 <Icon name="inbox" size={14} /> Inbox ({inboxCount})
               </button>
             )}
-            <button type="button" class="btn primary sm" onClick={openLeafInspector} disabled={!activeLeaf}>
+            <button type="button" class="btn primary sm" onClick={() => openLeafInspector()} disabled={!activeLeaf}>
               <Icon name="plus" size={14} /> Upload
             </button>
             <button type="button" class="icon-btn sm" onClick={openIndexViewer} title="System Index" aria-label="System Index">
@@ -860,17 +882,16 @@ export function Atlas({ hub }: { hub?: Hub }) {
       <div class="atlas-v5-bar">
         <div class="atlas-v5-crumbs" aria-label="Folder path">
           {trail.map((node, idx) => (
-            <>
+            <Fragment key={node.id}>
               {idx > 0 && <span class="atlas-v5-sep">›</span>}
               <button
-                key={node.id}
                 type="button"
                 class={`atlas-v5-crumb ${idx === trail.length - 1 ? 'on' : ''}`}
                 onClick={() => setSelectedIds(trail.slice(0, idx + 1).map((n) => n.id))}
               >
                 {idx === 0 ? 'Archive' : node.name}
               </button>
-            </>
+            </Fragment>
           ))}
         </div>
         <div class="row" style="gap:6px;flex-shrink:0">
@@ -882,6 +903,7 @@ export function Atlas({ hub }: { hub?: Hub }) {
       <form class="row" style="gap:6px" onSubmit={doSearch}>
         <input
           class="input grow"
+          aria-label="Search files"
           style="border-radius:999px;min-height:40px"
           placeholder="Search files…"
           value={query}
@@ -967,12 +989,19 @@ export function Atlas({ hub }: { hub?: Hub }) {
                   <div class="atlas-col-label" style="padding:0">Files</div>
                   <div class="small" style="font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">{activeLeaf.name}</div>
                 </div>
-                <button type="button" class="btn ghost sm" onClick={openLeafInspector}>
+                <button type="button" class="btn ghost sm" onClick={() => openLeafInspector()}>
                   Manage
                 </button>
               </div>
               {leafBusy && !activeLeafListing ? (
                 <div class="center" style="padding:18px 0"><Spinner /></div>
+              ) : leafErr && !activeLeafListing ? (
+                <div style="display:grid;gap:8px;padding:6px 0">
+                  <p class="err tiny" style="margin:0">{leafErr}</p>
+                  <button type="button" class="btn sm" onClick={() => setCacheEpoch((n) => n + 1)}>
+                    Retry
+                  </button>
+                </div>
               ) : activeLeafListing && activeLeafListing.files.length > 0 ? (
                 activeLeafListing.files.map((f) => {
                   const k = kindBadge(f.kind)
@@ -985,7 +1014,7 @@ export function Atlas({ hub }: { hub?: Hub }) {
                       <div class="af-actions">
                         <a href={f.url} target="_blank" rel="noopener noreferrer">Open</a>
                         <button type="button" onClick={() => saveFileAsRecord(f)}>+ Record</button>
-                        <button type="button" onClick={openLeafInspector}>Move</button>
+                        <button type="button" onClick={() => openLeafInspector(f)}>Move</button>
                       </div>
                     </div>
                   )
@@ -994,7 +1023,7 @@ export function Atlas({ hub }: { hub?: Hub }) {
                 <p class="faint small" style="padding:4px 0">No direct files here.</p>
               )}
               <div class="row" style="gap:6px;margin-top:4px">
-                <button type="button" class="btn primary sm grow" onClick={openLeafInspector}>
+                <button type="button" class="btn primary sm grow" onClick={() => openLeafInspector()}>
                   + Upload / Doc
                 </button>
                 <a class="btn ghost sm" href={activeLeaf.url} target="_blank" rel="noopener noreferrer">Drive</a>
@@ -1008,7 +1037,13 @@ export function Atlas({ hub }: { hub?: Hub }) {
       {data && (
         <div class="row wrap between" style="gap:8px;padding:0 4px">
           <div class="row wrap" style="gap:6px">
-            <button type="button" class="faint tiny" style="text-decoration:underline" disabled={rebuilding} onClick={handleRebuildIndex}>
+            <button
+              type="button"
+              class="btn ghost sm faint tiny"
+              style="text-decoration:underline;min-height:36px;padding:0 6px"
+              disabled={rebuilding}
+              onClick={handleRebuildIndex}
+            >
               {rebuilding ? 'Rebuilding…' : 'Rebuild Index'}
             </button>
             {indexUpdated && <span class="faint tiny">· Index {relTime(indexUpdated)}</span>}
@@ -1020,9 +1055,16 @@ export function Atlas({ hub }: { hub?: Hub }) {
       {/* Folder Inspector Drawer (handles Uploads, New Google Docs & Moves with zero deletes) */}
       <FolderInspectorSheet
         folderRef={inspectFolder}
+        initialMoveFile={inspectMoveFile}
         allFolders={allFolders}
-        onClose={() => setInspectFolder(null)}
-        onOpenFolder={(f) => setInspectFolder(f)}
+        onClose={() => {
+          setInspectFolder(null)
+          setInspectMoveFile(null)
+        }}
+        onOpenFolder={(f) => {
+          setInspectMoveFile(null)
+          setInspectFolder(f)
+        }}
         onSaveAsRecord={saveFileAsRecord}
         onMutated={() => loadTree(true)}
       />
@@ -1077,8 +1119,15 @@ export function Atlas({ hub }: { hub?: Hub }) {
       </Sheet>
 
       {/* System Index.md Preview Sheet */}
-      <Sheet open={indexOpen} onClose={() => setIndexOpen(false)} title="System Index.md" wide>
-        {indexText ? (
+      <Sheet open={indexOpen} onClose={() => setIndexOpen(false)} title="System Index" wide>
+        {indexErr ? (
+          <div style="display:grid;gap:10px;padding:12px 0">
+            <p class="err small" style="margin:0">{indexErr}</p>
+            <button type="button" class="btn primary sm" onClick={openIndexViewer}>
+              Retry
+            </button>
+          </div>
+        ) : indexText ? (
           <>
             <div class="row between wrap" style="gap:8px;margin-bottom:10px">
               <span class="faint tiny">Updated {relTime(indexText.updated_at)}</span>

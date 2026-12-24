@@ -7,6 +7,7 @@
     "dev": "vite",
     "build": "tsc --noEmit && vite build",
     "preview": "vite preview",
+    "test": "node --test tests/*.test.mjs",
     "gas:setup": "bash scripts/gas-setup.sh",
     "gas:push": "npx --yes @google/clasp@2.4.2 -P gas push --force"
   },

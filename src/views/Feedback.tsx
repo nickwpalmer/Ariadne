@@ -2,7 +2,7 @@ import { useEffect, useState } from 'preact/hooks'
 import { useStore, setState, toast } from '../lib/store'
 import { useRows, addRow, registerDemo } from '../lib/rows'
 import { usePrefs } from '../lib/prefs'
-import { fmtShort } from '../lib/dates'
+import { dayKey, fmtShort } from '../lib/dates'
 import type { FeedbackItem } from '../lib/types'
 import { Icon } from '../ui/icons'
 import { Sheet, haptic } from '../ui/kit'
@@ -87,7 +87,7 @@ export function FeedbackSheet() {
         updated_at: now,
       })
       haptic()
-      toast(isDemo ? 'Feedback queued (demo)' : 'Saved to Feedback queue for automated triage')
+      toast(isDemo ? 'Feedback queued (demo)' : 'Feedback saved')
       setMsg('')
       close()
     } catch {
@@ -102,7 +102,7 @@ export function FeedbackSheet() {
   return (
     <Sheet open={open} onClose={close} title="Suggest a change">
       <p class="muted small" style="margin-top:0">
-        Captures where you are in the app so future automated passes can inspect and implement it directly.
+        Captures the current page so you can review notes and requests later.
       </p>
       <div class="row wrap" style="gap:6px;margin-bottom:12px">
         <span class="pill" style="--c:var(--lilac)">
@@ -131,6 +131,7 @@ export function FeedbackSheet() {
 
         <textarea
           class="input"
+          aria-label="Feedback message"
           rows={4}
           placeholder="What would make this page more helpful, cleaner, or faster?"
           value={msg}
@@ -138,7 +139,7 @@ export function FeedbackSheet() {
         />
 
         <button type="submit" class="btn primary block" style="margin-top:12px" disabled={!msg.trim() || busy}>
-          <Icon name="send" size={16} /> {busy ? 'Sending…' : 'Send to Feedback queue'}
+          <Icon name="send" size={16} /> {busy ? 'Sending…' : 'Send feedback'}
         </button>
       </form>
 
@@ -153,7 +154,7 @@ export function FeedbackSheet() {
           </summary>
           <div class="acc-body" style="padding-top:6px">
             {recent.map((r) => (
-              <div class="reflection-item">
+              <div key={r.id} class="reflection-item">
                 <div class="row between tiny faint" style="margin-bottom:3px">
                   <span>
                     {r.route} · {r.kind}
@@ -171,7 +172,7 @@ export function FeedbackSheet() {
                     <b>Resolution:</b> {r.resolution}
                   </div>
                 )}
-                {r.created_at && <div class="tiny faint" style="margin-top:2px">{fmtShort(r.created_at.slice(0, 10))}</div>}
+                {r.created_at && <div class="tiny faint" style="margin-top:2px">{fmtShort(dayKey(new Date(r.created_at)))}</div>}
               </div>
             ))}
           </div>

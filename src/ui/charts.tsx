@@ -101,7 +101,7 @@ export function LineChart({
         </defs>
         {ticks.map((t) => (
           <g>
-            <line x1={padL} x2={W - PAD.r} y1={y(t)} y2={y(t)} stroke="rgba(255,255,255,0.06)" />
+            <line x1={padL} x2={W - PAD.r} y1={y(t)} y2={y(t)} stroke="var(--line)" />
             {!hideAxis && <text x={padL - 5} y={y(t) + 3} text-anchor="end">{fmtAxis(t)}</text>}
           </g>
         ))}
@@ -165,7 +165,7 @@ export function LineChart({
 export function BarChart({
   days,
   values,
-  color = '#c4b5fd',
+  color = 'var(--gold)',
   target,
   interactive = true,
   unit,
@@ -215,13 +215,13 @@ export function BarChart({
         onPointerMove={interactive ? (e) => { if (e.pointerType === 'mouse' || e.buttons > 0) pick(e) } : undefined}
         onPointerLeave={interactive ? (e) => { if (e.pointerType === 'mouse') setSel(null) } : undefined}
       >
-        <line x1={padL} x2={W - padR} y1={H - PAD.b} y2={H - PAD.b} stroke="rgba(255,255,255,0.08)" />
+        <line x1={padL} x2={W - padR} y1={H - PAD.b} y2={H - PAD.b} stroke="var(--line)" />
         <text x={padL - 5} y={y(hi) + 3} text-anchor="end">{hiTxt}</text>
         {target != null && (
           <>
-            <line x1={padL} x2={W - padR} y1={y(target)} y2={y(target)} stroke="#fdba74" stroke-dasharray="3 4" opacity="0.65" />
+            <line x1={padL} x2={W - padR} y1={y(target)} y2={y(target)} stroke="var(--gold-text, var(--gold))" stroke-dasharray="3 4" opacity="0.7" />
             {targetLabel && (
-              <text x={W - padR + 4} y={Math.max(PAD.t + 6, y(target) + 3)} text-anchor="start" fill="#fdba74">
+              <text x={W - padR + 4} y={Math.max(PAD.t + 6, y(target) + 3)} text-anchor="start" fill="var(--gold-text, var(--gold))">
                 {targetLabel}
               </text>
             )}
@@ -263,7 +263,7 @@ export function BarChart({
 }
 
 /** One square per day, brighter = more. */
-export function Heat({ values, color = '#fdba74' }: { values: (number | null)[]; color?: string }) {
+export function Heat({ values, color = 'var(--gold)' }: { values: (number | null)[]; color?: string }) {
   const hi = Math.max(1, ...values.map((v) => v ?? 0))
   return (
     <div class="heat">

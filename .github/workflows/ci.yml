@@ -1,0 +1,46 @@
+name: CI
+
+on:
+  pull_request:
+    branches: [main]
+  workflow_dispatch: {}
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Type-check
+        run: npx tsc --noEmit
+
+      - name: Run automated tests and guardrails
+        run: npm test
+
+      - name: Build production bundle
+        run: npm run build
+
+      - name: Check Apps Script syntax
+        run: node --check gas/Code.js
+
+      - name: Check setup script syntax
+        run: bash -n scripts/gas-setup.sh
+
+      - name: Check logo script syntax
+        run: python3 -m py_compile scripts/logos.py

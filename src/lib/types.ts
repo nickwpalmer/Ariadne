@@ -4,6 +4,7 @@ export type Area = {
 }
 
 export type MetricKind = 'boolean' | 'count' | 'number' | 'scale' | 'duration' | 'text'
+/** Note: 'vice' kept for backward compatibility with existing views/data. */
 export type MetricRole = 'habit' | 'vice' | 'health' | 'track'
 
 export type Metric = {
@@ -199,6 +200,7 @@ export type DriveTreePayload = {
   tree: DriveFolderNode
   root_files: DriveFileItem[]
   inbox_files: DriveFileItem[]
+  total_inbox_count?: number
   index: { id: string; name: string; url: string; updated_at: string } | null
   built_at: string
 }

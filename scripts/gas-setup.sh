@@ -39,7 +39,12 @@ if [ -z "$SCRIPT_ID" ]; then
   exit 1
 fi
 
-printf '{"scriptId":"%s","rootDir":"."}\n' "$SCRIPT_ID" > "$CLASP_JSON"
+if ! command -v jq >/dev/null 2>&1; then
+  echo "Error: jq is required to write gas/.clasp.json safely (install via 'brew install jq')." >&2
+  exit 1
+fi
+jq -n --arg id "$SCRIPT_ID" '{scriptId: $id, rootDir: "."}' > "$CLASP_JSON"
+chmod 600 "$CLASP_JSON"
 echo "Saved local gas/.clasp.json (gitignored)."
 
 echo

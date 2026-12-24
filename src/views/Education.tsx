@@ -20,7 +20,7 @@ import { KeyDateSheet, SchoolPanel, canvasCourseOf, useKeyDates, type KeyDate } 
 import { AddTask, TaskRow, TaskSheet, courseOf, kindOf, KINDS, openTask } from './Tasks'
 
 /**
- * Education: personal LMS. Term overview (current + planned terms), Degree Plan (BSBME Honors & Minor in ECE),
+ * Education: personal LMS. Term overview (current + planned terms), Degree Plan (major & minor),
  * Scholarships (with task bridge), and Academic History with editable transcripts.
  */
 type Course = {
@@ -90,18 +90,18 @@ type HistCourse = {
   note: string | null
 }
 
-const COURSE_COLORS = ['#a98bff', '#ffa463', '#79e2b4', '#ff8cc8', '#8fc4ff', '#ffd66b']
+const COURSE_COLORS = ['var(--gold-text)', 'var(--sky)', 'var(--mint)', 'var(--pink)', 'var(--teal)', 'var(--danger)']
 
 // ---------- demo data ----------
 registerDemo('courses', () =>
   [
     ...([
-      ['MATH 101', 'Calculus I', 4, 'Dr. K. Patel', 'Tue/Thu 4:30-6:10 PM · STEM 0201', 'current'],
-      ['ENGR 110', 'Intro to Engineering', 3, 'Prof. A. Brooks', 'Tue/Thu 8:30-10:50 AM · ILC', 'current'],
-      ['SEM 100', 'First-year Seminar', 1, 'B. Mundo', 'Tue 1:30-2:20 PM · STEM 001', 'current'],
+      ['MATH 101', 'Calculus I', 4, 'Dr. K. Patel', 'Tue/Thu 4:30-6:10 PM · Hall 201', 'current'],
+      ['ENGR 110', 'Intro to Engineering', 3, 'Prof. A. Brooks', 'Tue/Thu 8:30-10:50 AM · Lab 104', 'current'],
+      ['SEM 100', 'First-year Seminar', 1, 'Prof. M. Lee', 'Tue 1:30-2:20 PM · Room 101', 'current'],
       ['WRIT 150', 'Writing Studio', 3, 'Dr. E. Vance', 'Mon/Wed 8:30-10:10 AM', 'current'],
-      ['MATH 102', 'Calculus II', 4, 'Staff', 'Mon/Wed 12:30-2:10 PM · STEM 0201', 'planned'],
-      ['PHYS 101', 'University Physics I', 4, 'Dr. N. Shah', 'Tue/Thu 5:30-6:45 PM · State 1101', 'planned'],
+      ['MATH 102', 'Calculus II', 4, 'Staff', 'Mon/Wed 12:30-2:10 PM · Hall 201', 'planned'],
+      ['PHYS 101', 'University Physics I', 4, 'Dr. N. Shah', 'Tue/Thu 5:30-6:45 PM · Science 110', 'planned'],
     ] as const).map(([code, name, cr, instructor, meets, status], i) => ({
       id: `c${i}`,
       code,
@@ -128,13 +128,13 @@ registerDemo('degree_reqs', () =>
       ['Basic science', 'PHYS 101', 'Physics I', 4, 'planned'],
       ['Major core', 'SEM 100', 'First-year Seminar', 1, 'in_progress'],
       ['Major core', 'ENGR 300', 'Transport', 3, 'needed'],
-      ['Major core', 'ECE 3300', 'Intro to Circuits', 4, 'needed'],
+      ['Major core', 'ENGR 330', 'Intro to Circuits', 4, 'needed'],
       ['Writing and gen ed', 'WRIT 101', 'College Writing', 3, 'done'],
       ['Transfer credit', null, 'Transfer electives', 40, 'done'],
       ['Open items', null, 'Choose a concentration', 0, 'open'],
     ] as const).map(([grp, code, title, credits, status], i) => ({
       id: `r${i}`,
-      program: 'BSBME Honors',
+      program: 'B.S. Engineering',
       grp,
       code,
       title,
@@ -145,8 +145,8 @@ registerDemo('degree_reqs', () =>
       notes: null,
       sort: i,
     })),
-    { id: 're1', program: 'Minor in ECE', grp: 'Core', code: 'ECE 201', title: 'Circuits I', credits: 4, status: 'planned', term: 'Winter 2027', grade: null, notes: null, sort: 100 },
-    { id: 're2', program: 'Minor in ECE', grp: 'Core', code: 'ECE 3300', title: 'Intro to Circuits', credits: 4, status: 'needed', term: 'Fall 2028', grade: null, notes: 'Shared with BSBME Honors', sort: 101 },
+    { id: 're1', program: 'Minor', grp: 'Core', code: 'PHYS 201', title: 'Circuits I', credits: 4, status: 'planned', term: 'Winter 2027', grade: null, notes: null, sort: 100 },
+    { id: 're2', program: 'Minor', grp: 'Core', code: 'ENGR 330', title: 'Intro to Circuits', credits: 4, status: 'needed', term: 'Fall 2028', grade: null, notes: 'Shared with major', sort: 101 },
   ] as never,
 )
 registerDemo('scholarships', () => [
@@ -154,9 +154,9 @@ registerDemo('scholarships', () => [
   { id: 's2', name: 'Engineering society scholarship', sponsor: null, amount: 1500, amount_note: null, deadline: '2027-02-01', decision_on: null, url: 'https://example.org', requirements: 'Essay + transcript', notes: null, renewable: false, status: 'to_apply' },
 ] as never)
 registerDemo('edu_schools', () => [
-  { id: 'h1', name: 'High school', kind: 'high_school', started: '2014', ended: '2018', credential: 'Diploma', honors: null, gpa: 2.32, credits: 27.5, notes: null, sort: 0 },
-  { id: 'h2', name: 'Community college', kind: 'community_college', started: '2018', ended: '2026', credential: 'AAS, Emergency Medical Services', honors: 'Cum laude', gpa: 3.55, credits: 77, notes: null, sort: 1 },
-  { id: 'h3', name: 'University', kind: 'university', started: 'Fall 2026', ended: null, credential: 'BS Biomedical Engineering, Honors', honors: null, gpa: null, credits: null, notes: 'Minor in ECE planned', sort: 2 },
+  { id: 'h1', name: 'High school', kind: 'high_school', started: '2016', ended: '2020', credential: 'Diploma', honors: null, gpa: 3.1, credits: 24, notes: null, sort: 0 },
+  { id: 'h2', name: 'Community college', kind: 'community_college', started: '2020', ended: '2024', credential: 'A.S., General Studies', honors: 'Honors', gpa: 3.5, credits: 60, notes: null, sort: 1 },
+  { id: 'h3', name: 'State University', kind: 'university', started: 'Fall 2026', ended: null, credential: 'B.S. Engineering', honors: null, gpa: null, credits: null, notes: 'Minor planned', sort: 2 },
 ] as never)
 registerDemo('edu_courses', () => {
   const g = ['C', 'B', 'D', 'C', 'B', 'A', 'B', 'A', 'A-', 'A', 'B+', 'A']
@@ -201,8 +201,15 @@ const tint = (i: number) => COURSE_COLORS[i % COURSE_COLORS.length]
 const codeSlug = (code: string) => code.trim().replace(/\s+/g, '-')
 const norm = (x: string | null | undefined) => (x ?? '').replace(/[^a-z0-9]/gi, '').toUpperCase()
 const shortMeets = (m: string | null) => (m ? m.split('·')[0]!.trim() : null)
-const META_COLORS = ['#FF6B2C', '#7C4DFF', '#0EA57A', '#0D8BD9', '#E04882', '#D97706', '#a98bff', '#ffa463']
-const META_ICONS = ['school', 'flame', 'brain', 'pulse', 'calendar', 'target', 'tasks'] as const
+const META_COLORS: [string, string][] = [
+  ['var(--gold)', 'Gold'],
+  ['var(--sky)', 'Sky'],
+  ['var(--mint)', 'Mint'],
+  ['var(--teal)', 'Teal'],
+  ['var(--pink)', 'Rose'],
+  ['var(--danger)', 'Crimson'],
+]
+const META_ICONS = ['school', 'flame', 'brain', 'pulse', 'cal', 'target', 'tasks'] as const
 function parseMeta(raw: Course['meta']): CourseMeta {
   if (!raw) return {}
   if (typeof raw === 'object') return raw
@@ -216,11 +223,11 @@ function parseMeta(raw: Course['meta']): CourseMeta {
 function useWork(code: string) {
   const events = useStore((s) => s.events)
   const tasks = useStore((s) => s.tasks)
-  const now = new Date().toISOString()
+  const nowMs = Date.now()
   const canvas = events.filter((e) => e.calendar_name === 'Canvas' && !/^lesson\b/i.test(e.title) && norm(canvasCourseOf(e.title)) === norm(code))
   const mine = tasks.filter((t) => norm(courseOf(t)) === norm(code) && t.status !== 'dropped')
   const doneT = mine.filter((t) => !openTask(t)).length
-  const past = canvas.filter((e) => e.starts_at < now).length
+  const past = canvas.filter((e) => Date.parse(e.starts_at) < nowMs).length
   const total = canvas.length + mine.length
   return { total, done: past + doneT, open: mine.filter(openTask), doneTasks: mine.filter((t) => !openTask(t)), canvas }
 }
@@ -229,14 +236,17 @@ function useWork(code: string) {
 function CourseSheet({ value, onClose }: { value: Partial<Course> | null; onClose: () => void }) {
   const courses = useRows<Course>('courses') ?? []
   const [f, setF] = useState<Partial<Course> | null>(null)
+  const [confirmDelete, setConfirmDelete] = useState(false)
   useEffect(() => {
     setF(value ? { status: 'planned', ...value } : null)
+    setConfirmDelete(false)
   }, [value])
 
   if (!value || !f) return <Sheet open={false} onClose={onClose}>{null}</Sheet>
 
   async function save() {
     if (!f?.code?.trim() || !f.term?.trim()) return
+    const parsedMeta = f.meta ? parseMeta(f.meta) : null
     const payload = {
       code: f.code.trim().toUpperCase(),
       name: f.name?.trim() || null,
@@ -249,7 +259,7 @@ function CourseSheet({ value, onClose }: { value: Partial<Course> | null; onClos
       status: f.status ?? 'planned',
       grade: f.grade?.trim() || null,
       sort: f.sort ?? courses.length + 1,
-      meta: f.meta ? (typeof f.meta === 'string' ? f.meta : JSON.stringify(f.meta)) : null,
+      meta: parsedMeta && Object.keys(parsedMeta).length ? parsedMeta : null,
     }
     try {
       if (f.id) await patchRow('courses', f.id, payload)
@@ -266,7 +276,7 @@ function CourseSheet({ value, onClose }: { value: Partial<Course> | null; onClos
       <div class="row">
         <label class="field" style="width:42%">
           <span>Code</span>
-          <input class="input" placeholder="MAT 2020" value={f.code ?? ''} onInput={(e) => setF({ ...f, code: (e.target as HTMLInputElement).value })} />
+          <input class="input" placeholder="MATH 102" value={f.code ?? ''} onInput={(e) => setF({ ...f, code: (e.target as HTMLInputElement).value })} />
         </label>
         <label class="field grow">
           <span>Term</span>
@@ -295,7 +305,7 @@ function CourseSheet({ value, onClose }: { value: Partial<Course> | null; onClos
       </div>
       <label class="field">
         <span>Schedule & room</span>
-        <input class="input" placeholder="Mon/Wed 12:30-2:10 PM · STEM 0201" value={f.meets ?? ''} onInput={(e) => setF({ ...f, meets: (e.target as HTMLInputElement).value || null })} />
+        <input class="input" placeholder="Mon/Wed 12:30-2:10 PM · Hall 201" value={f.meets ?? ''} onInput={(e) => setF({ ...f, meets: (e.target as HTMLInputElement).value || null })} />
       </label>
       <div class="row">
         <label class="field grow">
@@ -315,7 +325,7 @@ function CourseSheet({ value, onClose }: { value: Partial<Course> | null; onClos
         <span>Status</span>
         <div class="chips">
           {([
-            ['current', 'Current', 'var(--lilac)'],
+            ['current', 'Current', 'var(--gold)'],
             ['planned', 'Planned', 'var(--sky)'],
             ['done', 'Completed', 'var(--mint)'],
             ['dropped', 'Dropped', 'var(--faint)'],
@@ -329,20 +339,39 @@ function CourseSheet({ value, onClose }: { value: Partial<Course> | null; onClos
       <button type="button" class="btn primary block" onClick={save}>
         Save
       </button>
-      {f.id && (
+      {f.id && !confirmDelete && (
         <button
           type="button"
           class="btn ghost danger block"
           style="margin-top:8px"
-          onClick={() => {
-            if (confirm(`Delete ${f.code}?`)) {
-              dropRow('courses', f.id!).catch(() => {})
-              onClose()
-            }
-          }}
+          onClick={() => setConfirmDelete(true)}
         >
           <Icon name="trash" size={18} /> Delete
         </button>
+      )}
+      {f.id && confirmDelete && (
+        <div class="card" style="margin-top:10px;padding:12px;border-color:var(--danger)">
+          <p class="small" style="margin:0 0 10px">Delete {f.code}?</p>
+          <div class="row" style="gap:8px;justify-content:flex-end">
+            <button type="button" class="btn ghost sm" onClick={() => setConfirmDelete(false)}>Cancel</button>
+            <button
+              type="button"
+              class="btn primary sm"
+              style="background:var(--danger);color:var(--on-accent)"
+              onClick={async () => {
+                setConfirmDelete(false)
+                try {
+                  await dropRow('courses', f.id!)
+                  onClose()
+                } catch {
+                  /* toast shown */
+                }
+              }}
+            >
+              Delete
+            </button>
+          </div>
+        </div>
       )}
     </Sheet>
   )
@@ -420,6 +449,7 @@ function Overview() {
   const defaultTerm = termNames.find((tm) => liveCourses.some((c) => c.term === tm && c.status === 'current')) ?? termNames[0] ?? ''
   const [pickedTerm, setPickedTerm] = useState<string | null>(null)
   const [editCourse, setEditCourse] = useState<Partial<Course> | null>(null)
+  const [confirmTerm, setConfirmTerm] = useState<string | null>(null)
   const activeTerm = pickedTerm && termNames.includes(pickedTerm) ? pickedTerm : defaultTerm
   const display = liveCourses.filter((c) => c.term === activeTerm)
   const isPlannedTerm = display.length > 0 && display.every((c) => c.status === 'planned')
@@ -441,8 +471,12 @@ function Overview() {
       .filter((k) => !k.done && k.day >= t0 && norm(k.course) === norm(code))
       .sort((a, b) => a.day.localeCompare(b.day))[0]
 
-  async function activateTerm(term: string) {
-    if (!confirm(`Make ${term} your active term and mark prior active courses as done?`)) return
+  function activateTerm(term: string) {
+    setConfirmTerm(term)
+  }
+
+  async function runActivateTerm(term: string) {
+    setConfirmTerm(null)
     try {
       const toDone = liveCourses.filter((c) => c.status === 'current' && c.term !== term)
       const toStart = liveCourses.filter((c) => c.term === term && c.status !== 'current')
@@ -577,6 +611,15 @@ function Overview() {
       })}
 
       <CourseSheet value={editCourse} onClose={() => setEditCourse(null)} />
+      <Sheet open={!!confirmTerm} onClose={() => setConfirmTerm(null)} title={`Activate ${confirmTerm ?? ''}?`}>
+        <p class="muted small" style="margin:0 0 16px">
+          This marks prior active courses as done and sets {confirmTerm} courses as current.
+        </p>
+        <div class="row" style="gap:8px;justify-content:flex-end">
+          <button type="button" class="btn ghost" onClick={() => setConfirmTerm(null)}>Cancel</button>
+          <button type="button" class="btn primary" onClick={() => confirmTerm && runActivateTerm(confirmTerm)}>Activate term</button>
+        </div>
+      </Sheet>
     </>
   )
 }
@@ -666,7 +709,7 @@ function CourseMetaSheet({
       ...(cleanLinks.length ? { links: cleanLinks } : {}),
     }
     try {
-      await patchRow('courses', course.id, { meta: Object.keys(next).length ? JSON.stringify(next) : null })
+      await patchRow('courses', course.id, { meta: Object.keys(next).length ? next : null })
       toast('Course look & links saved')
       onClose()
     } catch {
@@ -690,15 +733,15 @@ function CourseMetaSheet({
       <div class="field">
         <span>Accent color</span>
         <div class="chips">
-          {META_COLORS.map((hex) => (
+          {META_COLORS.map(([col, label]) => (
             <button
               type="button"
-              class={`chip small ${(m.color ?? activeCol) === hex ? 'on' : ''}`}
-              style={`--c:${hex}`}
-              onClick={() => setM({ ...m, color: hex })}
+              class={`chip small ${(m.color ?? activeCol) === col ? 'on' : ''}`}
+              style={`--c:${col}`}
+              onClick={() => setM({ ...m, color: col })}
             >
-              <i class="dot" style={`background:${hex}`} />
-              {hex === '#FF6B2C' ? 'Tangerine' : hex === '#7C4DFF' ? 'Iris' : hex === '#0EA57A' ? 'Emerald' : hex === '#0D8BD9' ? 'Sky' : hex === '#E04882' ? 'Berry' : hex === '#D97706' ? 'Amber' : hex === '#a98bff' ? 'Lavender' : 'Apricot'}
+              <i class="dot" style={`background:${col}`} />
+              {label}
             </button>
           ))}
         </div>
@@ -723,7 +766,7 @@ function CourseMetaSheet({
       <div class="row">
         <label class="field grow">
           <span>Classroom / Room</span>
-          <input class="input" placeholder="STEM 0201" value={m.room ?? ''} onInput={(e) => setM({ ...m, room: (e.target as HTMLInputElement).value })} />
+          <input class="input" placeholder="Hall 201" value={m.room ?? ''} onInput={(e) => setM({ ...m, room: (e.target as HTMLInputElement).value })} />
         </label>
         <label class="field grow">
           <span>Office hours</span>
@@ -733,13 +776,13 @@ function CourseMetaSheet({
 
       <label class="field">
         <span>Instructor email</span>
-        <input class="input" type="email" placeholder="prof@wayne.edu" value={m.instructor_email ?? ''} onInput={(e) => setM({ ...m, instructor_email: (e.target as HTMLInputElement).value })} />
+        <input class="input" type="email" placeholder="prof@university.edu" value={m.instructor_email ?? ''} onInput={(e) => setM({ ...m, instructor_email: (e.target as HTMLInputElement).value })} />
       </label>
 
       <div class="row">
         <label class="field grow">
           <span>Canvas URL</span>
-          <input class="input" type="url" placeholder="https://canvas.wayne.edu/…" value={m.canvas_url ?? ''} onInput={(e) => setM({ ...m, canvas_url: (e.target as HTMLInputElement).value })} />
+          <input class="input" type="url" placeholder="https://lms.university.edu/…" value={m.canvas_url ?? ''} onInput={(e) => setM({ ...m, canvas_url: (e.target as HTMLInputElement).value })} />
         </label>
         <label class="field grow">
           <span>Syllabus URL</span>
@@ -798,10 +841,10 @@ function ClassPage({ slug }: { slug: string }) {
   const openT = work.open.sort((a, b) => (a.due_date ?? '9').localeCompare(b.due_date ?? '9'))
   const doneT = work.doneTasks.sort((a, b) => (b.completed_at ?? '').localeCompare(a.completed_at ?? ''))
   const dates = (kd ?? []).filter((k) => norm(k.course) === norm(code) && (k.day >= today() || !k.done)).sort((a, b) => a.day.localeCompare(b.day))
-  const nowIso = new Date().toISOString()
+  const nowMs = Date.now()
   const upcomingCanvas = work.canvas
-    .filter((ev) => ev.starts_at >= nowIso)
-    .sort((a, b) => a.starts_at.localeCompare(b.starts_at))
+    .filter((ev) => Date.parse(ev.starts_at) >= nowMs)
+    .sort((a, b) => Date.parse(a.starts_at) - Date.parse(b.starts_at))
     .slice(0, 8)
   const color = meta.color || (i >= 0 ? tint(i) : 'var(--lilac)')
   const ico = meta.icon || 'school'
@@ -836,7 +879,7 @@ function ClassPage({ slug }: { slug: string }) {
           <div class="row" style="gap:6px">
             {c && (
               <button type="button" class="btn ghost sm" onClick={() => setCustomizeCourse(c)} title="Customize course theme & links">
-                <Icon name="settings" size={14} /> Style
+                <Icon name="gear" size={14} /> Style
               </button>
             )}
             <button type="button" class="btn ghost sm" onClick={() => setEditCourse(c ?? { code, status: 'planned' })}>
@@ -1031,7 +1074,19 @@ function ClassPage({ slug }: { slug: string }) {
             </button>
           </div>
           {dates.map((k) => (
-            <div class={`edu-row tap ${k.done ? 'done' : ''}`} onClick={() => setEditDate(k)}>
+            <div
+              class={`edu-row tap ${k.done ? 'done' : ''}`}
+              role="button"
+              tabIndex={0}
+              onClick={() => setEditDate(k)}
+              onKeyDown={(ev) => {
+                if (ev.target !== ev.currentTarget) return
+                if (ev.key === 'Enter' || ev.key === ' ') {
+                  ev.preventDefault()
+                  setEditDate(k)
+                }
+              }}
+            >
               <button
                 type="button"
                 class={`check sm${k.done ? ' on' : ''}`}
@@ -1185,13 +1240,14 @@ function Degree() {
   const [filterSt, setFilterSt] = useState<'all' | 'remaining' | 'in_progress' | 'planned' | 'done'>('all')
   const [q, setQ] = useState('')
   const [open, setOpen] = useState<Partial<Req> | null>(null)
+  const [confirmDelReq, setConfirmDelReq] = useState(false)
 
   if (!reqs) return <div class="skeleton" />
 
   const programs = [...new Set(reqs.map((r) => r.program).filter(Boolean))]
-  const prog = pick && programs.includes(pick) ? pick : programs[0] ?? 'BSBME Honors'
+  const prog = pick && programs.includes(pick) ? pick : programs[0] ?? 'B.S. Engineering'
 
-  // Detect course codes shared across multiple programs (e.g. ECE 3300, MAT 2150)
+  // Detect course codes shared across multiple programs (e.g. ENGR 330, MATH 215)
   const codeProgs = new Map<string, Set<string>>()
   for (const r of reqs) {
     if (!r.code) continue
@@ -1254,7 +1310,7 @@ function Degree() {
   async function saveReq() {
     if (!open?.title?.trim()) return
     const payload = {
-      program: open.program || prog || 'BSBME Honors',
+      program: open.program || prog || 'B.S. Engineering',
       grp: open.grp?.trim() || 'Major core',
       code: open.code?.trim() || null,
       title: open.title.trim(),
@@ -1334,7 +1390,20 @@ function Degree() {
       {todo.length > 0 && (
         <Card title="To sort out" icon="bolt" accent="var(--gold)">
           {todo.map((r) => (
-            <div class="req tap" onClick={() => setOpen(r)}>
+            <div
+              class="req tap"
+              role="button"
+              tabIndex={0}
+              onClick={() => { setConfirmDelReq(false); setOpen(r) }}
+              onKeyDown={(e) => {
+                if (e.target !== e.currentTarget) return
+                if (e.key === 'Enter' || e.key === ' ') {
+                  e.preventDefault()
+                  setConfirmDelReq(false)
+                  setOpen(r)
+                }
+              }}
+            >
               <button
                 type="button"
                 class="check sm"
@@ -1369,7 +1438,7 @@ function Degree() {
         <button
           type="button"
           class="btn ghost sm"
-          onClick={() => setOpen({ program: prog || 'BSBME Honors', grp: 'Major core', status: 'needed', credits: 3 })}
+          onClick={() => { setConfirmDelReq(false); setOpen({ program: prog || 'B.S. Engineering', grp: 'Major core', status: 'needed', credits: 3 }) }}
         >
           <Icon name="plus" size={15} /> Add
         </button>
@@ -1413,7 +1482,7 @@ function Degree() {
                   <span class="progress grow">
                     <i style={`width:${Math.min(100, (tl.cr / maxTermCr) * 100)}%;background:${heavy ? 'var(--gold)' : 'var(--lilac)'}`} />
                   </span>
-                  <span class="small" style={heavy ? 'color:var(--gold);font-weight:650' : undefined}>
+                  <span class="small" style={heavy ? 'color:var(--gold-text);font-weight:650' : undefined}>
                     {tl.cr} cr
                   </span>
                 </div>
@@ -1534,20 +1603,40 @@ function Degree() {
             <button type="button" class="btn primary block" onClick={saveReq}>
               Save
             </button>
-            {open.id && (
+            {open.id && !confirmDelReq && (
               <button
                 type="button"
                 class="btn ghost danger block"
                 style="margin-top:8px"
-                onClick={() => {
-                  if (confirm('Delete this requirement?')) {
-                    dropRow('degree_reqs', open.id!).catch(() => {})
-                    setOpen(null)
-                  }
-                }}
+                onClick={() => setConfirmDelReq(true)}
               >
                 <Icon name="trash" size={18} /> Delete
               </button>
+            )}
+            {open.id && confirmDelReq && (
+              <div class="card" style="margin-top:10px;padding:12px;border-color:var(--danger)">
+                <p class="small" style="margin:0 0 10px">Delete this requirement?</p>
+                <div class="row" style="gap:8px;justify-content:flex-end">
+                  <button type="button" class="btn ghost sm" onClick={() => setConfirmDelReq(false)}>Cancel</button>
+                  <button
+                    type="button"
+                    class="btn primary sm"
+                    style="background:var(--danger);color:var(--on-accent)"
+                    onClick={async () => {
+                      const id = open.id!
+                      setConfirmDelReq(false)
+                      setOpen(null)
+                      try {
+                        await dropRow('degree_reqs', id)
+                      } catch {
+                        /* toast shown */
+                      }
+                    }}
+                  >
+                    Delete
+                  </button>
+                </div>
+              </div>
             )}
           </>
         )}
@@ -1650,8 +1739,10 @@ function SchoolEditSheet({ value, onClose }: { value: Partial<School> | null; on
 
 function HistCourseSheet({ value, schools, onClose }: { value: Partial<HistCourse> | null; schools: School[]; onClose: () => void }) {
   const [f, setF] = useState<Partial<HistCourse> | null>(null)
+  const [confirmDelete, setConfirmDelete] = useState(false)
   useEffect(() => {
     setF(value ? { term_order: 10, credits: 3, ...value } : null)
+    setConfirmDelete(false)
   }, [value])
   if (!value || !f) return <Sheet open={false} onClose={onClose}>{null}</Sheet>
 
@@ -1732,20 +1823,40 @@ function HistCourseSheet({ value, schools, onClose }: { value: Partial<HistCours
       <button type="button" class="btn primary block" onClick={save}>
         Save
       </button>
-      {f.id && (
+      {f.id && !confirmDelete && (
         <button
           type="button"
           class="btn ghost danger block"
           style="margin-top:8px"
-          onClick={() => {
-            if (confirm('Delete this transcript entry?')) {
-              dropRow('edu_courses', f.id!).catch(() => {})
-              onClose()
-            }
-          }}
+          onClick={() => setConfirmDelete(true)}
         >
           <Icon name="trash" size={18} /> Delete
         </button>
+      )}
+      {f.id && confirmDelete && (
+        <div class="card" style="margin-top:10px;padding:12px;border-color:var(--danger)">
+          <p class="small" style="margin:0 0 10px">Delete this transcript entry?</p>
+          <div class="row" style="gap:8px;justify-content:flex-end">
+            <button type="button" class="btn ghost sm" onClick={() => setConfirmDelete(false)}>Cancel</button>
+            <button
+              type="button"
+              class="btn primary sm"
+              style="background:var(--danger);color:var(--on-accent)"
+              onClick={async () => {
+                const id = f.id!
+                setConfirmDelete(false)
+                onClose()
+                try {
+                  await dropRow('edu_courses', id)
+                } catch {
+                  /* toast shown */
+                }
+              }}
+            >
+              Delete
+            </button>
+          </div>
+        </div>
       )}
     </Sheet>
   )
@@ -1898,7 +2009,7 @@ function History() {
           >
             {s.credential && <div>{s.credential}</div>}
             {s.honors && (
-              <div class="small" style="color:var(--gold);margin-top:2px">
+              <div class="small" style="color:var(--gold-text);margin-top:2px">
                 {s.honors}
               </div>
             )}
@@ -1966,7 +2077,7 @@ function History() {
 // ---------- scholarships ----------
 const SCH: Record<Scholarship['status'], [string, string]> = {
   maybe: ['Maybe', 'var(--faint)'],
-  to_apply: ['To apply', 'var(--lilac)'],
+  to_apply: ['To apply', 'var(--gold)'],
   applied: ['Waiting to hear', 'var(--sky)'],
   awarded: ['Awarded', 'var(--mint)'],
   declined: ['Not this time', 'var(--faint)'],
@@ -1978,6 +2089,7 @@ function Scholarships() {
   const rows = useRows<Scholarship>('scholarships')
   const tasks = useStore((s) => s.tasks)
   const [edit, setEdit] = useState<Partial<Scholarship> | null>(null)
+  const [confirmDelSch, setConfirmDelSch] = useState(false)
   if (!rows) return <div class="skeleton" />
   const t0 = today()
   const sum = (f: (r: Scholarship) => boolean) => rows.filter(f).reduce((a, r) => a + Number(r.amount ?? 0), 0)
@@ -2085,7 +2197,21 @@ function Scholarships() {
               const dLeft = r.deadline ? daysUntil(r.deadline) : null
               const urgent = dLeft != null && dLeft >= 0 && dLeft <= 14 && (st === 'to_apply' || st === 'maybe')
               return (
-                <div class="req" onClick={() => setEdit(r)} style="cursor:pointer">
+                <div
+                  class="req"
+                  role="button"
+                  tabIndex={0}
+                  onClick={() => { setConfirmDelSch(false); setEdit(r) }}
+                  onKeyDown={(e) => {
+                    if (e.target !== e.currentTarget) return
+                    if (e.key === 'Enter' || e.key === ' ') {
+                      e.preventDefault()
+                      setConfirmDelSch(false)
+                      setEdit(r)
+                    }
+                  }}
+                  style="cursor:pointer"
+                >
                   <span class="grow" style="min-width:0">
                     <div class="row wrap" style="gap:6px">
                       <span>{r.name}</span>
@@ -2193,20 +2319,40 @@ function Scholarships() {
             <button type="button" class="btn primary block" onClick={save}>
               Save
             </button>
-            {edit.id && (
+            {edit.id && !confirmDelSch && (
               <button
                 type="button"
                 class="btn ghost danger block"
                 style="margin-top:8px"
-                onClick={() => {
-                  if (confirm('Delete this scholarship?')) {
-                    dropRow('scholarships', edit.id!).catch(() => {})
-                    setEdit(null)
-                  }
-                }}
+                onClick={() => setConfirmDelSch(true)}
               >
                 <Icon name="trash" size={18} /> Delete
               </button>
+            )}
+            {edit.id && confirmDelSch && (
+              <div class="card" style="margin-top:10px;padding:12px;border-color:var(--danger)">
+                <p class="small" style="margin:0 0 10px">Delete this scholarship?</p>
+                <div class="row" style="gap:8px;justify-content:flex-end">
+                  <button type="button" class="btn ghost sm" onClick={() => setConfirmDelSch(false)}>Cancel</button>
+                  <button
+                    type="button"
+                    class="btn primary sm"
+                    style="background:var(--danger);color:var(--on-accent)"
+                    onClick={async () => {
+                      const id = edit.id!
+                      setConfirmDelSch(false)
+                      setEdit(null)
+                      try {
+                        await dropRow('scholarships', id)
+                      } catch {
+                        /* toast shown */
+                      }
+                    }}
+                  >
+                    Delete
+                  </button>
+                </div>
+              </div>
             )}
           </>
         )}

@@ -3,7 +3,7 @@ import { useStore, setState, toast } from '../lib/store'
 import { useRows } from '../lib/rows'
 import { getPrefs, savePrefs } from '../lib/prefs'
 import { syncGoogleTasks } from '../lib/sync'
-import { today, fmtShort } from '../lib/dates'
+import { today, dayKey, fmtShort } from '../lib/dates'
 import type { Task } from '../lib/types'
 import { Icon } from '../ui/icons'
 import { haptic } from '../ui/kit'
@@ -21,6 +21,8 @@ type CmdItem = {
 
 const codeSlug = (c: string) => c.trim().replace(/\s+/g, '-')
 
+const FOCUSABLE = 'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])'
+
 export function CommandPalette() {
   const open = useStore((s) => s.searchOpen)
   const tasks = useStore((s) => s.tasks)
@@ -33,35 +35,65 @@ export function CommandPalette() {
   const [sel, setSel] = useState(0)
   const [editTask, setEditTask] = useState<Task | null>(null)
   const inputRef = useRef<HTMLInputElement>(null)
+  const dialogRef = useRef<HTMLDivElement>(null)
+  const openerRef = useRef<HTMLElement | null>(null)
+
+  const close = () => setState({ searchOpen: false })
 
   useEffect(() => {
-    if (open) {
-      setQ('')
-      setSel(0)
-      requestAnimationFrame(() => inputRef.current?.focus())
+    if (!open) return
+    openerRef.current = document.activeElement instanceof HTMLElement ? document.activeElement : null
+    setQ('')
+    setSel(0)
+    const raf = requestAnimationFrame(() => inputRef.current?.focus())
+    return () => {
+      cancelAnimationFrame(raf)
+      const prev = openerRef.current
+      openerRef.current = null
+      if (prev && prev.isConnected) prev.focus()
     }
   }, [open])
 
-  const close = () => setState({ searchOpen: false })
+  const onDialogKeyDown = (e: KeyboardEvent) => {
+    if (e.key === 'Escape') {
+      e.preventDefault()
+      e.stopPropagation()
+      close()
+      return
+    }
+    if (e.key === 'Tab' && dialogRef.current) {
+      const els = Array.from(dialogRef.current.querySelectorAll<HTMLElement>(FOCUSABLE)).filter((el) => el.offsetParent !== null)
+      if (!els.length) return
+      const first = els[0]!
+      const last = els[els.length - 1]!
+      if (e.shiftKey && document.activeElement === first) {
+        e.preventDefault()
+        last.focus()
+      } else if (!e.shiftKey && document.activeElement === last) {
+        e.preventDefault()
+        first.focus()
+      }
+    }
+  }
 
   const items = useMemo<CmdItem[]>(() => {
     const query = q.trim().toLowerCase()
     const match = (hay: string) => !query || query.split(/\s+/).every((tok) => hay.includes(tok))
 
     const nav: CmdItem[] = [
-      { id: 'n-today', group: 'Navigate', title: 'Home', sub: 'Today overview, commute & readiness', icon: 'sun', color: 'var(--orange)', go: () => (location.hash = '#/today') },
-      { id: 'n-tasks', group: 'Navigate', title: 'Tasks', sub: 'GTD lists, Inbox, Waiting & Google Tasks', icon: 'tasks', color: 'var(--violet)', go: () => (location.hash = '#/tasks') },
-      { id: 'n-cal', group: 'Navigate', title: 'Calendar', sub: 'Timeline, events & study suggestions', icon: 'calendar', color: 'var(--sky)', go: () => (location.hash = '#/calendar') },
-      { id: 'n-school', group: 'Navigate', title: 'Education', sub: 'WSU courses, degree plan, aid', icon: 'school', color: 'var(--lilac)', go: () => (location.hash = '#/school') },
+      { id: 'n-today', group: 'Navigate', title: 'Home', sub: 'Today overview, commute & readiness', icon: 'sun', color: 'var(--gold-text)', go: () => (location.hash = '#/today') },
+      { id: 'n-tasks', group: 'Navigate', title: 'Tasks', sub: 'GTD lists, Inbox, Waiting & Google Tasks', icon: 'tasks', color: 'var(--gold-text)', go: () => (location.hash = '#/tasks') },
+      { id: 'n-cal', group: 'Navigate', title: 'Calendar', sub: 'Timeline, events & study suggestions', icon: 'cal', color: 'var(--sky)', go: () => (location.hash = '#/calendar') },
+      { id: 'n-school', group: 'Navigate', title: 'Education', sub: 'Courses, degree plan, aid', icon: 'school', color: 'var(--lilac)', go: () => (location.hash = '#/school') },
       { id: 'n-health', group: 'Navigate', title: 'Health & Ring', sub: 'Ultrahuman recovery, HRV, vitals', icon: 'heart', color: 'var(--mint)', go: () => (location.hash = '#/health') },
       { id: 'n-mind', group: 'Navigate', title: 'Mind & Breathing', sub: 'Mood, stress patterns & guided breath', icon: 'brain', color: 'var(--pink)', go: () => (location.hash = '#/health/mind') },
-      { id: 'n-goals', group: 'Navigate', title: 'Goals', sub: 'Targets & milestones', icon: 'target', color: 'var(--gold)', go: () => (location.hash = '#/goals') },
-      { id: 'n-review', group: 'Navigate', title: 'Weekly Review', sub: 'Guided GTD weekly clarity pass', icon: 'layers', color: 'var(--orange)', go: () => (location.hash = '#/review') },
+      { id: 'n-goals', group: 'Navigate', title: 'Goals', sub: 'Targets & milestones', icon: 'target', color: 'var(--gold-text)', go: () => (location.hash = '#/goals') },
+      { id: 'n-review', group: 'Navigate', title: 'Weekly Review', sub: 'Guided GTD weekly clarity pass', icon: 'layers', color: 'var(--gold-text)', go: () => (location.hash = '#/review') },
       { id: 'n-notes', group: 'Navigate', title: 'Notes', sub: 'Quick lists, cited facts & wiki-links', icon: 'note', color: 'var(--teal)', go: () => (location.hash = '#/notes') },
       { id: 'n-journal', group: 'Navigate', title: 'Journal', sub: 'Yearly Google Doc & reflections', icon: 'book', color: 'var(--mint)', go: () => (location.hash = '#/journal') },
       { id: 'n-records', group: 'Navigate', title: 'Documents & Records', sub: 'Insurance, IDs, permits & Drive links', icon: 'layers', color: 'var(--peach)', go: () => (location.hash = '#/records') },
-      { id: 'n-atlas', group: 'Navigate', title: 'Atlas (Drive Archive)', sub: 'Nested mind-map, uploads & Inbox triage', icon: 'folder', color: 'var(--orange)', go: () => (location.hash = '#/records/atlas') },
-      { id: 'n-settings', group: 'Navigate', title: 'Settings', sub: 'Commute addresses, Echo, theme & sync', icon: 'settings', color: 'var(--muted)', go: () => (location.hash = '#/settings') },
+      { id: 'n-atlas', group: 'Navigate', title: 'Atlas', sub: 'Mind-map, uploads & Inbox triage', icon: 'folder', color: 'var(--gold-text)', go: () => (location.hash = '#/atlas') },
+      { id: 'n-settings', group: 'Navigate', title: 'Settings', sub: 'Commute addresses, Echo, theme & sync', icon: 'gear', color: 'var(--muted)', go: () => (location.hash = '#/settings') },
     ]
 
     const actions: CmdItem[] = [
@@ -71,7 +103,7 @@ export function CommandPalette() {
         title: 'Quick capture',
         sub: 'Add a task, feeling, journal entry or note',
         icon: 'plus',
-        color: 'var(--orange)',
+        color: 'var(--gold-text)',
         go: () => setTimeout(() => setState({ capture: true }), 40),
       },
       {
@@ -86,10 +118,10 @@ export function CommandPalette() {
       {
         id: 'a-theme',
         group: 'Actions',
-        title: 'Toggle Daylight / Plum Dark theme',
+        title: 'Toggle Daylight / Midnight Navy theme',
         sub: 'Switch color mode immediately',
         icon: 'moon',
-        color: 'var(--gold)',
+        color: 'var(--gold-text)',
         go: () => {
           const next = getPrefs().theme === 'dark' ? 'light' : 'dark'
           void savePrefs({ theme: next })
@@ -105,7 +137,7 @@ export function CommandPalette() {
         go: () => {
           void syncGoogleTasks()
             .then(([, msg]) => toast(msg))
-            .catch((e) => toast((e as Error).message))
+            .catch((e) => toast((e as Error).message, 'error'))
         },
       },
     ]
@@ -131,7 +163,7 @@ export function CommandPalette() {
         title: t.title,
         sub: [t.due_date ? (t.due_date < today() ? `Overdue · ${fmtShort(t.due_date)}` : fmtShort(t.due_date)) : t.status === 'waiting' ? 'Waiting' : 'No date', ...(t.tags ?? []).slice(0, 3)].join(' · '),
         icon: 'check',
-        color: t.due_date && t.due_date < today() ? 'var(--coral)' : 'var(--orange)',
+        color: t.due_date && t.due_date < today() ? 'var(--coral)' : 'var(--gold-text)',
         go: () => setTimeout(() => setEditTask(t), 40),
       }))
 
@@ -149,7 +181,7 @@ export function CommandPalette() {
         id: `jn-${j.id}`,
         group: 'Notes & Journal' as const,
         title: j.title || j.body.slice(0, 48),
-        sub: `Journal · ${fmtShort(j.occurred_at.slice(0, 10))}`,
+        sub: `Journal · ${fmtShort(dayKey(new Date(j.occurred_at)))}`,
         icon: 'book',
         color: 'var(--mint)',
         go: () => (location.hash = '#/journal'),
@@ -161,7 +193,7 @@ export function CommandPalette() {
       group: 'People' as const,
       title: p.name,
       sub: [p.relation, p.birthday].filter(Boolean).join(' · ') || 'Person',
-      icon: 'user',
+      icon: 'users',
       color: 'var(--pink)',
       go: () => (location.hash = '#/people'),
     }))
@@ -191,15 +223,17 @@ export function CommandPalette() {
           role="dialog"
           aria-modal="true"
           aria-label="Global search and command palette"
+          onKeyDown={onDialogKeyDown}
           onClick={(e) => {
             if (e.target === e.currentTarget) close()
           }}
         >
-          <div class="cmd-box">
+          <div class="cmd-box" ref={dialogRef}>
             <div class="cmd-top">
               <Icon name="search" size={18} />
               <input
                 ref={inputRef}
+                aria-label="Search tasks, classes, notes, or jump anywhere"
                 placeholder="Search tasks, classes, notes, or jump anywhere…"
                 value={q}
                 onInput={(e) => {
@@ -207,10 +241,7 @@ export function CommandPalette() {
                   setSel(0)
                 }}
                 onKeyDown={(e) => {
-                  if (e.key === 'Escape') {
-                    e.preventDefault()
-                    close()
-                  } else if (e.key === 'ArrowDown') {
+                  if (e.key === 'ArrowDown') {
                     e.preventDefault()
                     setSel((s) => (items.length ? (s + 1) % items.length : 0))
                   } else if (e.key === 'ArrowUp') {
@@ -236,7 +267,7 @@ export function CommandPalette() {
                     onMouseEnter={() => setSel(idx)}
                     onClick={() => runItem(it)}
                   >
-                    <span class="badge" style={`--c:${it.color ?? 'var(--orange)'};width:30px;height:30px;border-radius:10px`}>
+                    <span class="badge" style={`--c:${it.color ?? 'var(--gold-text)'};width:30px;height:30px;border-radius:10px`}>
                       <Icon name={it.icon} size={15} />
                     </span>
                     <div class="grow" style="min-width:0">
