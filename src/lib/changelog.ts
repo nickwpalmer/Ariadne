@@ -1,7 +1,7 @@
 /**
  * App version & automatic "What's New" changelog shown once after updates.
  */
-export const APP_VERSION = 'v5.0'
+export const APP_VERSION = 'v5.0.1'
 const SEEN_KEY = 'ariadne_seen_version'
 
 export type ChangelogRelease = {
@@ -12,6 +12,60 @@ export type ChangelogRelease = {
 }
 
 export const CHANGELOG: ChangelogRelease[] = [
+  {
+    version: 'v5.0.1',
+    date: 'Dec 24, 2026',
+    headline: 'Overnight audit: backend hardening, WCAG AA polish, privacy scrub, tests & CI',
+    sections: [
+      {
+        title: 'Backend (Apps Script v5.0), Auth & Backups',
+        items: [
+          'Added re-entrant LockService serialization across all mutating Web App actions and scheduled triggers, returning retryable BUSY errors on contention.',
+          'Hardened authentication to constant-time comparison strictly from POST JSON bodies (query-param tokens rejected) and protected Config and File_Redundancies from unforced hard deletes.',
+          'Reconciled all 24 Ariadne DB tab headers (including Tasks.estimate_min, Tasks.external_id, Education tabs, Books, Checkins, Goals, and Metrics), made inserts idempotent by ID, deduplicated yearly Journal Doc mirrors with doc_synced status, and aligned check-in rollover to 4:00 AM America/Detroit.',
+          'Fixed all-day Calendar DST/timezone handling, prevented JSON double-stringification, guarded null Config.settings and Date serialization, replaced appendRow() with batched setValues(), broadened secret/formula checks, hardened Drive path/search/index handling, and improved Google Tasks and Ultrahuman Ring sync resilience.',
+          'Added non-destructive backupAriadneDbSnapshot() JSON exports to System & Admin / Backups/ (manual action + weekly trigger), untracked .clasp.json, hardened gas-setup.sh and deploy-gas.yml, and moved personal defaults to Script Properties / Config.',
+        ],
+      },
+      {
+        title: 'Client Core, Offline Queue & PWA',
+        items: [
+          'Removed hardcoded live Apps Script endpoint and personal defaults across client libs; added VITE_GAS_URL build env support, centralized HTTPS validation with URL credential rejection, and AbortController timeouts (25s default / 60s heavy ops).',
+          'Expanded offline queue transient error matching and exponential backoff, quarantining permanent failures to persisted failedWrites instead of silently dropping data.',
+          'Serialized syncAll() to avoid backend lock contention, switched repeat/parse date math to UTC-noon with leap-day clamping and regex-safe hyphenated course codes, aligned America/Detroit year helpers (incl. Assets and Records), forwarded insert() metadata (doc_synced, doc_error, deduped, warning), and added optimistic rollback.',
+          'Added App ErrorBoundary, skip link, keyboard shortcut cleanup (including Atlas), Sheet focus traps/restoration, unique Ring gradient IDs, accessible flow dots, and trimmed unused logo PNGs from Workbox precache (2.51 MB → 1.27 MB).',
+        ],
+      },
+      {
+        title: 'Styles, Daylight Contrast & Views',
+        items: [
+          'Fixed Daylight and Night contrast tokens to meet WCAG AA (≥ 4.5:1 across text, chart series, --surface-3, --grad-3 / cool scales, toast actions & icons, breathing circle, active weekday labels, .pill/.rec-cat-pill 10% --surface tints, and solid-accent controls), removed duplicate CSS overrides, expanded coarse-pointer touch targets to ≥ 44px, and removed dead HomeWidgets.tsx.',
+          'Eliminated native browser confirmation dialogs across src/ in favor of accessible in-app confirmation sheets/cards (with var(--on-accent) on --danger confirm buttons for Night WCAG AA contrast), removed false success toasts on failed deletes/updates, and fixed Education icon keys, inline Daylight gold text and --c: var(--gold-text) pills (Goals, Review, Ring, Records, Education), Atlas cache refresh, file Move targeting, and Tasks hash sync.',
+          'Updated Education to pass plain Courses.meta objects, expanded Records secret detection (Luhn cards, API keys, private keys, SSN), surfaced quarantined failed writes in SyncStatus, added Settings Save DB Snapshot & full disconnect cache wipe, and scrubbed personal placeholders across views.',
+        ],
+      },
+      {
+        title: 'Calligraphic Thread & Echo Show 5 Bedside',
+        items: [
+          'Replaced canvas ctx.filter blur calls with layered semi-transparent strokes in both src/thread/engine.ts and public/bedside.html, scaled backdrop highlight alpha, cached crossing scans, and paused hidden-tab rendering.',
+          'Hardened bedside.html: removed hardcoded endpoint and GPS defaults (now read from backend payload or localStorage setup), added request timeouts, aligned 4:00 AM America/Detroit check-in rollover, fixed rounding, event target, and rapid-tap timer guards, unlocked zoom, and added semantic headings, focus rings, modal traps, and single-quote escaping.',
+        ],
+      },
+      {
+        title: 'Tests, CI, Docs & Backup Migration',
+        items: [
+          'Added zero-dependency Node 22 node:test suite (tests/) covering pure client libs, mocked gas/Code.js behavior, and tightened static privacy/safety guardrails, plus PR CI (.github/workflows/ci.yml).',
+          'Aligned README.md (APP_VERSION v5.0.1), .gitignore (__pycache__/, *.pyc), AGENTS.md, and archived REBUILD_PLAN.md to v5.0, and hardened the inactive backup workflow template (trap cleanup, --passphrase-fd 0, BUSY retry/backoff, additive-by-default opt-in pruning, tab_count >= 20 doc sync) in the private backups repository (existing archives untouched).',
+        ],
+      },
+      {
+        title: 'Manual-Approval Follow-Ups (Untouched)',
+        items: [
+          'Live Drive extra index files, legacy backup archives/workflows/secrets, public git history cleanup/rotation, VITE_GAS_URL secret setup, live Apps Script deploy, and merging branch overnight-audit-2026-12-24 all await explicit owner approval.',
+        ],
+      },
+    ],
+  },
   {
     version: 'v5.0',
     date: 'Dec 23, 2026',
@@ -53,7 +107,7 @@ export const CHANGELOG: ChangelogRelease[] = [
         items: [
           'Journal entries now mirror directly to Ariadne / Records / Journal / <YYYY> Journal (auto-rolling over each January 1).',
           'Records cards link straight to their real Google Drive files & folders, plus an integrated Drive file picker inside the Record editor.',
-          'Calendars streamlined to Main, Classes, and live read-only Connecteam shifts across web, mobile, and Echo Show 5 bedside.',
+          'Calendars streamlined to Main, Classes, and live read-only work shifts across web, mobile, and Echo Show 5 bedside.',
         ],
       },
     ],
@@ -98,7 +152,7 @@ export const CHANGELOG: ChangelogRelease[] = [
         title: 'Highlights',
         items: [
           'Full Ultrahuman readiness hero, 7-night sleep strip, stage breakdown, and interactive scrubbable trend charts.',
-          'BSBME Honors + ECE Minor degree tracker, key-date editor, GPA trajectory chart, and scholarship pipeline.',
+          'Degree program tracker, key-date editor, GPA trajectory chart, and scholarship pipeline.',
         ],
       },
     ],

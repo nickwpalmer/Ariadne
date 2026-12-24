@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'preact/hooks'
 import type { ComponentChildren } from 'preact'
-import { clearGasConfig, DEFAULT_GAS_URL, gasCallWith, getGasToken, getGasUrl, saveGasConfig } from '../lib/gas'
+import { clearGasConfig, DEFAULT_GAS_URL, gasCall, gasCallWith, getGasToken, getGasUrl, saveGasConfig, validateGasUrl } from '../lib/gas'
 import { useStore, setState, toast } from '../lib/store'
 import { saveMetric, saveArea, saveProfile, clearData, hydrateBootstrap } from '../lib/db'
 import { clearRows } from '../lib/rows'
@@ -10,19 +10,22 @@ import { Icon } from '../ui/icons'
 import { Sheet, Switch, PageHead } from '../ui/kit'
 import { syncAll } from '../lib/sync'
 import { SyncStatus } from './SyncStatus'
-import { usePrefs, savePrefs, LOGOS, logoUrl } from '../lib/prefs'
+import { usePrefs, savePrefs, LOGOS, logoUrl, type Prefs } from '../lib/prefs'
 import { haptic, hapticsOn, setHaptics } from '../lib/haptics'
 import { APP_VERSION } from '../lib/changelog'
 import { NAV } from '../app'
 
 export const VERSION = APP_VERSION
 
+const savePrefsSafe = (patch: Partial<Prefs>) =>
+  savePrefs(patch).catch((err) => toast((err as Error).message || 'Could not save setting', 'error'))
+
 function MetricEditor({ open, metric, onClose }: { open: boolean; metric: Metric | null; onClose: () => void }) {
   const areas = useStore((s) => s.areas)
   const [f, setF] = useState<Partial<Metric>>({})
   useEffect(() => {
     if (open) setF(metric ? { ...metric } : { name: '', kind: 'count', role: 'habit', active: true, show_today: true, higher_is_better: true })
-  }, [open])
+  }, [open, metric?.id])
   const kinds: [MetricKind, string][] = [
     ['count', 'Count'],
     ['boolean', 'Yes / no'],
@@ -123,13 +126,21 @@ function MetricEditor({ open, metric, onClose }: { open: boolean; metric: Metric
   )
 }
 
-const PALETTE = ['#ffa463', '#a98bff', '#ff8cc8', '#79e2b4', '#ffd66b', '#ff8a7a', '#8fc4ff', '#6fe0dc', '#ffc08a', '#cdb9ff']
+const PALETTE: [string, string][] = [
+  ['var(--gold)', 'Gold'],
+  ['var(--sky)', 'Sky'],
+  ['var(--mint)', 'Mint'],
+  ['var(--pink)', 'Rose'],
+  ['var(--teal)', 'Teal'],
+  ['var(--danger)', 'Crimson'],
+  ['var(--muted)', 'Slate'],
+]
 
 function AreaEditor({ open, area, onClose }: { open: boolean; area: Area | null; onClose: () => void }) {
   const [f, setF] = useState<Partial<Area>>({})
   useEffect(() => {
-    if (open) setF(area ? { ...area } : { name: '', color: PALETTE[0], archived: false })
-  }, [open])
+    if (open) setF(area ? { ...area } : { name: '', color: PALETTE[0][0], archived: false })
+  }, [open, area?.id])
   async function save() {
     if (!f.name?.trim()) return
     try {
@@ -148,8 +159,8 @@ function AreaEditor({ open, area, onClose }: { open: boolean; area: Area | null;
       <div class="field">
         <span>Color</span>
         <div class="chips">
-          {PALETTE.map((c) => (
-            <button type="button" aria-label={c} class={`chip ${f.color === c ? 'on' : ''}`} style="width:40px;padding:0;justify-content:center" onClick={() => setF({ ...f, color: c })}>
+          {PALETTE.map(([c, label]) => (
+            <button type="button" aria-label={label} aria-pressed={f.color === c} class={`chip ${f.color === c ? 'on' : ''}`} style="width:44px;min-height:44px;padding:0;justify-content:center" onClick={() => setF({ ...f, color: c })}>
               <i class="dot" style={`background:${c};width:16px;height:16px`} />
             </button>
           ))}
@@ -180,7 +191,7 @@ function Appearance() {
         <span>Theme</span>
         <div class="seg">
           {(['dark', 'light', 'auto'] as const).map((t) => (
-            <button type="button" class={p.theme === t ? 'on' : ''} onClick={() => savePrefs({ theme: t })}>
+            <button type="button" class={p.theme === t ? 'on' : ''} onClick={() => savePrefsSafe({ theme: t })}>
               {t === 'auto' ? 'Match phone' : t[0].toUpperCase() + t.slice(1)}
             </button>
           ))}
@@ -190,7 +201,7 @@ function Appearance() {
         <span>App icon</span>
         <div class="logos">
           {LOGOS.map((l) => (
-            <button type="button" class={p.logo === l.key ? 'on' : ''} onClick={() => savePrefs({ logo: l.key })} aria-label={l.name}>
+            <button type="button" class={p.logo === l.key ? 'on' : ''} onClick={() => savePrefsSafe({ logo: l.key })} aria-label={l.name}>
               <img src={logoUrl(l.key)} alt="" />
               <span>{l.name}</span>
             </button>
@@ -207,7 +218,7 @@ function Appearance() {
         <Switch
           label="Pause ribbon motion"
           on={p.pauseMotion}
-          onChange={(v) => savePrefs({ pauseMotion: v })}
+          onChange={(v) => savePrefsSafe({ pauseMotion: v })}
         />
       </div>
       <div class="row between" style="margin:14px 2px 0">
@@ -234,7 +245,16 @@ function AboutYou() {
   const p = usePrefs()
   const profile = useStore((s) => s.profile)
   const [name, setName] = useState(profile?.display_name ?? '')
-  const set = (k: keyof typeof p.windows, v: string) => v && savePrefs({ windows: { ...p.windows, [k]: v } })
+  const [homeAddr, setHomeAddr] = useState(p.commute.home ?? '')
+  const [schoolAddr, setSchoolAddr] = useState(p.commute.schoolAddr ?? '')
+  const [workAddr, setWorkAddr] = useState(p.commute.workAddr ?? '')
+  useEffect(() => { setName(profile?.display_name ?? '') }, [profile?.display_name])
+  useEffect(() => { setHomeAddr(p.commute.home ?? '') }, [p.commute.home])
+  useEffect(() => { setSchoolAddr(p.commute.schoolAddr ?? '') }, [p.commute.schoolAddr])
+  useEffect(() => { setWorkAddr(p.commute.workAddr ?? '') }, [p.commute.workAddr])
+  const set = (k: keyof typeof p.windows, v: string) => {
+    if (v) savePrefsSafe({ windows: { ...p.windows, [k]: v } })
+  }
   const n = (v: string) => (v === '' ? null : Number(v))
   return (
     <section class="card">
@@ -247,7 +267,14 @@ function AboutYou() {
           class="input"
           value={name}
           onInput={(e) => setName((e.target as HTMLInputElement).value)}
-          onBlur={() => name.trim() !== (profile?.display_name ?? '') && saveProfile({ display_name: name.trim() || undefined }).then(() => toast('Saved'))}
+          onBlur={() => {
+            const trimmed = name.trim()
+            if (trimmed !== (profile?.display_name ?? '')) {
+              saveProfile({ display_name: trimmed || undefined })
+                .then(() => toast('Saved'))
+                .catch((err) => toast((err as Error).message || 'Could not save name', 'error'))
+            }
+          }}
         />
       </label>
       <div class="field">
@@ -278,7 +305,7 @@ function AboutYou() {
               type="number"
               inputMode="numeric"
               value={p.commute.school || ''}
-              onChange={(e) => savePrefs({ commute: { ...p.commute, school: n((e.target as HTMLInputElement).value) ?? 0 } })}
+              onChange={(e) => savePrefsSafe({ commute: { ...p.commute, school: n((e.target as HTMLInputElement).value) ?? 0 } })}
             />
           </label>
           <label class="field grow mini">
@@ -288,7 +315,7 @@ function AboutYou() {
               type="number"
               inputMode="numeric"
               value={p.commute.work || ''}
-              onChange={(e) => savePrefs({ commute: { ...p.commute, work: n((e.target as HTMLInputElement).value) ?? 0 } })}
+              onChange={(e) => savePrefsSafe({ commute: { ...p.commute, work: n((e.target as HTMLInputElement).value) ?? 0 } })}
             />
           </label>
         </div>
@@ -299,11 +326,11 @@ function AboutYou() {
         <div class="row">
           <label class="field grow mini">
             <span>Hourly ($)</span>
-            <input class="input" type="number" inputMode="decimal" value={p.pay.rate ?? ''} onChange={(e) => savePrefs({ pay: { ...p.pay, rate: n((e.target as HTMLInputElement).value) } })} />
+            <input class="input" type="number" inputMode="decimal" value={p.pay.rate ?? ''} onChange={(e) => savePrefsSafe({ pay: { ...p.pay, rate: n((e.target as HTMLInputElement).value) } })} />
           </label>
           <label class="field grow mini">
             <span>Tips per hour ($)</span>
-            <input class="input" type="number" inputMode="decimal" value={p.pay.tips ?? ''} onChange={(e) => savePrefs({ pay: { ...p.pay, tips: n((e.target as HTMLInputElement).value) } })} />
+            <input class="input" type="number" inputMode="decimal" value={p.pay.tips ?? ''} onChange={(e) => savePrefsSafe({ pay: { ...p.pay, tips: n((e.target as HTMLInputElement).value) } })} />
           </label>
         </div>
       </div>
@@ -319,18 +346,26 @@ function AboutYou() {
             <span>Home address (for Google Maps &amp; weather)</span>
             <input
               class="input"
-              placeholder="Waterford, MI 48328"
-              defaultValue={p.commute.home ?? ''}
-              onBlur={(e) => savePrefs({ commute: { ...p.commute, home: (e.target as HTMLInputElement).value.trim() } })}
+              placeholder="Anytown, MI 48000"
+              value={homeAddr}
+              onInput={(e) => setHomeAddr((e.target as HTMLInputElement).value)}
+              onBlur={() => {
+                const v = homeAddr.trim()
+                if (v !== (p.commute.home ?? '')) savePrefsSafe({ commute: { ...p.commute, home: v } })
+              }}
             />
           </label>
           <label class="field">
             <span>Campus address</span>
             <input
               class="input"
-              placeholder="Wayne State University, Detroit, MI 48202"
-              defaultValue={p.commute.schoolAddr ?? ''}
-              onBlur={(e) => savePrefs({ commute: { ...p.commute, schoolAddr: (e.target as HTMLInputElement).value.trim() } })}
+              placeholder="State University, City, ST"
+              value={schoolAddr}
+              onInput={(e) => setSchoolAddr((e.target as HTMLInputElement).value)}
+              onBlur={() => {
+                const v = schoolAddr.trim()
+                if (v !== (p.commute.schoolAddr ?? '')) savePrefsSafe({ commute: { ...p.commute, schoolAddr: v } })
+              }}
             />
           </label>
           <div class="row">
@@ -338,9 +373,13 @@ function AboutYou() {
               <span>Work address</span>
               <input
                 class="input"
-                placeholder="Prime IV Hydration & Wellness, Shelby Township, MI"
-                defaultValue={p.commute.workAddr ?? ''}
-                onBlur={(e) => savePrefs({ commute: { ...p.commute, workAddr: (e.target as HTMLInputElement).value.trim() } })}
+                placeholder="Workplace / Clinic Address"
+                value={workAddr}
+                onInput={(e) => setWorkAddr((e.target as HTMLInputElement).value)}
+                onBlur={() => {
+                  const v = workAddr.trim()
+                  if (v !== (p.commute.workAddr ?? '')) savePrefsSafe({ commute: { ...p.commute, workAddr: v } })
+                }}
               />
             </label>
             <label class="field" style="width:28%">
@@ -350,7 +389,7 @@ function AboutYou() {
                 type="number"
                 inputMode="numeric"
                 value={p.commute.bufferMin ?? 8}
-                onChange={(e) => savePrefs({ commute: { ...p.commute, bufferMin: Math.max(0, Number((e.target as HTMLInputElement).value) || 0) } })}
+                onChange={(e) => savePrefsSafe({ commute: { ...p.commute, bufferMin: Math.max(0, Number((e.target as HTMLInputElement).value) || 0) } })}
               />
             </label>
           </div>
@@ -363,7 +402,7 @@ function AboutYou() {
                 min="18"
                 max="23"
                 value={p.echo.nightStart}
-                onChange={(e) => savePrefs({ echo: { ...p.echo, nightStart: Number((e.target as HTMLInputElement).value) || 22 } })}
+                onChange={(e) => savePrefsSafe({ echo: { ...p.echo, nightStart: Number((e.target as HTMLInputElement).value) || 22 } })}
               />
             </label>
             <label class="field grow mini">
@@ -374,13 +413,13 @@ function AboutYou() {
                 min="4"
                 max="11"
                 value={p.echo.nightEnd}
-                onChange={(e) => savePrefs({ echo: { ...p.echo, nightEnd: Number((e.target as HTMLInputElement).value) || 6 } })}
+                onChange={(e) => savePrefsSafe({ echo: { ...p.echo, nightEnd: Number((e.target as HTMLInputElement).value) || 6 } })}
               />
             </label>
           </div>
           <div class="row between" style="margin-top:6px">
             <span>Show floating Feedback bubble</span>
-            <Switch label="Feedback bubble" on={p.feedbackBubble !== false} onChange={(v) => savePrefs({ feedbackBubble: v })} />
+            <Switch label="Feedback bubble" on={p.feedbackBubble !== false} onChange={(v) => savePrefsSafe({ feedbackBubble: v })} />
           </div>
         </div>
       </details>
@@ -398,7 +437,7 @@ function TabPicker() {
     if (at === slot) return
     if (at >= 0) tabs[at] = tabs[slot]
     tabs[slot] = r
-    savePrefs({ tabs })
+    savePrefsSafe({ tabs })
     setSlot((slot + 1) % 3)
   }
   return (
@@ -439,12 +478,12 @@ function TabPicker() {
   )
 }
 
-type CState = 'ok' | 'warn' | 'off'
+type CState = 'ok' | 'warn' | 'off' | 'info'
 function Conn({ name, icon, sub, state, children }: { name: string; icon: string; sub: string; state: CState; children?: ComponentChildren }) {
   const [open, setOpen] = useState(false)
   return (
     <div class={`conn-wrap ${open ? 'open' : ''}`}>
-      <button type="button" class="conn" onClick={() => children && setOpen(!open)} aria-expanded={open}>
+      <button type="button" class="conn" onClick={() => children && setOpen(!open)} aria-expanded={children ? open : undefined}>
         <span class="m-ico">
           <Icon name={icon} size={18} />
         </span>
@@ -452,11 +491,29 @@ function Conn({ name, icon, sub, state, children }: { name: string; icon: string
           <div>{name}</div>
           <div class="faint tiny">{sub}</div>
         </span>
-        <i class={`cstat ${state}`} aria-label={state === 'ok' ? 'Working' : state === 'warn' ? 'Behind' : 'Not set up'} />
+        <i
+          class={`cstat ${state}`}
+          style={state === 'info' ? 'background:var(--sky)' : undefined}
+          aria-label={state === 'ok' ? 'Working' : state === 'warn' ? 'Behind' : state === 'info' ? 'Demo' : 'Not set up'}
+        />
       </button>
       {open && children}
     </div>
   )
+}
+
+function clearLocalDrafts() {
+  try {
+    localStorage.removeItem('journal-draft')
+    const rm: string[] = []
+    for (let i = 0; i < localStorage.length; i++) {
+      const k = localStorage.key(i)
+      if (k && k.startsWith('review-draft-')) rm.push(k)
+    }
+    rm.forEach((k) => localStorage.removeItem(k))
+  } catch {
+    /* private mode */
+  }
 }
 
 function Connections() {
@@ -466,19 +523,29 @@ function Connections() {
   const [url, setUrl] = useState(() => getGasUrl())
   const [showTok, setShowTok] = useState(false)
   const [busy, setBusy] = useState(false)
+  const [snapBusy, setSnapBusy] = useState(false)
+  const [disconnectOpen, setDisconnectOpen] = useState(false)
 
   async function updateConn(e: Event) {
     e.preventDefault()
     if (busy) return
     const t = token.trim()
-    const u = url.trim() || DEFAULT_GAS_URL
+    const rawUrl = url.trim() || DEFAULT_GAS_URL
     if (!t) {
       toast('Enter an API token', 'error')
       return
     }
+    const check = validateGasUrl(rawUrl)
+    if (!check.ok) {
+      toast(check.error || 'Enter a valid https:// Apps Script Web App URL.', 'error')
+      return
+    }
+    if (check.warning) {
+      toast(check.warning, 'info')
+    }
     setBusy(true)
     try {
-      const data = await gasCallWith<Record<string, unknown>>(u, t, 'bootstrap')
+      const data = await gasCallWith<Record<string, unknown>>(check.url, t, 'bootstrap')
       saveGasConfig(t, url.trim())
       hydrateBootstrap(data)
       setEditing(false)
@@ -490,11 +557,26 @@ function Connections() {
     }
   }
 
-  function disconnect() {
-    if (!confirm('Disconnect this device? Your API token will be removed from browser storage.')) return
+  async function saveSnapshot() {
+    if (demo || snapBusy) return
+    setSnapBusy(true)
+    try {
+      const res = await gasCall<{ name?: string; tab_count?: number; total_rows?: number }>('backup_snapshot', {})
+      const detail = res.name ? ` (${res.name})` : ''
+      toast(`Snapshot saved to System & Admin / Backups/${detail}`, 'ok')
+    } catch (err) {
+      toast((err as Error).message || 'Could not save DB snapshot', 'error')
+    } finally {
+      setSnapBusy(false)
+    }
+  }
+
+  function confirmDisconnect() {
+    setDisconnectOpen(false)
     clearGasConfig()
     clearRows()
-    clearData()
+    clearData(true)
+    clearLocalDrafts()
     setState({ connected: false })
   }
 
@@ -503,19 +585,23 @@ function Connections() {
       <div class="card-h">
         <h2>Connections</h2>
       </div>
-      <Conn name="This device" icon="key" state={demo ? 'warn' : 'ok'} sub={demo ? `Demo mode · ${VERSION}` : `Connected · ${VERSION}`}>
+      <Conn name="This device" icon="key" state={demo ? 'info' : 'ok'} sub={demo ? `Demo mode · ${VERSION}` : `Connected · ${VERSION}`}>
         <div class="conn-body">
           <div class="row wrap" style="gap:8px">
             <button type="button" class="btn ghost sm" onClick={() => syncAll()}>
               <Icon name="history" size={16} />
               Sync now
             </button>
+            <button type="button" class="btn ghost sm" disabled={demo || snapBusy} onClick={saveSnapshot}>
+              <Icon name="layers" size={16} />
+              {snapBusy ? 'Saving snapshot…' : 'Save DB Snapshot'}
+            </button>
             {!demo && (
               <>
                 <button type="button" class="btn ghost sm" onClick={() => setEditing(!editing)}>
                   {editing ? 'Cancel' : 'Update token / URL'}
                 </button>
-                <button type="button" class="btn ghost sm danger" onClick={disconnect}>
+                <button type="button" class="btn ghost sm danger" onClick={() => setDisconnectOpen(true)}>
                   <Icon name="out" size={16} />
                   Disconnect
                 </button>
@@ -551,6 +637,7 @@ function Connections() {
                   name="url"
                   class="input"
                   type="url"
+                  placeholder="https://script.google.com/macros/s/…/exec"
                   autoCorrect="off"
                   autoCapitalize="none"
                   spellcheck={false}
@@ -564,12 +651,12 @@ function Connections() {
             </form>
           )}
           <p class="faint tiny" style="margin-top:10px">
-            Updates install automatically on reload. Built {new Date(__BUILD__).toLocaleString([], { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })}.
+            Updates install automatically on reload. Snapshots save to System &amp; Admin / Backups/. Built {new Date(__BUILD__).toLocaleString([], { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })}.
           </p>
         </div>
       </Conn>
-      <Conn name="Google Workspace" icon="layers" state="ok" sub="Ariadne DB (Sheets) + Ariadne Archive (Drive) + live Google Calendar via Apps Script" />
-      <Conn name="Gemini" icon="sparkle" state="ok" sub="Reads and writes your Google Workspace data natively" />
+      <Conn name="Google Workspace" icon="layers" state={demo ? 'info' : 'ok'} sub={demo ? 'Demo — connect to link your Workspace' : 'Ariadne DB (Sheets) + Ariadne Archive (Drive) + live Google Calendar via Apps Script'} />
+      <Conn name="Gemini" icon="sparkle" state={demo ? 'info' : 'ok'} sub={demo ? 'Demo — connect to enable assistant access' : 'Reads and writes your Google Workspace data natively'} />
       <Conn name="GitHub Pages" icon="link" state="ok" sub="Hosts Ariadne and your Echo Show 5 bedside display">
         <div class="conn-body">
           <div class="row wrap" style="gap:8px">
@@ -582,6 +669,19 @@ function Connections() {
           </div>
         </div>
       </Conn>
+      <Sheet open={disconnectOpen} onClose={() => setDisconnectOpen(false)} title="Disconnect this device?">
+        <p class="muted small" style="margin:0 0 16px">
+          Your API token, cached records, queued writes, and local drafts will be removed from this browser. Your Google Workspace data stays untouched.
+        </p>
+        <div class="row" style="gap:8px;justify-content:flex-end">
+          <button type="button" class="btn ghost" onClick={() => setDisconnectOpen(false)}>
+            Cancel
+          </button>
+          <button type="button" class="btn primary" style="background:var(--danger);color:var(--on-accent)" onClick={confirmDisconnect}>
+            Disconnect
+          </button>
+        </div>
+      </Sheet>
     </section>
   )
 }
@@ -625,7 +725,7 @@ export function Settings() {
 
       <Connections />
 
-      <button type="button" class="card prompt" style="--accent:var(--orange);width:100%;text-align:left" onClick={() => setState({ changelogOpen: true })}>
+      <button type="button" class="card prompt" style="--accent:var(--gold);width:100%;text-align:left" onClick={() => setState({ changelogOpen: true })}>
         <span class="orb">
           <Icon name="sparkle" size={20} />
         </span>
@@ -651,7 +751,7 @@ export function Settings() {
         <span class="faint small">{adv ? 'Hide advanced' : 'Advanced'}</span>
       </button>
       {adv && (
-        <button type="button" class="card prompt" style="--accent:var(--violet);width:100%;text-align:left" onClick={() => setTrackersOpen(true)}>
+        <button type="button" class="card prompt" style="--accent:var(--gold);width:100%;text-align:left" onClick={() => setTrackersOpen(true)}>
           <span class="orb">
             <Icon name="sliders" size={20} />
           </span>
@@ -675,9 +775,10 @@ export function Settings() {
             {metrics
               .filter((m) => m.role === r)
               .map((m) => (
-                <div
+                <button
+                  type="button"
                   class="row between"
-                  style={`padding:10px 2px;border-bottom:1px solid var(--line);cursor:pointer;${m.active ? '' : 'opacity:.45'}`}
+                  style={`width:100%;text-align:left;background:none;border:0;border-bottom:1px solid var(--line);color:inherit;font:inherit;min-height:44px;padding:10px 2px;cursor:pointer;${m.active ? '' : 'opacity:.45'}`}
                   onClick={() => setMEdit({ open: true, m })}
                 >
                   <span>
@@ -688,7 +789,7 @@ export function Settings() {
                     {m.show_today && m.active ? 'on Home' : m.active ? '' : 'off'}
                     <Icon name="chev" size={16} />
                   </span>
-                </div>
+                </button>
               ))}
           </div>
         ))}

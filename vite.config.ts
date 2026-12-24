@@ -29,7 +29,7 @@ export default defineConfig({
       },
       workbox: {
         globPatterns: ['**/*.{js,css,html,svg,png,woff2}'],
-        globIgnores: ['bedside.html'],
+        globIgnores: ['bedside.html', 'logos/*.png'],
         // Never cache API traffic or intercept standalone bedside.html.
         navigateFallbackDenylist: [/bedside\.html/],
         runtimeCaching: [],

@@ -4,7 +4,7 @@ import { today, fmtLongDate, partOfDay, fmtTime, daysUntil, daysBetween, fmtDay,
 import { eventDay } from '../lib/cal'
 import { nextCommuteAlert } from '../lib/commute'
 import { assessReadiness } from '../lib/readiness'
-import { usePrefs, phaseNow } from '../lib/prefs'
+import { usePrefs, phaseNow, calRole } from '../lib/prefs'
 import { Icon } from '../ui/icons'
 import { ThemeToggle } from '../ui/kit'
 import { TaskSheet, openTask } from './Tasks'
@@ -167,11 +167,11 @@ export function Today() {
 
   const greet = { morning: 'Good morning', afternoon: 'Good afternoon', evening: 'Good evening', night: 'Good evening' }[partOfDay()]
   const t0 = today()
-  const nowIso = new Date().toISOString()
+  const nowMs = Date.now()
 
   const schedule = events
-    .filter((e) => (e.all_day ? eventDay(e) >= t0 : (e.ends_at ?? e.starts_at) > nowIso) && daysUntil(eventDay(e)) <= 1 && e.calendar_name !== 'Canvas')
-    .sort((a, b) => a.starts_at.localeCompare(b.starts_at))
+    .filter((e) => (e.all_day ? eventDay(e) >= t0 : Date.parse(e.ends_at ?? e.starts_at) > nowMs) && daysUntil(eventDay(e)) <= 1 && calRole(prefs, e.calendar_name) !== 'assignments')
+    .sort((a, b) => Date.parse(a.starts_at) - Date.parse(b.starts_at))
     .slice(0, 3)
 
   const commuteAlert = nextCommuteAlert(events, commute, prefs)
@@ -243,7 +243,7 @@ export function Today() {
         <section class="home-v5-card">
           <div class="home-v5-card-h">
             <span class="eyebrow">Priority</span>
-            <a class="faint tiny" href="#/atlas" style="text-decoration:none">Atlas →</a>
+            <a class="faint tiny" href="#/tasks" style="text-decoration:none">Tasks →</a>
           </div>
           {priorityTasks.map((t) => (
             <button key={t.id} type="button" class="home-v5-row" onClick={() => setEditTask(t)}>

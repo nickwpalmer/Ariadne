@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'preact/hooks'
+import { useEffect, useRef, useState } from 'preact/hooks'
 import { peekRows } from '../lib/rows'
 import {
   SnoozeBar,
@@ -109,14 +109,15 @@ export function TaskRow({ t, onOpen, process }: { t: Task; onOpen: (t: Task) => 
   }
   return (
     <div class={`task ${done ? 'done' : ''}`}>
-      <button class={`check p${t.priority} ${done ? 'on' : ''}`} aria-label={done ? 'Mark not done' : 'Mark done'} onClick={toggle}>
+      <button type="button" class={`check p${t.priority} ${done ? 'on' : ''}`} aria-label={done ? 'Mark not done' : 'Mark done'} onClick={toggle}>
         <Icon name="check" size={15} stroke={3} />
       </button>
-      <div class="grow" onClick={() => onOpen(t)} style="cursor:pointer">
-        <div class="t-title">
-          <PeopleText text={t.title} />
-        </div>
-        <div class="t-meta">
+      <div class="grow" style="min-width:0">
+        <button type="button" style="width:100%;text-align:left;display:block" onClick={() => onOpen(t)}>
+          <div class="t-title">
+            <PeopleText text={t.title} />
+          </div>
+          <div class="t-meta">
           {dueLabel(t)}
           {kids.length > 0 && (
             <span class="row" style="gap:3px">
@@ -155,8 +156,9 @@ export function TaskRow({ t, onOpen, process }: { t: Task; onOpen: (t: Task) => 
               {goal.title}
             </span>
           )}
-          {t.tags?.filter((x) => x !== 'someday' && !courseOf({ ...t, tags: [x] } as Task)).slice(0, 3).map((x) => <span>{x.startsWith('@') ? x : `#${x}`}</span>)}
-        </div>
+          {t.tags?.filter((x) => x !== 'someday' && !courseOf({ ...t, tags: [x] } as Task)).slice(0, 3).map((x) => <span key={x}>{x.startsWith('@') ? x : `#${x}`}</span>)}
+          </div>
+        </button>
         {!done && !process && <SnoozeBar t={t} />}
         {process && !done && (
           <>
@@ -235,8 +237,12 @@ export function TaskSheet({ task, onClose }: { task: Task | null; onClose: () =>
   async function del() {
     const row = getState().tasks.find((x) => x.id === task!.id)
     onClose()
-    await remove('tasks', task!.id).catch(() => {})
-    if (row) toast('Task deleted', () => restore('tasks', row as never))
+    try {
+      await remove('tasks', task!.id)
+      if (row) toast('Task deleted', () => restore('tasks', row as never))
+    } catch {
+      /* error toast already shown by db.ts */
+    }
   }
   const addTag = (raw: string) => {
     const clean = raw.replace(/^#/, '').trim()
@@ -483,6 +489,10 @@ export function AddTask({ defaults, placeholder = 'Add a task' }: { defaults?: P
   const areas = useStore((s) => s.areas)
   const [v, setV] = useState('')
   const [focus, setFocus] = useState(false)
+  const blurTimerRef = useRef<number | null>(null)
+  useEffect(() => () => {
+    if (blurTimerRef.current != null) window.clearTimeout(blurTimerRef.current)
+  }, [])
   const courses = (peekRows<{ code: string; name?: string | null }>('courses') ?? []).map((c) => ({
     code: c.code,
     name: c.name ?? undefined,
@@ -530,10 +540,17 @@ export function AddTask({ defaults, placeholder = 'Add a task' }: { defaults?: P
       <div class="add-row">
         <input
           class="input"
+          aria-label={placeholder}
           placeholder={placeholder}
           value={v}
-          onFocus={() => setFocus(true)}
-          onBlur={() => setTimeout(() => setFocus(false), 150)}
+          onFocus={() => {
+            if (blurTimerRef.current != null) window.clearTimeout(blurTimerRef.current)
+            setFocus(true)
+          }}
+          onBlur={() => {
+            if (blurTimerRef.current != null) window.clearTimeout(blurTimerRef.current)
+            blurTimerRef.current = window.setTimeout(() => setFocus(false), 150)
+          }}
           onInput={(e) => setV((e.target as HTMLInputElement).value)}
         />
         {v.trim() && (
@@ -570,7 +587,7 @@ export function AddTask({ defaults, placeholder = 'Add a task' }: { defaults?: P
               {p.priority ? <b>{p.priority === 3 ? 'high' : p.priority === 2 ? 'medium' : 'low'} priority</b> : null}
             </>
           ) : (
-            'Try “MAT 2010 ch 4 fri 5pm ~30m @campus !!” or “wf: email advisor”.'
+            'Try “MATH 101 ch 4 fri 5pm ~30m @campus !!” or “wf: email advisor”.'
           )}
         </p>
       )}
@@ -580,7 +597,7 @@ export function AddTask({ defaults, placeholder = 'Add a task' }: { defaults?: P
 
 type View = 'home' | 'lists' | 'inbox' | 'today' | 'waiting' | 'upcoming' | 'someday' | 'done'
 
-/** Which class a task belongs to, from a tag like MAT-2010 or the course code in its title. */
+/** Which class a task belongs to, from a tag like MATH-101 or the course code in its title. */
 export function courseOf(t: Task): string | null {
   for (const g of t.tags ?? []) {
     const m = g.match(/^([A-Z]{2,4})[- ]?(\d{3,4})$/i)
@@ -729,7 +746,7 @@ function Overview({ go }: { go: (v: View) => void }) {
 function ListTiles() {
   const tasks = useStore((s) => s.tasks)
   const lists = listTags(tasks)
-  const COL = ['var(--teal)', 'var(--sky)', 'var(--gold)', 'var(--pink)', 'var(--mint)', 'var(--peach)']
+  const COL = ['var(--teal)', 'var(--sky)', 'var(--gold-text)', 'var(--pink)', 'var(--mint)', 'var(--peach)']
   return (
     <>
       {lists.length ? (
@@ -789,9 +806,17 @@ function TagTasks({ tag }: { tag: string }) {
 const VALID_TASK_VIEWS = new Set<View>(['home', 'lists', 'inbox', 'today', 'waiting', 'upcoming', 'someday', 'done'])
 const asTaskView = (v?: string): View | undefined => (v && VALID_TASK_VIEWS.has(v as View) ? (v as View) : undefined)
 
+const safeDecode = (raw: string) => {
+  try {
+    return decodeURIComponent(raw)
+  } catch {
+    return raw
+  }
+}
+
 export function Tasks({ initial, areaKey }: { initial?: string; areaKey?: string }) {
   const initV = asTaskView(initial)
-  if (areaKey?.startsWith('list-')) return <TagTasks tag={decodeURIComponent(areaKey.slice(5))} />
+  if (areaKey?.startsWith('list-')) return <TagTasks tag={safeDecode(areaKey.slice(5))} />
   if (areaKey === 'lists') return <TaskLists initial="lists" />
   if (areaKey) return <AreaTasks areaKey={areaKey} />
   return <TaskLists initial={initV} />
@@ -802,9 +827,15 @@ function TaskLists({ initial }: { initial?: View }) {
   const inboxN = tasks.filter((t) => t.status === 'inbox').length
   const waitingN = tasks.filter((t) => t.status === 'waiting').length
   const [view, setView] = useState<View>(initial ?? 'today')
+  const [showAllAnytime, setShowAllAnytime] = useState(false)
   useEffect(() => {
     if (initial) setView(initial)
   }, [initial])
+  const switchView = (v: View) => {
+    setView(v)
+    const nextHash = v === 'today' ? '#/tasks' : `#/tasks?view=${v}`
+    if (location.hash !== nextHash) location.hash = nextHash
+  }
   const [edit, setEdit] = useState<Task | null>(null)
   const [filter, setFilter] = useState<GtdFilter>({ context: null, quickWin: false })
   const [sort, setSort] = useSort<SortK>('tasks', 'due')
@@ -818,7 +849,7 @@ function TaskLists({ initial }: { initial?: View }) {
   const shownToday = todayList.filter((t) => matchesGtdFilter(t, filter))
   const shownNodate = nodate.filter((t) => matchesGtdFilter(t, filter))
   const shownUpcoming = upcoming.filter((t) => matchesGtdFilter(t, filter))
-  const row = (t: Task) => <TaskRow t={t} onOpen={setEdit} process={view === 'inbox'} />
+  const row = (t: Task) => <TaskRow key={t.id} t={t} onOpen={setEdit} process={view === 'inbox'} />
 
   const tabs: [View, string, number?][] = [
     ['today', 'Today', todayList.length],
@@ -831,7 +862,7 @@ function TaskLists({ initial }: { initial?: View }) {
     ['done', 'Done'],
   ]
   let body
-  if (view === 'home') body = <Overview go={setView} />
+  if (view === 'home') body = <Overview go={switchView} />
   else if (view === 'lists') body = <ListTiles />
   else if (view === 'waiting') body = <WaitingView onOpen={setEdit} />
   else if (view === 'inbox') {
@@ -842,6 +873,7 @@ function TaskLists({ initial }: { initial?: View }) {
       </section>
     )
   } else if (view === 'today') {
+    const hiddenAnytime = Math.max(0, shownNodate.length - 12)
     body = (
       <>
         <section class="card">
@@ -859,7 +891,17 @@ function TaskLists({ initial }: { initial?: View }) {
               <h2>Anytime</h2>
               <span class="faint small">{shownNodate.length}</span>
             </div>
-            {shownNodate.slice(0, 12).map(row)}
+            {(showAllAnytime ? shownNodate : shownNodate.slice(0, 12)).map(row)}
+            {hiddenAnytime > 0 && (
+              <button
+                type="button"
+                class="btn ghost sm block"
+                style="margin-top:8px"
+                onClick={() => setShowAllAnytime((v) => !v)}
+              >
+                {showAllAnytime ? 'Show fewer' : `Show ${hiddenAnytime} more`}
+              </button>
+            )}
           </section>
         )}
       </>
@@ -874,13 +916,13 @@ function TaskLists({ initial }: { initial?: View }) {
       <section class="card">
         {shownUpcoming.length ? (
           [...groups].map(([d, ts]) => (
-            <>
+            <div key={d}>
               <div class="group-h">
                 <span>{fmtDay(d)}</span>
                 <span>{daysUntil(d)}d</span>
               </div>
               {ts.map(row)}
-            </>
+            </div>
           ))
         ) : (
           <p class="empty">{upcoming.length ? 'Nothing matches this filter.' : 'Nothing scheduled ahead.'}</p>
@@ -916,7 +958,7 @@ function TaskLists({ initial }: { initial?: View }) {
       <div id="ariadne-tasks-bar" class="tasks-mobile-bar">
         <div class="chips scroll grow" style="margin:0">
           {tabs.map(([v, l, n]) => (
-            <button type="button" class={`chip ${view === v ? 'on' : ''}`} onClick={() => setView(v)}>
+            <button key={v} type="button" class={`chip ${view === v ? 'on' : ''}`} onClick={() => switchView(v)}>
               {l}
               {n ? (
                 <span class={`badge ${v === 'inbox' ? '' : 'quiet'}`} style="height:18px;min-width:18px;font-size:11px">

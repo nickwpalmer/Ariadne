@@ -280,7 +280,7 @@ export function WeeklyReview({ hub }: { hub?: Hub }) {
                 <div class="row between">
                   <div class="row" style="gap:8px;min-width:0">
                     <div class="g-title">{g.title}</div>
-                    {stalled && <span class="pill" style="--c:var(--gold)">Stalled</span>}
+                    {stalled && <span class="pill" style="--c:var(--gold-text)">Stalled</span>}
                   </div>
                   <span class="faint small">{label}</span>
                 </div>
@@ -289,6 +289,7 @@ export function WeeklyReview({ hub }: { hub?: Hub }) {
                 </div>
                 <input
                   class="input"
+                  aria-label={`Next step for ${g.title}`}
                   placeholder="The very next step"
                   defaultValue={g.next_step ?? ''}
                   onChange={(e) => update('goals', g.id, { next_step: (e.target as HTMLInputElement).value || null })}

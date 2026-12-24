@@ -33,7 +33,7 @@ function localTimeStr(iso: string): string {
 
 export type DraftCalEvent = Partial<CalEvent> & { _date?: string; _start?: string; _end?: string }
 
-/** Create / Edit / Delete Google Calendar event sheet (or read-only inspector for Connecteam shifts). */
+/** Create / Edit / Delete Google Calendar event sheet (or read-only inspector for work shifts). */
 export function EventSheet({
   event,
   onClose,
@@ -50,6 +50,7 @@ export function EventSheet({
   const [location, setLocation] = useState('')
   const [desc, setDesc] = useState('')
   const [busy, setBusy] = useState(false)
+  const [confirmDelete, setConfirmDelete] = useState(false)
 
   const readOnly = !!(event?.id && event.writable === false)
 
@@ -64,6 +65,7 @@ export function EventSheet({
     setEndTime(event._end || (event.ends_at && !event.all_day ? localTimeStr(event.ends_at) : '13:00'))
     setLocation(event.location ?? '')
     setDesc(event.description ?? '')
+    setConfirmDelete(false)
   }, [event])
 
   if (!event) return <Sheet open={false} onClose={onClose}>{null}</Sheet>
@@ -112,7 +114,7 @@ export function EventSheet({
 
   async function del() {
     if (!event?.id || busy || readOnly) return
-    if (!confirm(`Delete “${event.title}” from Google Calendar?`)) return
+    setConfirmDelete(false)
     setBusy(true)
     try {
       await deleteCalEvent(event.id, event.calendar_name || calendar)
@@ -195,7 +197,7 @@ export function EventSheet({
           </div>
           <label class="field">
             <span>Location</span>
-            <input class="input" placeholder="STEM 0201, Waterford, Zoom…" value={location} onInput={(e) => setLocation((e.target as HTMLInputElement).value)} />
+            <input class="input" placeholder="Room 201, Campus, Zoom…" value={location} onInput={(e) => setLocation((e.target as HTMLInputElement).value)} />
           </label>
           <label class="field">
             <span>Notes</span>
@@ -204,10 +206,19 @@ export function EventSheet({
           <button type="submit" class="btn primary block" disabled={!title.trim() || busy}>
             {busy ? 'Saving…' : event.id ? 'Update Google Calendar' : 'Create event'}
           </button>
-          {event.id && (
-            <button type="button" class="btn ghost danger block" style="margin-top:8px" onClick={del} disabled={busy}>
+          {event.id && !confirmDelete && (
+            <button type="button" class="btn ghost danger block" style="margin-top:8px" onClick={() => setConfirmDelete(true)} disabled={busy}>
               <Icon name="trash" size={16} /> Delete event
             </button>
+          )}
+          {event.id && confirmDelete && (
+            <div class="card" style="margin-top:10px;padding:12px;border-color:var(--danger)">
+              <p class="small" style="margin:0 0 10px">Delete “{event.title}” from Google Calendar?</p>
+              <div class="row" style="gap:8px;justify-content:flex-end">
+                <button type="button" class="btn ghost sm" onClick={() => setConfirmDelete(false)}>Cancel</button>
+                <button type="button" class="btn primary sm" style="background:var(--danger);color:var(--on-accent)" onClick={del} disabled={busy}>Delete</button>
+              </div>
+            </div>
           )}
         </form>
       )}
@@ -368,7 +379,7 @@ export function WeekTimelineView({
 /**
  * Strictly Opt-In Study / Work Block Suggestions (#5):
  * Never creates or modifies calendar events automatically. Scans heavy tasks & Canvas exams
- * due in the next 5 days and offers one-tap buttons if Nick chooses to block an hour.
+ * due in the next 5 days and offers one-tap buttons if you choose to block an hour.
  */
 export function StudySuggestionsCard({
   events,

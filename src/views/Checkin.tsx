@@ -6,7 +6,7 @@ import { dailySeries } from '../lib/metrics'
 import { useRows } from '../lib/rows'
 import { syncRing } from '../lib/sync'
 import type { Checkin, Task, Log } from '../lib/types'
-import { ScalePicker, ListInputs, burst, Spinner } from '../ui/kit'
+import { ScalePicker, ListInputs, Sheet, burst, Spinner } from '../ui/kit'
 import { Flow, type Step } from '../ui/flow'
 import { openTask } from './Tasks'
 
@@ -218,15 +218,23 @@ function PassedStep({ ids }: { ids: string[] }) {
   }
   async function drop(t: Task) {
     mark(t, 'Dropped')
-    await update('tasks', t.id, { status: 'dropped' }).catch(() => {})
-    toast('Dropped', () => {
-      update('tasks', t.id, { status: t.status }).catch(() => {})
+    try {
+      await update('tasks', t.id, { status: 'dropped' })
+      toast('Dropped', () => {
+        update('tasks', t.id, { status: t.status }).catch(() => {})
+        setHandled((h) => {
+          const n = { ...h }
+          delete n[t.id]
+          return n
+        })
+      })
+    } catch {
       setHandled((h) => {
         const n = { ...h }
         delete n[t.id]
         return n
       })
-    })
+    }
   }
   async function move(t: Task, day: string) {
     if (!day) return
@@ -336,18 +344,31 @@ export function CheckinView({ kind }: { kind: 'morning' | 'night' }) {
     }
   }
 
-  async function clear() {
+  const [confirmClear, setConfirmClear] = useState(false)
+
+  function requestClear() {
     const row = getState().checkins.find((x) => x.kind === kind && x.day === day)
-    if (!row?.id || !confirm(`Clear ${kind === 'morning' ? 'this morning’s' : 'tonight’s'} check-in?`)) return
+    if (!row?.id) return
+    setConfirmClear(true)
+  }
+
+  async function doClear() {
+    setConfirmClear(false)
+    const row = getState().checkins.find((x) => x.kind === kind && x.day === day)
+    if (!row?.id) return
     const j = getState().journal.find((x) => x.id === row.data?.journal_id)
-    await remove('checkins', row.id).catch(() => {})
-    if (j) await remove('journal_entries', j.id).catch(() => {})
-    setState({})
-    toast('Check-in cleared', () => {
-      restore('checkins', row as never)
-      if (j) restore('journal_entries', j as never)
-    })
-    location.hash = '#/today'
+    try {
+      await remove('checkins', row.id)
+      if (j) await remove('journal_entries', j.id).catch(() => {})
+      setState({})
+      toast('Check-in cleared', () => {
+        restore('checkins', row as never)
+        if (j) restore('journal_entries', j as never)
+      })
+      location.hash = '#/today'
+    } catch {
+      /* error toast already shown by remove() */
+    }
   }
 
   async function finish(btn: Element | null) {
@@ -440,6 +461,7 @@ export function CheckinView({ kind }: { kind: 'morning' | 'night' }) {
                 .slice(0, 4)
                 .map((t) => (
                   <button
+                    key={t.id}
                     type="button"
                     class="chip"
                     style="height:30px;font-size:13px;max-width:100%"
@@ -518,14 +540,29 @@ export function CheckinView({ kind }: { kind: 'morning' | 'night' }) {
   ]
 
   return (
-    <Flow
-      title={kind === 'morning' ? 'Morning check-in' : 'Night check-in'}
-      color={kind === 'morning' ? 'var(--orange)' : 'var(--violet)'}
-      steps={kind === 'morning' ? morning : night}
-      onExit={exit}
-      onFinish={finish}
-      finishLabel={existing ? 'Update check-in' : 'Finish'}
-      aside={existing ? <button class="btn ghost sm" onClick={clear}>Clear</button> : undefined}
-    />
+    <>
+      <Flow
+        title={kind === 'morning' ? 'Morning check-in' : 'Night check-in'}
+        color={kind === 'morning' ? 'var(--orange)' : 'var(--violet)'}
+        steps={kind === 'morning' ? morning : night}
+        onExit={exit}
+        onFinish={finish}
+        finishLabel={existing ? 'Update check-in' : 'Finish'}
+        aside={existing ? <button type="button" class="btn ghost sm" onClick={requestClear}>Clear</button> : undefined}
+      />
+      <Sheet open={confirmClear} onClose={() => setConfirmClear(false)} title={`Clear ${kind === 'morning' ? 'morning' : 'night'} check-in?`}>
+        <p class="muted small" style="margin-top:0">
+          This removes the check-in and any journal entry it created. You can undo right after clearing.
+        </p>
+        <div class="row" style="gap:8px;margin-top:14px">
+          <button type="button" class="btn ghost grow" onClick={() => setConfirmClear(false)}>
+            Cancel
+          </button>
+          <button type="button" class="btn primary grow" onClick={doClear}>
+            Clear check-in
+          </button>
+        </div>
+      </Sheet>
+    </>
   )
 }

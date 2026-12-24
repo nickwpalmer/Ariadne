@@ -1,4 +1,4 @@
-import { useState } from 'preact/hooks'
+import { useMemo, useState } from 'preact/hooks'
 import { useStore, areaByKey, setState } from '../lib/store'
 import { useRows } from '../lib/rows'
 import { setDaily } from '../lib/db'
@@ -145,10 +145,10 @@ function BodyDashboard() {
 
 // ---------- Mind ----------
 const MIND_SERIES = [
-  { key: 'mood', label: 'Mood', color: '#ff8cc8', on: true },
-  { key: 'anxiety', label: 'Stress', color: '#8fc4ff', on: true },
-  { key: 'focus', label: 'Focus', color: '#7ee3c2', on: false },
-  { key: 'energy', label: 'Energy', color: '#ffd66b', on: false },
+  { key: 'mood', label: 'Mood', color: 'var(--chart-4)', on: true },
+  { key: 'anxiety', label: 'Stress', color: 'var(--chart-2)', on: true },
+  { key: 'focus', label: 'Focus', color: 'var(--chart-3)', on: false },
+  { key: 'energy', label: 'Energy', color: 'var(--chart-1)', on: false },
 ] as const
 
 function MindDashboard() {
@@ -182,15 +182,18 @@ function MindDashboard() {
   const jN = journal.filter((j) => dayKey(new Date(j.occurred_at)) >= since).length
   const ciN = checkins.filter((c) => c.day >= since).length
 
-  // Today's latest emotional weather (from today's logs or today's check-in)
+  // Today's latest emotional weather (sorted deterministically: latest day, night preferred over morning)
+  const nightDay = checkinDay('night')
+  const latestTodayCheckin = [...checkins]
+    .filter((c) => (c.kind === 'morning' && c.day === t) || (c.kind === 'night' && c.day === nightDay))
+    .sort((a, b) => b.day.localeCompare(a.day) || (a.kind === 'night' ? -1 : b.kind === 'night' ? 1 : 0))[0]
   const todayMetric = (key: string) => {
     const m = k(key)
     if (m) {
       const v = dailySeries(m, logs, [t])[0]
       if (v != null) return Math.round(v * 10) / 10
     }
-    const ci = checkins.filter((c) => c.day === t || c.day === checkinDay('night')).pop()
-    const val = ci?.[key === 'anxiety' ? 'stress' : (key as 'mood' | 'focus')]
+    const val = latestTodayCheckin?.[key === 'anxiety' ? 'stress' : (key as 'mood' | 'focus')]
     return typeof val === 'number' ? val : null
   }
   const tMood = todayMetric('mood')
@@ -245,9 +248,6 @@ function MindDashboard() {
             <h2>{tMood != null ? (tMood >= 7 ? 'Steady & grounded' : tMood >= 5 ? 'Balanced' : 'Carrying a heavier day') : 'How is your head right now?'}</h2>
           </div>
           <div class="row" style="gap:8px;flex-wrap:wrap">
-            <button type="button" class="btn primary sm" onClick={() => setState({ feel: true })}>
-              <Icon name="smile" size={15} /> Log feeling
-            </button>
             <button type="button" class="btn ghost sm" onClick={() => launchBreathe('box')}>
               <Icon name="brain" size={15} /> Breathe
             </button>
@@ -433,13 +433,32 @@ function HabitsDashboard() {
   const logs = useStore((s) => s.logs)
   const areas = useStore((s) => s.areas)
   const [timed, setTimed] = useState<Metric | null>(null)
-  const days = lastNDays(14)
-  const days60 = lastNDays(60)
-  const days7 = lastNDays(7)
   const t = today()
+  const days = useMemo(() => lastNDays(14), [t])
+  const days60 = useMemo(() => lastNDays(60), [t])
+  const days7 = useMemo(() => lastNDays(7), [t])
 
-  const doneToday = metrics.filter((m) => (dailySeries(m, logs, [t])[0] ?? 0) > 0).length
-  const slipping = metrics.filter((m) => consistency(dailySeries(m, logs, days)).lastTwoMissed && (dailySeries(m, logs, [t])[0] ?? 0) === 0)
+  const habitStats = useMemo(() => {
+    return new Map(
+      metrics.map((m) => {
+        const s14 = dailySeries(m, logs, days)
+        const s60 = dailySeries(m, logs, days60)
+        const s7 = dailySeries(m, logs, days7)
+        const cur = s14[s14.length - 1] ?? 0
+        const wkSum = s7.reduce<number>((a, v) => a + (v ?? 0), 0)
+        const c = consistency(s14)
+        const st = streak(s14)
+        const best = longestStreak(s60)
+        return [m.id, { s14, cur, wkSum, c, st, best }]
+      }),
+    )
+  }, [metrics, logs, days, days60, days7])
+
+  const doneToday = metrics.filter((m) => (habitStats.get(m.id)?.cur ?? 0) > 0).length
+  const slipping = metrics.filter((m) => {
+    const st = habitStats.get(m.id)
+    return !!st && st.c.lastTwoMissed && st.cur === 0
+  })
   const pct = metrics.length ? Math.round((doneToday / metrics.length) * 100) : 0
 
   const quickChips = (m: Metric): [number, string][] => {
@@ -495,25 +514,25 @@ function HabitsDashboard() {
 
           <Card title="Today’s log" icon="check" accent="var(--mint)">
             {metrics.map((m) => {
-              const cur = dailySeries(m, logs, [t])[0] ?? 0
-              const wkSum = dailySeries(m, logs, days7).reduce<number>((a, v) => a + (v ?? 0), 0)
+              const hs = habitStats.get(m.id)!
               const chips = quickChips(m)
               return (
-                <div class="habit-ctrl">
+                <div key={m.id} class="habit-ctrl">
                   <div class="row between tiny faint" style="margin-bottom:-4px">
                     <span>{areas.find((a) => a.id === m.area_id)?.name ?? 'Habit'}</span>
-                    <span>{wkSum > 0 ? `${m.kind === 'boolean' ? `${wkSum}/7 days` : fmtValue(m, wkSum)} this week` : '0 this week'}</span>
+                    <span>{hs.wkSum > 0 ? `${m.kind === 'boolean' ? `${hs.wkSum}/7 days` : fmtValue(m, hs.wkSum)} this week` : '0 this week'}</span>
                   </div>
                   <LogRow m={m} day={t} onTimed={setTimed} />
                   {chips.length > 0 && (
                     <div class="quick-adds" style="margin-top:2px">
                       {chips.map(([delta, lbl]) => (
                         <button
+                          key={lbl}
                           type="button"
                           class="chip small"
                           onClick={() => {
                             haptic()
-                            setDaily(m, t, cur + delta)
+                            setDaily(m, t, hs.cur + delta)
                           }}
                         >
                           {lbl}
@@ -534,18 +553,15 @@ function HabitsDashboard() {
           >
             <div class="hdots-days" aria-hidden="true">
               {days.map((d) => (
-                <span>{fmtWeekday(d).slice(0, 1)}</span>
+                <span key={d}>{fmtWeekday(d).slice(0, 1)}</span>
               ))}
             </div>
             {metrics.map((m) => {
-              const s = dailySeries(m, logs, days)
-              const c = consistency(s)
-              const st = streak(s)
-              const best = longestStreak(dailySeries(m, logs, days60))
+              const { s14: s, c, st, best } = habitStats.get(m.id)!
               const hi = Math.max(m.target ?? 0, ...s.map((v) => v ?? 0), 1)
               const area = areas.find((a) => a.id === m.area_id)
               return (
-                <div class="habit-line">
+                <div key={m.id} class="habit-line">
                   <div class="row between wrap" style="gap:6px">
                     <span class="row" style="gap:6px">
                       <i class="dot" style={`background:${area?.color ?? 'var(--violet)'}`} />
@@ -564,6 +580,7 @@ function HabitsDashboard() {
                       const alpha = on ? (m.kind === 'boolean' ? 1 : 0.45 + 0.55 * Math.min(1, v / hi)) : undefined
                       return (
                         <a
+                          key={d}
                           href={`#/log/${d}`}
                           class={on ? 'on' : ''}
                           style={`${on ? `opacity:${alpha!.toFixed(2)};` : ''}${i === s.length - 1 ? 'outline:1.5px solid var(--text)' : ''}`}

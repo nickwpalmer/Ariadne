@@ -1,8 +1,8 @@
 """Builds Ariadne v5 vector logo SVG variants in public/logos/.
 
-Production raster icon PNGs (classic=Midnight, rings=Aegean Marble, glass=Liquid Glass,
-mono=Monochrome, bloom=Gold Ribbon, plus PWA 192/512/maskable/apple-touch-icon) are
-exported from the approved Ariadne labyrinth-and-gold-A brand renders using Pillow.
+Generates SVG files only (classic, rings, glass, mono, bloom); it does not
+export raster PNGs. Existing PNG icons in public/ and public/logos/ are
+maintained separately.
 Run: python3 scripts/logos.py
 """
 import pathlib

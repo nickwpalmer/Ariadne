@@ -7,3 +7,5 @@ dist
 
 .clasp.json
 gas/.clasp.json
+__pycache__/
+*.pyc

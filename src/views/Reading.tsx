@@ -70,7 +70,16 @@ function BookSheet({ book, onClose }: { book: Book | Partial<Book> | null; onClo
       if (status === 'done' && (book as Book)?.status !== 'done') toast(`Finished ${title}. Nice.`)
     } catch { /* shown */ }
   }
-  async function del() { const b = book as Book; onClose(); await dropRow('books', b.id).catch(() => {}); toast('Book removed') }
+  async function del() {
+    const b = book as Book
+    onClose()
+    try {
+      await dropRow('books', b.id)
+      toast('Book removed')
+    } catch {
+      /* toast shown */
+    }
+  }
   const nudge = (d: number) => { haptic(); set('current_page', Math.max(0, Math.min(f.pages ?? 1e5, (f.current_page ?? 0) + d))) }
   return (
     <Sheet open={!!book} onClose={save} title={isNew ? 'Add a book' : undefined}>

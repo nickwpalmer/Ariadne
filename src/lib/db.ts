@@ -5,12 +5,16 @@
  */
 import { gasCall } from './gas'
 import { cacheBootstrap, readCachedBootstrap, clearAllCaches } from './cache'
-import { clearQueue, enqueueOrSend, flushQueue, installQueueFlush } from './queue'
+import { clearDriveCache } from './drive'
+import { clearFailedWrites, clearQueue, enqueueOrSend, flushQueue, installQueueFlush } from './queue'
+import { clearRows } from './rows'
 import { getState, setState, toast, emptyData, type Data } from './store'
 import type { Area, CalEvent, Checkin, CommuteBundle, DriveSummary, Goal, JournalEntry, Log, Metric, Note, Person, Profile, Review, Task } from './types'
-import { dayKey, fromKey } from './dates'
+import { DETROIT_TZ, dayKey, fromKey } from './dates'
 import { nextDue, resetChecklist } from './repeat'
 import { aggMode } from './metrics'
+
+export { clearAllCaches }
 
 export type Table = 'tasks' | 'logs' | 'checkins' | 'journal_entries' | 'notes' | 'goals' | 'people' | 'areas' | 'metrics'
 const COLL: Record<Table, keyof Data> = {
@@ -40,6 +44,42 @@ export function dateOnly(v: unknown): string | null {
   const s = String(v).trim()
   if (!s) return null
   return /^\d{4}-\d{2}-\d{2}/.test(s) ? s.slice(0, 10) : s
+}
+
+/** Normalizes HH:mm, HH:mm:ss, or Sheets 1899-12-30 ISO Date strings to America/Detroit HH:mm. */
+export function timeOnly(v: unknown): string | null {
+  if (v == null || v === '') return null
+  const s = String(v).trim()
+  if (!s) return null
+  const hhmm = s.match(/^(\d{1,2}):(\d{2})(?::\d{2})?$/)
+  if (hhmm) return `${hhmm[1].padStart(2, '0')}:${hhmm[2]}`
+  if (/^\d{4}-\d{2}-\d{2}T/.test(s)) {
+    const d = new Date(s)
+    if (!Number.isNaN(d.getTime())) {
+      try {
+        const formatted = new Intl.DateTimeFormat('en-GB', {
+          timeZone: DETROIT_TZ,
+          hour: '2-digit',
+          minute: '2-digit',
+          hour12: false,
+        }).format(d)
+        const m = formatted.match(/^(\d{2}):(\d{2})/)
+        if (m) return `${m[1] === '24' ? '00' : m[1]}:${m[2]}`
+      } catch {
+        return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`
+      }
+    }
+  }
+  return s
+}
+
+/** Preserves MM-DD or normalizes YYYY-MM-DD / ISO date strings cleanly. */
+export function birthdayOnly(v: unknown): string | null {
+  if (v == null || v === '') return null
+  const s = String(v).trim()
+  if (!s) return null
+  if (/^\d{2}-\d{2}$/.test(s)) return s
+  return dateOnly(s)
 }
 
 export function strArr(v: unknown): string[] {
@@ -86,7 +126,7 @@ export function hydrateBootstrap(raw: Record<string, unknown>, persist = true) {
   const rawProfile = raw.profile as Record<string, unknown> | null | undefined
   const profile: Profile | null = rawProfile
     ? {
-        id: String(rawProfile.id ?? 'nick'),
+        id: String(rawProfile.id ?? 'default'),
         display_name: rawProfile.display_name ? String(rawProfile.display_name) : null,
         timezone: String(rawProfile.timezone ?? 'America/Detroit'),
         settings: jsonObj(rawProfile.settings),
@@ -130,7 +170,7 @@ export function hydrateBootstrap(raw: Record<string, unknown>, persist = true) {
     status: (t.status as Task['status']) ?? 'open',
     priority: Number(t.priority ?? 0),
     due_date: dateOnly(t.due_date),
-    due_time: t.due_time ? String(t.due_time) : null,
+    due_time: timeOnly(t.due_time),
     scheduled_for: dateOnly(t.scheduled_for),
     estimate_min: numOrNull(t.estimate_min),
     completed_at: t.completed_at ? String(t.completed_at) : null,
@@ -224,7 +264,7 @@ export function hydrateBootstrap(raw: Record<string, unknown>, persist = true) {
     id: String(p.id),
     name: String(p.name ?? ''),
     relation: p.relation ? String(p.relation) : null,
-    birthday: p.birthday ? String(p.birthday) : null,
+    birthday: birthdayOnly(p.birthday),
     contact_every_days: numOrNull(p.contact_every_days),
     last_contact: dateOnly(p.last_contact),
     notes: p.notes ? String(p.notes) : null,
@@ -334,6 +374,9 @@ export function clearData(dropCaches = false) {
   if (dropCaches) {
     clearAllCaches()
     clearQueue()
+    clearFailedWrites()
+    clearDriveCache()
+    clearRows()
   }
 }
 
@@ -355,12 +398,30 @@ export function installRefresh() {
 const now = () => new Date().toISOString()
 export const newId = () => crypto.randomUUID()
 
-export async function insert<T extends Record<string, unknown>>(t: Table, row: T): Promise<T & { id: string }> {
-  const full = { id: newId(), created_at: now(), updated_at: now(), ...row } as T & { id: string }
+export type InsertMeta = {
+  deduped?: boolean
+  doc_synced?: boolean
+  doc_deduped?: boolean
+  doc_error?: string
+  warning?: string
+}
+
+export async function insert<T extends Record<string, unknown>>(t: Table, row: T): Promise<T & { id: string } & InsertMeta> {
+  const full = { id: newId(), created_at: now(), updated_at: now(), ...row } as T & { id: string } & InsertMeta
   put(t, [...list(t), full as unknown as Row])
   if (isDemo()) return full
   try {
-    await send('insert', { table: t, row: full })
+    const outcome = await send<InsertMeta & { row?: Record<string, unknown> }>('insert', { table: t, row: full })
+    const data = outcome?.data
+    if (data && typeof data === 'object') {
+      const meta: InsertMeta = {}
+      if (data.deduped !== undefined) meta.deduped = data.deduped
+      if (data.doc_synced !== undefined) meta.doc_synced = data.doc_synced
+      if (data.doc_deduped !== undefined) meta.doc_deduped = data.doc_deduped
+      if (data.doc_error !== undefined) meta.doc_error = data.doc_error
+      if (data.warning !== undefined) meta.warning = data.warning
+      return { ...full, ...meta }
+    }
   } catch (e) {
     put(t, list(t).filter((r) => r.id !== full.id))
     toast(`Couldn’t save: ${(e as Error).message}`, 'error')
@@ -543,13 +604,15 @@ export async function setTaskDone(id: string, done: boolean) {
 // ---------- check-ins ----------
 export async function saveCheckin(c: Checkin) {
   const { id: _id, ...rest } = c
-  const existing = getState().checkins.find((x) => x.kind === c.kind && x.day === c.day)
+  const prevCheckins = getState().checkins
+  const existing = prevCheckins.find((x) => x.kind === c.kind && x.day === c.day)
   const row = { ...(existing ?? {}), ...rest, id: existing?.id ?? newId() }
-  setState({ checkins: [...getState().checkins.filter((x) => x !== existing), row] })
+  setState({ checkins: [...prevCheckins.filter((x) => x !== existing), row] })
   if (isDemo()) return
   try {
     await send('upsert_checkin', { row: { ...rest, id: row.id } })
   } catch (e) {
+    setState({ checkins: prevCheckins })
     toast(`Couldn’t save: ${(e as Error).message}`, 'error')
     throw e
   }
@@ -559,9 +622,10 @@ export async function saveWeeklyReview(
   ws: string,
   r: { wins: string | null; lessons: string | null; focus: string[]; rating: number | null; data: Record<string, unknown> },
 ) {
-  const existing = getState().reviews.find((x) => x.week_start === ws)
+  const prevReviews = getState().reviews
+  const existing = prevReviews.find((x) => x.week_start === ws)
   const next: Review = { id: existing?.id ?? newId(), week_start: ws, ...r }
-  setState({ reviews: [...getState().reviews.filter((x) => x.week_start !== ws), next] })
+  setState({ reviews: [...prevReviews.filter((x) => x.week_start !== ws), next] })
   if (isDemo()) return
   try {
     await send('upsert_checkin', {
@@ -577,6 +641,7 @@ export async function saveWeeklyReview(
       },
     })
   } catch (e) {
+    setState({ reviews: prevReviews })
     toast(`Couldn’t save: ${(e as Error).message}`, 'error')
     throw e
   }
@@ -679,11 +744,17 @@ export async function saveProfile(p: { display_name?: string; settings?: Record<
   if (cur) setState({ profile: { ...cur, ...p, settings: { ...cur.settings, ...(p.settings ?? {}) } } })
   if (isDemo()) return
   const next = getState().profile
-  await send('update', {
-    table: 'profiles',
-    id: next?.id || 'nick',
-    patch: { display_name: next?.display_name ?? null, settings: next?.settings ?? {} },
-  })
+  try {
+    await send('update', {
+      table: 'profiles',
+      id: next?.id || 'default',
+      patch: { display_name: next?.display_name ?? null, settings: next?.settings ?? {} },
+    })
+  } catch (e) {
+    setState({ profile: cur })
+    toast(`Couldn’t save settings: ${(e as Error).message}`, 'error')
+    throw e
+  }
 }
 
 export async function saveArea(a: { id?: string; name: string; color?: string | null; archived?: boolean }) {

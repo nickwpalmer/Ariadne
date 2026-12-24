@@ -132,6 +132,7 @@ export function Capture() {
       <textarea
         ref={ref}
         class="input"
+        aria-label={mode === 'task' ? 'New task' : mode === 'journal' ? 'Journal entry' : 'Note text'}
         rows={mode === 'task' ? 2 : 5}
         style="min-height:0"
         placeholder={mode === 'task' ? 'What’s on your mind?' : mode === 'journal' ? 'Write freely…' : 'Title on the first line, details below'}
@@ -157,7 +158,7 @@ export function Capture() {
             </>
           )
         ) : !text.trim() ? (
-          'Goes to your inbox. Try “MAT 2010 ch 4 fri 5pm ~30m @campus !!” or “wf: email advisor”.'
+          'Goes to your inbox. Try “MATH 101 ch 4 fri 5pm ~30m @campus !!” or “wf: email advisor”.'
         ) : (
           <>
             {p.status_hint === 'waiting' && (

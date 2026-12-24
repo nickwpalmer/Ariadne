@@ -40,7 +40,7 @@ export function Inventories() {
         </button>
       ))}
       {naming && <div class="row" style="gap:8px;margin-top:6px">
-        <input class="input grow" autoFocus placeholder="Name it, like Kitchen" value={name} onInput={(e) => setName((e.target as HTMLInputElement).value)} onKeyDown={(e) => { if (e.key === 'Enter') start(name) }} />
+        <input class="input grow" aria-label="New inventory list name" autoFocus placeholder="Name it, like Kitchen" value={name} onInput={(e) => setName((e.target as HTMLInputElement).value)} onKeyDown={(e) => { if (e.key === 'Enter') start(name) }} />
         <button class="btn sm primary" onClick={() => start(name)}>Start</button>
       </div>}
       {(naming || !lists.size) && <div class="chips" style="margin-top:8px">{IDEAS.filter((i) => !lists.has(i)).map((i) => <button class="chip small" onClick={() => start(i)}>+ {i}</button>)}</div>}
@@ -66,7 +66,15 @@ export function ListSheet({ list, items, onClose }: { list: string | null; items
     await patchRow('inventory_items', id, { ...rest, name: rest.name?.trim() || 'Item' }).catch(() => {})
     setEdit(null)
   }
-  async function takeOut(i: Item) { setEdit(null); await dropRow('inventory_items', i.id).catch(() => {}); toast(`Removed ${i.name}`) }
+  async function takeOut(i: Item) {
+    setEdit(null)
+    try {
+      await dropRow('inventory_items', i.id)
+      toast(`Removed ${i.name}`)
+    } catch {
+      /* toast shown */
+    }
+  }
   const cats = [...new Set(items.map((i) => i.category).filter(Boolean))] as string[]
   const shown = items.filter((i) => !q || `${i.name} ${i.category ?? ''} ${i.location ?? ''} ${i.notes ?? ''}`.toLowerCase().includes(q.toLowerCase()))
     .sort((a, b) => (a.category ?? '~').localeCompare(b.category ?? '~') || a.name.localeCompare(b.name))
@@ -89,10 +97,10 @@ export function ListSheet({ list, items, onClose }: { list: string | null; items
         <div class="row" style="gap:8px;margin-top:8px"><button class="btn ghost grow" onClick={() => setEdit(null)}>Back</button><button class="btn ghost danger grow" onClick={() => takeOut(edit as Item)}><Icon name="trash" size={16} />Remove</button></div>
       </> : <>
         <div class="row" style="gap:8px;margin-bottom:10px">
-          <input class="input grow" placeholder="Add an item, like 3 HDMI cables" value={quick} onInput={(e) => setQuick((e.target as HTMLInputElement).value)} onKeyDown={(e) => { if (e.key === 'Enter') add() }} />
+          <input class="input grow" aria-label={`Add item to ${list}`} placeholder="Add an item, like 3 HDMI cables" value={quick} onInput={(e) => setQuick((e.target as HTMLInputElement).value)} onKeyDown={(e) => { if (e.key === 'Enter') add() }} />
           {quick.trim() && <button class="btn sm primary" onClick={add}>Add</button>}
         </div>
-        {items.length > 8 && <input class="input" style="margin-bottom:10px;border-radius:999px" placeholder={`Search ${list}`} value={q} onInput={(e) => setQ((e.target as HTMLInputElement).value)} />}
+        {items.length > 8 && <input class="input" aria-label={`Search ${list}`} style="margin-bottom:10px;border-radius:999px" placeholder={`Search ${list}`} value={q} onInput={(e) => setQ((e.target as HTMLInputElement).value)} />}
         {!items.length && <p class="faint small">Nothing here yet. Add the first thing above. You can also ask Gemini to fill it from a photo or a list.</p>}
         {shown.map((i, n) => <>
           {i.category && (n === 0 || shown[n - 1].category !== i.category) && <div class="due-day faint tiny">{i.category}</div>}

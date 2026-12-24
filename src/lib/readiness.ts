@@ -23,19 +23,21 @@ const mean = (xs: (number | undefined | null)[]): number | null => {
   return nums.length ? nums.reduce((a, b) => a + b, 0) / nums.length : null
 }
 
+const finiteOrNull = (n: unknown): number | null => (typeof n === 'number' && Number.isFinite(n) ? n : null)
+
 export const fmtHM = (h: number | null | undefined) => {
-  if (h == null) return '–'
+  if (h == null || !Number.isFinite(h) || h < 0) return '–'
   const m = Math.round(h * 60)
   return `${Math.floor(m / 60)}h ${m % 60}m`
 }
 
 /**
- * Turns Ultrahuman Ring vitals into concrete physiological context relative to Nick's
+ * Turns Ultrahuman Ring vitals into concrete physiological context relative to the owner's
  * 14-day rolling personal baseline — zero generic scores without actionable meaning.
  */
 export function assessReadiness(rows: RingDay[]): ReadinessAssessment | null {
   const nights = [...rows]
-    .filter((r) => r.vals.sleep_hours != null || r.vals.recovery_index != null)
+    .filter((r) => finiteOrNull(r.vals.sleep_hours) != null || finiteOrNull(r.vals.recovery_index) != null)
     .sort((a, b) => b.day.localeCompare(a.day))
 
   if (!nights.length) return null
@@ -47,14 +49,21 @@ export function assessReadiness(rows: RingDay[]): ReadinessAssessment | null {
   const baseHrv = mean(prior.map((r) => r.vals.hrv))
   const baseRhr = mean(prior.map((r) => r.vals.resting_hr))
 
-  const sleep = v.sleep_hours ?? null
-  const rec = v.recovery_index != null ? Math.round(v.recovery_index) : null
-  const hrv = v.hrv != null ? Math.round(v.hrv) : null
-  const rhr = v.resting_hr != null ? Math.round(v.resting_hr) : null
-  const deepRem = v.deep_h != null && v.rem_h != null ? +(v.deep_h + v.rem_h).toFixed(2) : null
+  const sleepRaw = finiteOrNull(v.sleep_hours)
+  const sleep = sleepRaw != null && sleepRaw >= 0 ? sleepRaw : null
+  const recRaw = finiteOrNull(v.recovery_index)
+  const rec = recRaw != null ? Math.round(recRaw) : null
+  const hrvRaw = finiteOrNull(v.hrv)
+  const hrv = hrvRaw != null ? Math.round(hrvRaw) : null
+  const rhrRaw = finiteOrNull(v.resting_hr)
+  const rhr = rhrRaw != null ? Math.round(rhrRaw) : null
+  const deepH = finiteOrNull(v.deep_h)
+  const remH = finiteOrNull(v.rem_h)
+  const deepRem = deepH != null && remH != null ? +(deepH + remH).toFixed(2) : null
 
   const sleepDiffMin = sleep != null && baseSleep != null ? Math.round((sleep - baseSleep) * 60) : null
-  const hrvDiffPct = hrv != null && baseHrv ? Math.round(((hrv - baseHrv) / baseHrv) * 100) : null
+  const hrvDiffPctRaw = hrv != null && baseHrv ? Math.round(((hrv - baseHrv) / baseHrv) * 100) : null
+  const hrvDiffPct = finiteOrNull(hrvDiffPctRaw)
   const rhrDiff = rhr != null && baseRhr != null ? Math.round(rhr - baseRhr) : null
 
   let level: ReadinessLevel = 'steady'

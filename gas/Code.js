@@ -1,51 +1,70 @@
 /**
- * Ariadne v4.0 — Google Workspace Backend (Apps Script)
+ * Ariadne v5.0 — Google Workspace Backend (Apps Script)
  * Bound to: Ariadne DB (Google Sheet inside My Drive / Ariadne/)
  *
  * Script Properties to set (Project Settings -> Script Properties):
- *   API_TOKEN         = <generate a long random string, e.g. 40+ chars>
- *   ULTRAHUMAN_TOKEN  = <your Ultrahuman Personal API Token>
+ *   API_TOKEN          = <generate a long random string, e.g. 40+ chars>
+ *   ULTRAHUMAN_TOKEN   = <your Ultrahuman Personal API Token>
+ *   WEATHER_LAT        = <optional latitude for weather-aware commute>
+ *   WEATHER_LON        = <optional longitude for weather-aware commute>
+ *   HOME_ADDR          = <optional default home address>
+ *   SCHOOL_ADDR        = <optional default school address>
+ *   WORK_ADDR          = <optional default workplace address>
+ *   WORK_CAL_PATTERN   = <optional regex source for read-only work calendar; default "Connecteam|^Work$">
+ *   EXCLUDED_CAL_NAMES = <optional comma-separated retired calendar names to skip>
  *
- * One-time setup in Apps Script Editor after v4 deploy:
+ * One-time setup in Apps Script Editor after v5 deploy:
  *   Run `setupAutoSync()` once to authorize Drive, Docs, Calendar, Google Tasks,
- *   and Maps, install automatic triggers, and build System Index.md.
+ *   and Maps, install automatic triggers (including weekly backup snapshots),
+ *   and build System Index.md.
  */
 
 const TZ = 'America/Detroit';
+const APP_VERSION = '5.0';
+const CHECKIN_ROLLOVER_HOUR = 4; // 4:00 AM America/Detroit — matches frontend src/lib/dates.ts
 const UH_API = 'https://partner.ultrahuman.com/api/v1/partner/daily_metrics';
-const WEATHER_API = 'https://api.open-meteo.com/v1/forecast?latitude=42.66&longitude=-83.38&current=temperature_2m,precipitation,snowfall,weather_code,wind_speed_10m&hourly=weather_code,snowfall,precipitation_probability&temperature_unit=fahrenheit&wind_speed_unit=mph&precipitation_unit=inch&timezone=America%2FDetroit&forecast_days=1';
-const COMMUTE_CACHE_KEY = 'ariadne_commute_v4';
-const DRIVE_SUMMARY_CACHE_KEY = 'ariadne_drive_summary_v4';
-const DRIVE_TREE_CACHE_KEY = 'ariadne_drive_tree_v4';
+const COMMUTE_CACHE_KEY = 'ariadne_commute_v5';
+const DRIVE_SUMMARY_CACHE_KEY = 'ariadne_drive_summary_v5';
+const DRIVE_TREE_CACHE_KEY = 'ariadne_drive_tree_v5';
 
 const ARIADNE_ROOT_NAME = 'Ariadne';
 const SYSTEM_INDEX_NAME = 'System Index.md';
+const BACKUPS_FOLDER_NAME = 'Backups';
 const MAX_UPLOAD_BYTES = 8 * 1024 * 1024; // 8 MB safe Apps Script POST cap
 
 /**
  * Standardized 3 active calendars:
  *   1. Main (personal & ad-hoc commitments, writable)
  *   2. Classes (semester lectures/labs, writable)
- *   3. Connecteam-Shelby Township, MI (read-only live work shifts; may appear as "Work" via summaryOverride)
- * Retired manual "Prime IV" calendar and legacy feeds are explicitly excluded.
+ *   3. Work / Connecteam feed (read-only live work shifts; configurable via WORK_CAL_PATTERN)
+ * Any names listed in Script Property EXCLUDED_CAL_NAMES are skipped.
  */
 function matchCalendar_(cal) {
   const raw = String(cal.getName() || '').trim();
   const id = String(cal.getId() || '').trim();
   const owned = typeof cal.isOwnedByMe === 'function' ? cal.isOwnedByMe() : true;
 
-  if (/^Prime IV$/i.test(raw)) return null; // Retired manual calendar
+  let excluded = [];
+  let workPattern = 'Connecteam|^Work$';
+  try {
+    const props = PropertiesService.getScriptProperties();
+    const excRaw = (props.getProperty('EXCLUDED_CAL_NAMES') || '').trim();
+    if (excRaw) excluded = excRaw.split(',').map(s => s.trim().toLowerCase()).filter(Boolean);
+    const wp = (props.getProperty('WORK_CAL_PATTERN') || '').trim();
+    if (wp) workPattern = wp;
+  } catch (_) {}
+
+  if (excluded.length && excluded.indexOf(raw.toLowerCase()) >= 0) return null;
   if (/^Main$/i.test(raw) || cal.isMyPrimaryCalendar()) {
     return { role: 'Main', writable: true };
   }
   if (/^Classes$/i.test(raw)) {
     return { role: 'Classes', writable: true };
   }
-  if (/Connecteam/i.test(raw) || (/^Work$/i.test(raw) && !owned) || /@import\.calendar\.google\.com$/i.test(id)) {
-    // Only treat an imported feed as Connecteam shifts when its name matches Connecteam or Work
-    if (/Connecteam|^Work$/i.test(raw)) {
-      return { role: 'Connecteam', writable: false };
-    }
+  let workRe = /Connecteam|^Work$/i;
+  try { workRe = new RegExp(workPattern, 'i'); } catch (_) {}
+  if (workRe.test(raw) && (!/^Work$/i.test(raw) || !owned || /@import\.calendar\.google\.com$/i.test(id))) {
+    return { role: 'Connecteam', writable: false };
   }
   return null;
 }
@@ -83,7 +102,7 @@ const DEFAULT_SHEET_HEADERS = {
   Config: ['id', 'display_name', 'timezone', 'settings'],
   Areas: ['id', 'key', 'name', 'color', 'icon', 'sort', 'archived'],
   Metrics: ['id', 'area_id', 'key', 'name', 'kind', 'unit', 'role', 'target', 'target_period', 'higher_is_better', 'icon', 'sort', 'active', 'show_today'],
-  Tasks: ['id', 'area_id', 'goal_id', 'parent_id', 'title', 'notes', 'status', 'priority', 'due_date', 'due_time', 'scheduled_for', 'recurrence', 'tags', 'source', 'completed_at', 'created_at', 'updated_at'],
+  Tasks: ['id', 'area_id', 'goal_id', 'parent_id', 'title', 'notes', 'status', 'priority', 'due_date', 'due_time', 'scheduled_for', 'recurrence', 'tags', 'source', 'estimate_min', 'external_id', 'completed_at', 'created_at', 'updated_at'],
   Checkins: ['id', 'kind', 'day', 'mood', 'energy', 'stress', 'focus', 'sleep_quality', 'intention', 'top_three', 'gratitude', 'win', 'lesson', 'reflection', 'data', 'created_at', 'updated_at'],
   Goals: ['id', 'area_id', 'title', 'why', 'status', 'target_date', 'suggested', 'next_step', 'progress', 'sort', 'horizon', 'created_at', 'updated_at'],
   Journal: ['id', 'area_id', 'title', 'body', 'mood', 'tags', 'author', 'occurred_at', 'created_at', 'updated_at'],
@@ -91,15 +110,15 @@ const DEFAULT_SHEET_HEADERS = {
   Records: ['id', 'asset_id', 'name', 'category', 'issuer', 'details', 'location', 'link', 'login_hint', 'expires_on', 'renews', 'pinned', 'notes'],
   Assets: ['id', 'name', 'kind', 'tag', 'details', 'inventory_list', 'notes', 'sort', 'meta'],
   Asset_Logs: ['id', 'asset_id', 'done_on', 'what', 'miles', 'cost', 'where_done', 'notes'],
-  Books: ['id', 'title', 'author', 'status', 'rating', 'pages', 'current_page', 'started_on', 'finished_on', 'notes', 'sort', 'created_at', 'updated_at'],
+  Books: ['id', 'title', 'author', 'status', 'rating', 'pages', 'current_page', 'cover_url', 'isbn', 'started_on', 'finished_on', 'notes', 'sort', 'created_at', 'updated_at'],
   People: ['id', 'name', 'relation', 'birthday', 'contact_every_days', 'last_contact', 'notes', 'phone', 'email', 'org', 'created_at', 'updated_at'],
   Inventories: ['id', 'list', 'name', 'qty', 'category', 'location', 'value', 'acquired_on', 'notes', 'created_at', 'updated_at'],
   Courses: ['id', 'code', 'name', 'term', 'credits', 'instructor', 'meets', 'status', 'grade', 'starts_on', 'ends_on', 'sort', 'meta'],
-  Degree_Reqs: ['id', 'program', 'group', 'title', 'credits', 'status', 'course_code', 'notes', 'sort'],
-  Scholarships: ['id', 'name', 'provider', 'amount', 'deadline', 'status', 'decision_on', 'url', 'notes'],
-  Key_Dates: ['id', 'title', 'day', 'kind', 'term', 'done', 'notes'],
-  Edu_Schools: ['id', 'name', 'kind', 'city', 'state', 'status', 'started_on', 'ends_on', 'gpa', 'notes', 'sort'],
-  Edu_Courses: ['id', 'school_id', 'term', 'term_order', 'code', 'title', 'credits', 'grade', 'status', 'notes'],
+  Degree_Reqs: ['id', 'program', 'grp', 'code', 'title', 'credits', 'status', 'term', 'grade', 'notes', 'sort'],
+  Scholarships: ['id', 'name', 'sponsor', 'amount', 'amount_note', 'deadline', 'decision_on', 'url', 'requirements', 'notes', 'renewable', 'status'],
+  Key_Dates: ['id', 'day', 'title', 'course', 'kind', 'area_key', 'source', 'done'],
+  Edu_Schools: ['id', 'name', 'kind', 'started', 'ended', 'credential', 'honors', 'gpa', 'credits', 'notes', 'sort'],
+  Edu_Courses: ['id', 'school_id', 'term', 'term_order', 'code', 'title', 'credits', 'grade', 'note'],
   Ring_Days: ['id', 'day', 'source', 'vals', 'fetched_at'],
   Logs: ['id', 'metric_id', 'value_num', 'value_text', 'occurred_at', 'note', 'source', 'external_id'],
   Feedback: ['id', 'status', 'kind', 'route', 'context', 'message', 'resolution', 'created_at', 'updated_at'],
@@ -107,28 +126,45 @@ const DEFAULT_SHEET_HEADERS = {
 };
 
 const JSON_COLS = new Set(['settings', 'tags', 'top_three', 'gratitude', 'data', 'vals', 'meta', 'context']);
+const DATE_ONLY_COLS = new Set([
+  'due_date', 'scheduled_for', 'day', 'target_date', 'birthday',
+  'last_contact', 'expires_on', 'done_on', 'started_on', 'finished_on',
+  'acquired_on', 'starts_on', 'ends_on', 'deadline', 'decision_on'
+]);
+const TIME_ONLY_COLS = new Set(['due_time']);
+const TEXT_FORMAT_COLS = new Set([
+  'id', 'area_id', 'goal_id', 'parent_id', 'asset_id', 'metric_id',
+  'school_id', 'external_id', 'due_date', 'due_time', 'scheduled_for',
+  'day', 'target_date', 'birthday', 'last_contact', 'expires_on',
+  'done_on', 'started_on', 'finished_on', 'acquired_on', 'starts_on',
+  'ends_on', 'deadline', 'decision_on', 'started', 'ended', 'phone',
+  'isbn', 'fetched_at', 'occurred_at', 'completed_at', 'created_at',
+  'updated_at', 'logged_at'
+]);
+const PROTECTED_DELETE_TABLES = new Set(['config', 'profiles', 'file_redundancies']);
+const SECRET_CHECK_TABLES = new Set(['records', 'notes', 'journal', 'journal_entries']);
 
 // ==================== HTTP ENTRY POINTS ====================
 
 function doGet(e) {
   try {
     const params = (e && e.parameter) || {};
-    assertAuth_(params.token);
-    const action = params.action || 'bootstrap';
-
-    if (action === 'bootstrap') return jsonOut_(buildBootstrap_());
-    if (action === 'bedside_view') return jsonOut_(buildBedsideView_());
-    if (action === 'drive_tree') return jsonOut_(buildDriveTree_(params.force === '1'));
-    if (action === 'drive_folder') return jsonOut_(listDriveFolder_(params.folder_id, params.path));
-    if (action === 'drive_search') return jsonOut_(searchAriadneDrive_(params.query));
-    if (action === 'drive_read_index') return jsonOut_(readSystemIndex_());
-    if (action === 'journal_doc_info') return jsonOut_(getJournalDocInfo_());
-    if (action === 'rows') {
-      const sheetName = TABLE_SHEETS[params.table];
-      if (!sheetName) throw new Error('Unknown table');
-      return jsonOut_({ ok: true, rows: readSheet_(sheetName) });
+    if (params.token) {
+      return jsonOut_({
+        ok: false,
+        status: 401,
+        error: 'Unauthorized: query-parameter tokens are disabled; send token in POST JSON body'
+      });
     }
-    throw new Error('Unknown action: ' + action);
+    const action = params.action || 'health';
+    if (action === 'health') {
+      return jsonOut_({ ok: true, service: 'Ariadne', version: APP_VERSION });
+    }
+    return jsonOut_({
+      ok: false,
+      status: 401,
+      error: 'Unauthorized: use POST with JSON body token'
+    });
   } catch (err) {
     return jsonOut_({ ok: false, error: err.message });
   }
@@ -138,9 +174,18 @@ function doPost(e) {
   try {
     const body = JSON.parse((e && e.postData && e.postData.contents) || '{}');
     const params = (e && e.parameter) || {};
-    assertAuth_(body.token || params.token);
+    if (params.token) {
+      return jsonOut_({
+        ok: false,
+        status: 401,
+        error: 'Unauthorized: query-parameter tokens are disabled; send token in POST JSON body'
+      });
+    }
+    assertAuth_(body.token);
     const action = body.action || 'bootstrap';
 
+    // Read-only actions (no script lock required)
+    if (action === 'health') return jsonOut_({ ok: true, service: 'Ariadne', version: APP_VERSION });
     if (action === 'bootstrap') return jsonOut_(buildBootstrap_());
     if (action === 'bedside_view') return jsonOut_(buildBedsideView_());
     if (action === 'rows') {
@@ -148,40 +193,84 @@ function doPost(e) {
       if (!sheetName) throw new Error('Unknown table: ' + body.table);
       return jsonOut_({ ok: true, rows: readSheet_(sheetName) });
     }
-    if (action === 'insert') {
-      const res = insertRow_(body.table, body.row);
-      if ((body.table === 'journal' || body.table === 'journal_entries') && res.ok && res.row) {
-        try { appendJournalEntryToDoc_(res.row); } catch (_) {}
-      }
-      return jsonOut_(res);
-    }
-    if (action === 'update') {
-      const res = updateRow_(body.table, body.id, body.patch);
-      if (body.table === 'config' || body.table === 'profiles') {
-        try { CacheService.getScriptCache().remove(COMMUTE_CACHE_KEY); } catch (_) {}
-      }
-      return jsonOut_(res);
-    }
-    if (action === 'delete') return jsonOut_(deleteRow_(body.table, body.id));
-    if (action === 'upsert_checkin') return jsonOut_(upsertCheckin_(body.row));
-    if (action === 'bedside_checkin') return jsonOut_(handleBedsideCheckin_(body.kind, body.vals));
-    if (action === 'sync_ring') return jsonOut_(syncUltrahumanRing());
-    if (action === 'sync_tasks') return jsonOut_(syncGoogleTasks());
-    if (action === 'create_event') return jsonOut_(createCalEvent_(body));
-    if (action === 'update_event') return jsonOut_(updateCalEvent_(body.id, body.calendar, body.patch));
-    if (action === 'delete_event') return jsonOut_(deleteCalEvent_(body.id, body.calendar));
-
-    // Ariadne Drive Vault, Atlas, Yearly Journal Doc & System Index actions (strictly zero deletes)
     if (action === 'drive_tree') return jsonOut_(buildDriveTree_(!!body.force));
     if (action === 'drive_folder') return jsonOut_(listDriveFolder_(body.folder_id, body.path));
     if (action === 'drive_search') return jsonOut_(searchAriadneDrive_(body.query));
     if (action === 'drive_read_index') return jsonOut_(readSystemIndex_());
-    if (action === 'drive_rebuild_index') return jsonOut_(rebuildSystemIndex_('Ariadne Web App'));
-    if (action === 'drive_create_doc') return jsonOut_(createDriveDoc_(body.folder_id, body.path, body.title, body.body));
-    if (action === 'drive_upload') return jsonOut_(uploadDriveFile_(body.folder_id, body.path, body.filename, body.mime_type, body.data_base64));
-    if (action === 'drive_move_file') return jsonOut_(moveDriveFile_(body.file_id, body.target_folder_id, body.target_path));
     if (action === 'journal_doc_info') return jsonOut_(getJournalDocInfo_());
-    if (action === 'journal_append_doc') return jsonOut_(appendJournalEntryToDoc_(body.entry || {}));
+
+    // Mutating actions (serialized with ScriptLock to prevent races & duplicate rows)
+    if (action === 'insert') {
+      return jsonOut_(withScriptLock_(function() {
+        const res = insertRow_(body.table, body.row);
+        if ((body.table === 'journal' || body.table === 'journal_entries') && res.ok && res.row) {
+          try {
+            const docRes = appendJournalEntryToDoc_(res.row);
+            res.doc_synced = !!(docRes && docRes.ok);
+            if (docRes && docRes.deduped) res.doc_deduped = true;
+          } catch (docErr) {
+            res.doc_synced = false;
+            res.doc_error = docErr && docErr.message ? docErr.message : String(docErr);
+          }
+        }
+        return res;
+      }));
+    }
+    if (action === 'update') {
+      return jsonOut_(withScriptLock_(function() {
+        const res = updateRow_(body.table, body.id, body.patch);
+        if (body.table === 'config' || body.table === 'profiles') {
+          try { CacheService.getScriptCache().remove(COMMUTE_CACHE_KEY); } catch (_) {}
+        }
+        return res;
+      }));
+    }
+    if (action === 'delete') {
+      return jsonOut_(withScriptLock_(function() {
+        return deleteRow_(body.table, body.id, body.force === true);
+      }));
+    }
+    if (action === 'upsert_checkin') {
+      return jsonOut_(withScriptLock_(function() {
+        return upsertCheckin_(body.row);
+      }));
+    }
+    if (action === 'bedside_checkin') {
+      return jsonOut_(withScriptLock_(function() {
+        return handleBedsideCheckin_(body.kind, body.vals);
+      }));
+    }
+    if (action === 'sync_ring') return jsonOut_(withScriptLock_(function() { return syncUltrahumanRing(); }));
+    if (action === 'sync_tasks') return jsonOut_(withScriptLock_(function() { return syncGoogleTasks(); }));
+    if (action === 'create_event') {
+      return jsonOut_(withScriptLock_(function() { return createCalEvent_(body); }));
+    }
+    if (action === 'update_event') {
+      return jsonOut_(withScriptLock_(function() { return updateCalEvent_(body.id, body.calendar, body.patch); }));
+    }
+    if (action === 'delete_event') {
+      return jsonOut_(withScriptLock_(function() { return deleteCalEvent_(body.id, body.calendar); }));
+    }
+
+    // Ariadne Drive Vault, Atlas, Yearly Journal Doc, System Index & Backup actions (strictly zero deletes)
+    if (action === 'drive_rebuild_index') {
+      return jsonOut_(withScriptLock_(function() { return rebuildSystemIndex_('Ariadne Web App'); }));
+    }
+    if (action === 'drive_create_doc') {
+      return jsonOut_(withScriptLock_(function() { return createDriveDoc_(body.folder_id, body.path, body.title, body.body); }));
+    }
+    if (action === 'drive_upload') {
+      return jsonOut_(withScriptLock_(function() { return uploadDriveFile_(body.folder_id, body.path, body.filename, body.mime_type, body.data_base64); }));
+    }
+    if (action === 'drive_move_file') {
+      return jsonOut_(withScriptLock_(function() { return moveDriveFile_(body.file_id, body.target_folder_id, body.target_path); }));
+    }
+    if (action === 'journal_append_doc') {
+      return jsonOut_(withScriptLock_(function() { return appendJournalEntryToDoc_(body.entry || {}); }));
+    }
+    if (action === 'backup_snapshot') {
+      return jsonOut_(backupAriadneDbSnapshot());
+    }
 
     throw new Error('Unknown POST action: ' + action);
   } catch (err) {
@@ -192,7 +281,7 @@ function doPost(e) {
 // ==================== BOOTSTRAP & BEDSIDE ====================
 
 function readConfigPrefs_() {
-  const cfg = readSheet_('Config')[0] || { id: 'nick', display_name: 'Nick', timezone: TZ, settings: {} };
+  const cfg = readSheet_('Config')[0] || { id: 'default', display_name: 'Owner', timezone: TZ, settings: {} };
   const settings = (cfg && typeof cfg.settings === 'object' && cfg.settings) || {};
   const prefs = (settings.prefs && typeof settings.prefs === 'object' && settings.prefs) || {};
   return { cfg: cfg, prefs: prefs };
@@ -227,7 +316,8 @@ function buildBootstrap_() {
 function buildBedsideView_() {
   const now = new Date();
   const hour = Number(Utilities.formatDate(now, TZ, 'H'));
-  const baseDate = new Date(now.getTime() - (hour < 5 ? 86400000 : 0));
+  const todayStr = Utilities.formatDate(now, TZ, 'yyyy-MM-dd');
+  const baseDate = new Date(now.getTime() - (hour < CHECKIN_ROLLOVER_HOUR ? 86400000 : 0));
   const dayStr = Utilities.formatDate(baseDate, TZ, 'yyyy-MM-dd');
   const { prefs } = readConfigPrefs_();
 
@@ -241,7 +331,7 @@ function buildBedsideView_() {
   }));
 
   const checkins = readSheet_('Checkins');
-  const morningDone = checkins.some(c => dayKey_(c.day) === dayStr && c.kind === 'morning');
+  const morningDone = checkins.some(c => dayKey_(c.day) === todayStr && c.kind === 'morning');
   const nightDone = checkins.some(c => dayKey_(c.day) === dayStr && c.kind === 'night');
 
   const tasks = readSheet_('Tasks')
@@ -352,9 +442,22 @@ function weatherPenalty_(wx) {
   return { factor: 1, flat: 0, reason: '' };
 }
 
-function fetchWeatherNow_() {
+function fetchWeatherNow_(prefs) {
   try {
-    const res = UrlFetchApp.fetch(WEATHER_API, { muteHttpExceptions: true });
+    const props = PropertiesService.getScriptProperties();
+    const wxCfg = (prefs && prefs.weather) || {};
+    const c = (prefs && prefs.commute) || {};
+    const lat = String(wxCfg.lat != null ? wxCfg.lat : (c.lat != null ? c.lat : (props.getProperty('WEATHER_LAT') || ''))).trim();
+    const lon = String(wxCfg.lon != null ? wxCfg.lon : (c.lon != null ? c.lon : (props.getProperty('WEATHER_LON') || ''))).trim();
+    if (!lat || !lon || isNaN(Number(lat)) || isNaN(Number(lon))) return null;
+    const apiUrl =
+      'https://api.open-meteo.com/v1/forecast?latitude=' + encodeURIComponent(lat) +
+      '&longitude=' + encodeURIComponent(lon) +
+      '&current=temperature_2m,precipitation,snowfall,weather_code,wind_speed_10m' +
+      '&hourly=weather_code,snowfall,precipitation_probability' +
+      '&temperature_unit=fahrenheit&wind_speed_unit=mph&precipitation_unit=inch' +
+      '&timezone=' + encodeURIComponent(TZ) + '&forecast_days=1';
+    const res = UrlFetchApp.fetch(apiUrl, { muteHttpExceptions: true });
     if (res.getResponseCode() !== 200) return null;
     const j = JSON.parse(res.getContentText());
     const cur = j.current || {};
@@ -428,9 +531,10 @@ function buildCommuteLeg_(origin, destination, fallbackMin, bufferMin, pen) {
 
 function computeCommute_(prefs) {
   const c = (prefs && prefs.commute) || {};
-  const home = String(c.home || 'Waterford, MI 48328');
-  const schoolAddr = String(c.schoolAddr || 'Wayne State University, Detroit, MI 48202');
-  const workAddr = String(c.workAddr || 'Prime IV Hydration & Wellness, Shelby Township, MI');
+  const props = PropertiesService.getScriptProperties();
+  const home = String(c.home || props.getProperty('HOME_ADDR') || '').trim();
+  const schoolAddr = String(c.schoolAddr || props.getProperty('SCHOOL_ADDR') || '').trim();
+  const workAddr = String(c.workAddr || props.getProperty('WORK_ADDR') || '').trim();
   const schoolFallback = Number(c.school || 45);
   const workFallback = Number(c.work || 40);
   const bufferMin = Number(c.bufferMin != null ? c.bufferMin : 8);
@@ -444,7 +548,7 @@ function computeCommute_(prefs) {
     }
   } catch (_) {}
 
-  const weather = fetchWeatherNow_();
+  const weather = fetchWeatherNow_(prefs);
   const pen = weatherPenalty_(weather);
   const bundle = {
     home: home,
@@ -466,7 +570,7 @@ function handleBedsideCheckin_(kind, vals) {
   const input = vals || {};
   const now = new Date();
   const hour = Number(Utilities.formatDate(now, TZ, 'H'));
-  const baseDate = new Date(now.getTime() - (kind === 'night' && hour < 5 ? 86400000 : 0));
+  const baseDate = new Date(now.getTime() - (kind === 'night' && hour < CHECKIN_ROLLOVER_HOUR ? 86400000 : 0));
   const dayStr = Utilities.formatDate(baseDate, TZ, 'yyyy-MM-dd');
 
   const row = {
@@ -488,6 +592,17 @@ function handleBedsideCheckin_(kind, vals) {
 
 // ==================== LIVE GOOGLE CALENDAR + CRUD ====================
 
+function parseAllDayDate_(val) {
+  if (val instanceof Date) return new Date(noonIso_(Utilities.formatDate(val, TZ, 'yyyy-MM-dd')));
+  const s = String(val || '').trim();
+  const m = s.match(/^(\d{4})-(\d{2})-(\d{2})/);
+  if (m) return new Date(noonIso_(m[1] + '-' + m[2] + '-' + m[3]));
+  const parsed = new Date(s);
+  return isNaN(parsed.getTime())
+    ? new Date()
+    : new Date(noonIso_(Utilities.formatDate(parsed, TZ, 'yyyy-MM-dd')));
+}
+
 function formatCalEvent_(ev, role, writable) {
   const isAllDay = ev.isAllDayEvent();
   return {
@@ -495,10 +610,10 @@ function formatCalEvent_(ev, role, writable) {
     uid: ev.getId(),
     title: ev.getTitle() || '(Untitled)',
     starts_at: isAllDay
-      ? Utilities.formatDate(ev.getAllDayStartDate(), 'UTC', "yyyy-MM-dd'T'00:00:00'Z'")
+      ? Utilities.formatDate(ev.getAllDayStartDate(), TZ, "yyyy-MM-dd'T'00:00:00'Z'")
       : ev.getStartTime().toISOString(),
     ends_at: isAllDay
-      ? Utilities.formatDate(ev.getAllDayEndDate(), 'UTC', "yyyy-MM-dd'T'00:00:00'Z'")
+      ? Utilities.formatDate(ev.getAllDayEndDate(), TZ, "yyyy-MM-dd'T'00:00:00'Z'")
       : ev.getEndTime().toISOString(),
     all_day: isAllDay,
     location: ev.getLocation() || null,
@@ -517,6 +632,9 @@ function findCalendarForRole_(roleOrName) {
     if (mapped && mapped.writable && (mapped.role.toLowerCase() === target.toLowerCase() || raw.toLowerCase() === target.toLowerCase())) {
       return { cal: cal, role: mapped.role };
     }
+  }
+  if (target.toLowerCase() !== 'main') {
+    throw new Error('Writable calendar not found: ' + target);
   }
   return { cal: CalendarApp.getDefaultCalendar(), role: 'Main' };
 }
@@ -545,7 +663,12 @@ function findWritableEvent_(id, roleOrName) {
       if (hit) return { ev: hit, role: role };
     }
     const direct = cal.getEventById(uid);
-    if (direct) return { ev: direct, role: role };
+    if (direct) {
+      if (!isNaN(ts) && Math.abs(direct.getStartTime().getTime() - ts) > 7 * 86400000) {
+        continue;
+      }
+      return { ev: direct, role: role };
+    }
   }
   return null;
 }
@@ -578,9 +701,9 @@ function createCalEvent_(payload) {
 
   let ev;
   if (payload.all_day) {
-    const sDate = new Date(payload.starts_at);
-    const eDate = payload.ends_at ? new Date(payload.ends_at) : null;
-    if (eDate && eDate.getTime() > sDate.getTime() + 86400000) {
+    const sDate = parseAllDayDate_(payload.starts_at);
+    const eDate = payload.ends_at ? parseAllDayDate_(payload.ends_at) : null;
+    if (eDate && eDate.getTime() > sDate.getTime() + 43200000) {
       ev = cal.createAllDayEvent(title, sDate, eDate, opts);
     } else {
       ev = cal.createAllDayEvent(title, sDate, opts);
@@ -603,8 +726,24 @@ function updateCalEvent_(id, calendar, patch) {
   if (p.description !== undefined) ev.setDescription(p.description ? String(p.description) : '');
   if (p.starts_at || p.ends_at) {
     if (ev.isAllDayEvent()) {
-      const s = p.starts_at ? new Date(p.starts_at) : ev.getAllDayStartDate();
-      const e = p.ends_at ? new Date(p.ends_at) : ev.getAllDayEndDate();
+      const origStart = ev.getAllDayStartDate();
+      const origEnd = ev.getAllDayEndDate();
+      const s = p.starts_at ? parseAllDayDate_(p.starts_at) : origStart;
+      let e;
+      if (p.ends_at) {
+        e = parseAllDayDate_(p.ends_at);
+        if (e.getTime() <= s.getTime() + 43200000) {
+          e = new Date(s.getFullYear(), s.getMonth(), s.getDate() + 1, 12, 0, 0);
+        }
+      } else if (p.starts_at) {
+        const origDur = Math.max(86400000, origEnd.getTime() - origStart.getTime());
+        e = new Date(s.getTime() + origDur);
+        if (e.getTime() <= s.getTime() + 43200000) {
+          e = new Date(s.getFullYear(), s.getMonth(), s.getDate() + 1, 12, 0, 0);
+        }
+      } else {
+        e = origEnd;
+      }
       ev.setAllDayDates(s, e);
     } else {
       const s = p.starts_at ? new Date(p.starts_at) : ev.getStartTime();
@@ -625,12 +764,12 @@ function deleteCalEvent_(id, calendar) {
 // ==================== GOOGLE TASKS WIDGET SYNC ====================
 
 function extractLsId_(notes) {
-  const m = String(notes || '').match(/\[(?:ar|ls):([A-Za-z0-9-]+)\]/);
+  const m = String(notes || '').match(/\[(?:ar|ls):([A-Za-z0-9_-]+)\]/);
   return m ? m[1] : null;
 }
 
 function stripLsId_(notes) {
-  return String(notes || '').replace(/\s*\[(?:ar|ls):[A-Za-z0-9-]+\]/g, '').trim();
+  return String(notes || '').replace(/\s*\[(?:ar|ls):[A-Za-z0-9_-]+\]/g, '').trim();
 }
 
 function withLsId_(notes, id) {
@@ -639,150 +778,211 @@ function withLsId_(notes, id) {
 }
 
 function syncGoogleTasks() {
-  if (typeof Tasks === 'undefined' || !Tasks.Tasklists || !Tasks.Tasks) {
-    return {
-      ok: true,
-      setup: true,
-      error: 'Google Tasks API needs one-time approval: run setupAutoSync() in Apps Script Editor.'
-    };
-  }
-  try {
-    const listsRes = Tasks.Tasklists.list({ maxResults: 50 });
-    const lists = (listsRes && listsRes.items) || [];
-    let list = lists.find(l => l.title === 'Ariadne');
-    if (!list) {
-      const legacy = lists.find(l => l.title === 'Life System');
-      if (legacy) {
-        try {
-          list = Tasks.Tasklists.patch({ title: 'Ariadne' }, legacy.id);
-        } catch (_) {
-          list = legacy;
-        }
-      } else {
-        list = Tasks.Tasklists.insert({ title: 'Ariadne' });
-      }
-    }
-
-    const gTasks = [];
-    let pageToken;
-    do {
-      const res = Tasks.Tasks.list(list.id, {
-        showCompleted: true,
-        showHidden: true,
-        maxResults: 100,
-        pageToken: pageToken
-      });
-      if (res && res.items) Array.prototype.push.apply(gTasks, res.items);
-      pageToken = res && res.nextPageToken;
-    } while (pageToken);
-
-    const byLsId = new Map();
-    gTasks.forEach(gt => {
-      const lsId = extractLsId_(gt.notes);
-      if (lsId) byLsId.set(lsId, gt);
-    });
-
-    const sheetTasks = readSheet_('Tasks');
-    const bySheetId = new Map(sheetTasks.map(t => [String(t.id), t]));
-    const cutoff = Utilities.formatDate(new Date(Date.now() + 14 * 86400000), TZ, 'yyyy-MM-dd');
-    const todayStr = Utilities.formatDate(new Date(), TZ, 'yyyy-MM-dd');
-
-    let pushed = 0;
-    let completed = 0;
-    let imported = 0;
-
-    // 1. Pull widget changes back into Sheet (completions & widget-added inbox items)
-    for (const gt of gTasks) {
-      const lsId = extractLsId_(gt.notes);
-      if (lsId) {
-        const st = bySheetId.get(lsId);
-        if (st && gt.status === 'completed' && st.status !== 'done' && st.status !== 'dropped') {
-          updateRow_('tasks', st.id, { status: 'done', completed_at: gt.completed || new Date().toISOString() });
-          st.status = 'done';
-          completed++;
-        }
-      } else if (gt.status === 'needsAction' && gt.title && String(gt.title).trim()) {
-        const due = gt.due ? dayKey_(gt.due) : null;
-        const created = insertRow_('tasks', {
-          title: String(gt.title).trim(),
-          notes: stripLsId_(gt.notes) || null,
-          due_date: due,
-          status: due ? 'open' : 'inbox',
-          priority: 0,
-          tags: [],
-          source: 'gtasks'
-        });
-        gt.notes = withLsId_(gt.notes, created.row.id);
-        Tasks.Tasks.patch({ notes: gt.notes }, list.id, gt.id);
-        bySheetId.set(created.row.id, created.row);
-        byLsId.set(created.row.id, gt);
-        imported++;
-      }
-    }
-
-    // 2. Push active focus/upcoming tasks -> Google Tasks widget list
-    const widgetEligible = sheetTasks.filter(t => {
-      if (t.status !== 'open' && t.status !== 'doing') return false;
-      const d = dayKey_(t.due_date || t.scheduled_for);
-      return t.status === 'doing' || Number(t.priority || 0) >= 2 || (d && d <= cutoff);
-    })
-    .sort((a, b) => {
-      const da = dayKey_(a.due_date || a.scheduled_for) || '9999';
-      const db = dayKey_(b.due_date || b.scheduled_for) || '9999';
-      return da.localeCompare(db) || Number(b.priority || 0) - Number(a.priority || 0);
-    })
-    .slice(0, 60);
-
-    for (const t of widgetEligible) {
-      const existing = byLsId.get(String(t.id));
-      const due = dayKey_(t.due_date || t.scheduled_for);
-      const body = {
-        title: String(t.title || ''),
-        notes: withLsId_(t.notes, t.id),
-        status: 'needsAction'
+  return withScriptLock_(function() {
+    if (typeof Tasks === 'undefined' || !Tasks.Tasklists || !Tasks.Tasks) {
+      return {
+        ok: true,
+        setup: true,
+        error: 'Google Tasks API needs one-time approval: run setupAutoSync() in Apps Script Editor.'
       };
-      if (due) body.due = `${due}T00:00:00.000Z`;
-      if (!existing) {
-        Tasks.Tasks.insert(body, list.id);
-        pushed++;
-      } else if (
-        existing.title !== body.title ||
-        existing.status !== 'needsAction' ||
-        (due && dayKey_(existing.due) !== due)
-      ) {
-        Tasks.Tasks.patch(body, list.id, existing.id);
-        pushed++;
-      }
     }
+    try {
+      const lists = [];
+      let listPageToken;
+      do {
+        const listsRes = Tasks.Tasklists.list({ maxResults: 50, pageToken: listPageToken });
+        if (listsRes && listsRes.items) Array.prototype.push.apply(lists, listsRes.items);
+        listPageToken = listsRes && listsRes.nextPageToken;
+      } while (listPageToken);
 
-    // Reflect Sheet completions -> Google Tasks
-    for (const [lsId, gt] of byLsId.entries()) {
-      const st = bySheetId.get(lsId);
-      if (st && (st.status === 'done' || st.status === 'dropped') && gt.status === 'needsAction') {
-        Tasks.Tasks.patch({ status: 'completed' }, list.id, gt.id);
+      let list = lists.find(l => l.title === 'Ariadne');
+      if (!list) {
+        const legacy = lists.find(l => l.title === 'Life System');
+        if (legacy) {
+          try {
+            list = Tasks.Tasklists.patch({ title: 'Ariadne' }, legacy.id);
+          } catch (_) {
+            list = legacy;
+          }
+        } else {
+          list = Tasks.Tasklists.insert({ title: 'Ariadne' });
+        }
       }
-    }
 
-    return { ok: true, list: 'Ariadne', day: todayStr, pushed: pushed, completed: completed, imported: imported };
-  } catch (err) {
-    if (/not enabled|access|scope|permission|Tasks/i.test(err.message)) {
-      return { ok: true, setup: true, error: 'Run setupAutoSync() once in Apps Script Editor to authorize Google Tasks: ' + err.message };
+      const gTasks = [];
+      let pageToken;
+      do {
+        const res = Tasks.Tasks.list(list.id, {
+          showCompleted: true,
+          showHidden: true,
+          maxResults: 100,
+          pageToken: pageToken
+        });
+        if (res && res.items) Array.prototype.push.apply(gTasks, res.items);
+        pageToken = res && res.nextPageToken;
+      } while (pageToken);
+
+      const byLsId = new Map();
+      gTasks.forEach(gt => {
+        const lsId = extractLsId_(gt.notes);
+        if (lsId) byLsId.set(lsId, gt);
+      });
+
+      const sheetTasks = readSheet_('Tasks');
+      const bySheetId = new Map(sheetTasks.map(t => [String(t.id), t]));
+      const byExtId = new Map();
+      sheetTasks.forEach(t => {
+        if (t.external_id && String(t.external_id).indexOf('gtask:') === 0) {
+          byExtId.set(String(t.external_id), t);
+        }
+      });
+
+      const nowMs = Date.now();
+      const recentCompletedCutoffMs = nowMs - 24 * 3600000;
+      const cutoff = Utilities.formatDate(new Date(nowMs + 14 * 86400000), TZ, 'yyyy-MM-dd');
+      const todayStr = Utilities.formatDate(new Date(nowMs), TZ, 'yyyy-MM-dd');
+
+      let pushed = 0;
+      let completed = 0;
+      let imported = 0;
+
+      // 1. Pull widget changes back into Sheet (completions & widget-added inbox items)
+      for (const gt of gTasks) {
+        const lsId = extractLsId_(gt.notes);
+        if (lsId) {
+          const st = bySheetId.get(lsId);
+          if (st && gt.status === 'completed' && st.status !== 'done' && st.status !== 'dropped') {
+            updateRow_('tasks', st.id, { status: 'done', completed_at: gt.completed || new Date().toISOString() });
+            st.status = 'done';
+            completed++;
+          }
+        } else if (gt.title && String(gt.title).trim()) {
+          const extKey = 'gtask:' + gt.id;
+          const existingByExt = byExtId.get(extKey);
+          if (existingByExt) {
+            // Heal prior partial failure where Sheet insert succeeded but patch did not
+            try {
+              gt.notes = withLsId_(gt.notes, existingByExt.id);
+              Tasks.Tasks.patch({ notes: gt.notes }, list.id, gt.id);
+            } catch (_) {}
+            byLsId.set(String(existingByExt.id), gt);
+            if (gt.status === 'completed' && existingByExt.status !== 'done' && existingByExt.status !== 'dropped') {
+              updateRow_('tasks', existingByExt.id, { status: 'done', completed_at: gt.completed || new Date().toISOString() });
+              existingByExt.status = 'done';
+              completed++;
+            }
+            continue;
+          }
+
+          const isRecentCompleted = gt.status === 'completed' && gt.completed && new Date(gt.completed).getTime() >= recentCompletedCutoffMs;
+          if (gt.status !== 'needsAction' && !isRecentCompleted) continue;
+
+          const due = gt.due ? dayKey_(gt.due) : null;
+          const created = insertRow_('tasks', {
+            title: String(gt.title).trim(),
+            notes: stripLsId_(gt.notes) || null,
+            due_date: due,
+            status: gt.status === 'completed' ? 'done' : (due ? 'open' : 'inbox'),
+            completed_at: gt.status === 'completed' ? (gt.completed || new Date().toISOString()) : null,
+            priority: 0,
+            tags: [],
+            source: 'gtasks',
+            external_id: extKey
+          });
+          try {
+            gt.notes = withLsId_(gt.notes, created.row.id);
+            Tasks.Tasks.patch({ notes: gt.notes }, list.id, gt.id);
+          } catch (_) {}
+          bySheetId.set(String(created.row.id), created.row);
+          byExtId.set(extKey, created.row);
+          byLsId.set(String(created.row.id), gt);
+          imported++;
+        }
+      }
+
+      // 2. Push active focus/upcoming tasks -> Google Tasks widget list
+      const widgetEligible = sheetTasks.filter(t => {
+        if (t.status !== 'open' && t.status !== 'doing') return false;
+        const d = dayKey_(t.due_date || t.scheduled_for);
+        return t.status === 'doing' || Number(t.priority || 0) >= 2 || (d && d <= cutoff);
+      })
+      .sort((a, b) => {
+        const da = dayKey_(a.due_date || a.scheduled_for) || '9999';
+        const db = dayKey_(b.due_date || b.scheduled_for) || '9999';
+        return da.localeCompare(db) || Number(b.priority || 0) - Number(a.priority || 0);
+      })
+      .slice(0, 60);
+
+      for (const t of widgetEligible) {
+        const existing = byLsId.get(String(t.id));
+        const due = dayKey_(t.due_date || t.scheduled_for);
+        const body = {
+          title: String(t.title || ''),
+          notes: withLsId_(t.notes, t.id),
+          status: 'needsAction'
+        };
+        if (due) body.due = `${due}T00:00:00.000Z`;
+        else if (existing && existing.due) body.due = null;
+
+        if (!existing) {
+          Tasks.Tasks.insert(body, list.id);
+          pushed++;
+        } else {
+          const existingDue = existing.due ? dayKey_(existing.due) : '';
+          const dueChanged = (due || '') !== existingDue;
+          const notesChanged = stripLsId_(existing.notes) !== stripLsId_(body.notes);
+          if (
+            existing.title !== body.title ||
+            existing.status !== 'needsAction' ||
+            dueChanged ||
+            notesChanged
+          ) {
+            Tasks.Tasks.patch(body, list.id, existing.id);
+            pushed++;
+          }
+        }
+      }
+
+      // Reflect Sheet completions -> Google Tasks
+      for (const [lsId, gt] of byLsId.entries()) {
+        const st = bySheetId.get(lsId);
+        if (st && (st.status === 'done' || st.status === 'dropped') && gt.status === 'needsAction') {
+          Tasks.Tasks.patch({ status: 'completed' }, list.id, gt.id);
+        }
+      }
+
+      return { ok: true, list: 'Ariadne', day: todayStr, pushed: pushed, completed: completed, imported: imported };
+    } catch (err) {
+      const msg = (err && err.message) || String(err);
+      if (/not enabled|insufficient.*permission|insufficient.*scope|unauthorized|Tasks is not defined|GoogleJsonResponseException.*(401|403)|API has not been used/i.test(msg)) {
+        return { ok: true, setup: true, error: 'Run setupAutoSync() once in Apps Script Editor to authorize Google Tasks: ' + msg };
+      }
+      return { ok: false, error: msg };
     }
-    return { ok: false, error: err.message };
-  }
+  });
 }
 
 /**
- * ONE-TIME SETUP: Run this once in the Apps Script Editor after deploying v4.
- * Authorizes Drive, Docs, Calendar, Google Tasks & Maps scopes, installs triggers,
- * ensures the current year's Journal Google Doc exists, and builds System Index.md.
+ * ONE-TIME SETUP: Run this once in the Apps Script Editor after deploying v5.
+ * Authorizes Drive, Docs, Calendar, Google Tasks & Maps scopes, installs triggers
+ * (including weekly non-destructive DB backup snapshots), ensures the current
+ * year's Journal Google Doc exists, and builds System Index.md.
  */
 function setupAutoSync() {
   const tl = Tasks.Tasklists.list({ maxResults: 5 });
-  Maps.newDirectionFinder()
-    .setOrigin('Waterford, MI 48328')
-    .setDestination('Wayne State University, Detroit, MI 48202')
-    .getDirections();
+  const props = PropertiesService.getScriptProperties();
+  const { prefs } = readConfigPrefs_();
+  const c = (prefs && prefs.commute) || {};
+  const origin = String(c.home || props.getProperty('HOME_ADDR') || '').trim();
+  const dest = String(c.schoolAddr || props.getProperty('SCHOOL_ADDR') || '').trim();
+  if (origin && dest) {
+    Maps.newDirectionFinder()
+      .setOrigin(origin)
+      .setDestination(dest)
+      .getDirections();
+  } else {
+    Logger.log('Maps commute check skipped: set HOME_ADDR/SCHOOL_ADDR Script Properties or Settings > Commute addresses.');
+  }
 
   // Touch Drive + DocumentApp so interactive run authorizes both scopes
   const root = resolveAriadneRoot_();
@@ -790,7 +990,12 @@ function setupAutoSync() {
   const jDoc = getOrCreateYearlyJournalDoc_(yr, false);
   try { DocumentApp.openById(jDoc.getId()).getName(); } catch (_) {}
 
-  const managed = new Set(['syncUltrahumanRing', 'syncGoogleTasks', 'rebuildSystemIndexScheduled']);
+  const managed = new Set([
+    'syncUltrahumanRing',
+    'syncGoogleTasks',
+    'rebuildSystemIndexScheduled',
+    'backupAriadneDbSnapshot'
+  ]);
   ScriptApp.getProjectTriggers().forEach(tr => {
     if (managed.has(tr.getHandlerFunction())) ScriptApp.deleteTrigger(tr);
   });
@@ -816,10 +1021,17 @@ function setupAutoSync() {
     .inTimezone(TZ)
     .create();
 
+  ScriptApp.newTrigger('backupAriadneDbSnapshot')
+    .timeBased()
+    .onWeekDay(ScriptApp.WeekDay.SUNDAY)
+    .atHour(2)
+    .inTimezone(TZ)
+    .create();
+
   const tasksRes = syncGoogleTasks();
   const idxRes = rebuildSystemIndex_('Ariadne Setup');
   Logger.log(
-    'Ariadne v4 auto-sync configured. Root: %s. Journal: %s. Lists: %s. Tasks: %s. Index: %s',
+    'Ariadne v5 auto-sync configured. Root: %s. Journal: %s. Lists: %s. Tasks: %s. Index: %s',
     root.getName(),
     jDoc.getName(),
     (tl.items || []).length,
@@ -830,7 +1042,9 @@ function setupAutoSync() {
 }
 
 function rebuildSystemIndexScheduled() {
-  return rebuildSystemIndex_('Ariadne Scheduled Sync');
+  return withScriptLock_(function() {
+    return rebuildSystemIndex_('Ariadne Scheduled Sync');
+  });
 }
 
 // ==================== ARIADNE DRIVE VAULT, ATLAS & SYSTEM INDEX ====================
@@ -868,11 +1082,20 @@ function getOrCreateChildFolder_(parent, name) {
 
 function resolveDrivePath_(pathStr, createMissing) {
   const root = resolveAriadneRoot_();
-  const clean = String(pathStr || '')
+  const raw = String(pathStr || '');
+  if (raw.indexOf('\\') >= 0) {
+    throw new Error('Invalid path separator: \\');
+  }
+  const clean = raw
     .replace(/^\/+|\/+$/g, '')
-    .replace(/^Ariadne\s*\/\s*/i, '');
+    .replace(/^Ariadne(?:\s*\/\s*|$)/i, '');
   if (!clean) return root;
   const parts = clean.split('/').map(s => s.trim()).filter(Boolean);
+  for (let i = 0; i < parts.length; i++) {
+    if (parts[i] === '.' || parts[i] === '..') {
+      throw new Error('Invalid path segment: ' + parts[i]);
+    }
+  }
   let cur = root;
   for (let i = 0; i < parts.length; i++) {
     const next = createMissing ? getOrCreateChildFolder_(cur, parts[i]) : findChildFolder_(cur, parts[i]);
@@ -1113,11 +1336,16 @@ function buildDriveTree_(force) {
 
   const inboxFolder = findChildFolder_(root, 'Inbox');
   const inboxFiles = [];
+  let totalInboxCount = 0;
   if (inboxFolder) {
     const ifIt = inboxFolder.getFiles();
-    while (ifIt.hasNext() && inboxFiles.length < 100) {
+    while (ifIt.hasNext()) {
       const f = ifIt.next();
-      if (!f.isTrashed()) inboxFiles.push(serializeDriveFile_(f, `${ARIADNE_ROOT_NAME} / Inbox`));
+      if (f.isTrashed()) continue;
+      totalInboxCount++;
+      if (inboxFiles.length < 100) {
+        inboxFiles.push(serializeDriveFile_(f, `${ARIADNE_ROOT_NAME} / Inbox`));
+      }
     }
     inboxFiles.sort((a, b) => b.updated_at.localeCompare(a.updated_at));
   }
@@ -1142,6 +1370,7 @@ function buildDriveTree_(force) {
     tree: tree,
     root_files: rootFiles,
     inbox_files: inboxFiles,
+    total_inbox_count: totalInboxCount,
     index: idxFile
       ? { id: idxFile.getId(), name: idxFile.getName(), url: idxFile.getUrl(), updated_at: idxFile.getLastUpdated().toISOString() }
       : null,
@@ -1216,17 +1445,50 @@ function searchAriadneDrive_(query) {
   const rootId = root.getId();
   const safe = q.replace(/\\/g, '\\\\').replace(/'/g, "\\'");
   const results = [];
+  const seenIds = new Set();
 
   const fileIt = DriveApp.searchFiles(`title contains '${safe}' and trashed = false`);
   let scanned = 0;
-  while (fileIt.hasNext() && results.length < 35 && scanned < 120) {
+  while (fileIt.hasNext() && results.length < 35 && scanned < 400) {
     scanned++;
     const f = fileIt.next();
     if (!isInsideAriadne_(f, rootId)) continue;
+    const fid = f.getId();
+    if (seenIds.has(fid)) continue;
+    seenIds.add(fid);
     const pIt = f.getParents();
     const pFolder = pIt.hasNext() ? pIt.next() : null;
     const fPath = pFolder ? buildFolderPath_(pFolder, rootId) : ARIADNE_ROOT_NAME;
     results.push(serializeDriveFile_(f, fPath));
+  }
+
+  // Fallback: bounded BFS inside Ariadne when Drive-wide hits saturate the scan cap
+  if (scanned >= 400 && results.length < 35) {
+    const qLower = q.toLowerCase();
+    const queue = [{ folder: root, path: ARIADNE_ROOT_NAME }];
+    let visitedFolders = 0;
+    while (queue.length && visitedFolders < 150 && results.length < 35) {
+      const cur = queue.shift();
+      visitedFolders++;
+      const fIt = cur.folder.getFiles();
+      while (fIt.hasNext() && results.length < 35) {
+        const f = fIt.next();
+        if (f.isTrashed()) continue;
+        const fid = f.getId();
+        if (seenIds.has(fid)) continue;
+        if (f.getName().toLowerCase().indexOf(qLower) >= 0) {
+          seenIds.add(fid);
+          results.push(serializeDriveFile_(f, cur.path));
+        }
+      }
+      const sIt = cur.folder.getFolders();
+      while (sIt.hasNext()) {
+        const sf = sIt.next();
+        if (!sf.isTrashed()) {
+          queue.push({ folder: sf, path: `${cur.path} / ${sf.getName()}` });
+        }
+      }
+    }
   }
 
   return { ok: true, query: q, results: results };
@@ -1266,8 +1528,10 @@ function createDriveDoc_(folderId, pathStr, title, bodyText) {
 }
 
 function uploadDriveFile_(folderId, pathStr, filename, mimeType, dataBase64) {
-  const cleanName = String(filename || '').trim().replace(/[\/\\]+/g, '-');
-  if (!cleanName) throw new Error('Filename required');
+  const cleanName = String(filename || '').trim();
+  if (!cleanName || cleanName === '.' || cleanName === '..' || /[\/\\]/.test(cleanName)) {
+    throw new Error('Invalid filename');
+  }
   if (!dataBase64 || typeof dataBase64 !== 'string') throw new Error('File payload required');
 
   const rawB64 = dataBase64.replace(/^data:[^;]+;base64,/, '');
@@ -1328,6 +1592,15 @@ function moveDriveFile_(fileId, targetFolderId, targetPath) {
   };
 }
 
+function escMd_(s) {
+  return String(s == null ? '' : s)
+    .replace(/[\r\n]+/g, ' ')
+    .replace(/\\/g, '\\\\')
+    .replace(/\|/g, '\\|')
+    .replace(/\[/g, '\\[')
+    .replace(/\]/g, '\\]');
+}
+
 function rebuildSystemIndex_(sourceLabel) {
   const root = resolveAriadneRoot_();
   const sysAdmin = getOrCreateChildFolder_(root, 'System & Admin');
@@ -1350,7 +1623,7 @@ function rebuildSystemIndex_(sourceLabel) {
     if (!f.isTrashed()) rFiles.push(f);
   }
   rFiles.sort((a, b) => a.getName().localeCompare(b.getName()));
-  rFiles.forEach(f => lines.push(`- [${f.getName()}](${f.getUrl()})`));
+  rFiles.forEach(f => lines.push(`- [${escMd_(f.getName())}](${f.getUrl()})`));
 
   const inbox = findChildFolder_(root, 'Inbox');
   const inboxCount = inbox ? countDirectFiles_(inbox) : 0;
@@ -1371,7 +1644,7 @@ function rebuildSystemIndex_(sourceLabel) {
       while (sit.hasNext()) {
         if (!sit.next().isTrashed()) subCount++;
       }
-      rows.push(`| [${label}](${sf.getUrl()}) | ${countDirectFiles_(sf)} | ${subCount} |`);
+      rows.push(`| [${escMd_(label)}](${sf.getUrl()}) | ${countDirectFiles_(sf)} | ${subCount} |`);
       if (depth < maxDepth && subCount > 0) {
         appendFolderRows(sf, label, depth + 1, maxDepth, rows);
       }
@@ -1504,24 +1777,70 @@ function getJournalDocInfo_() {
   };
 }
 
+function normalizeTags_(tags) {
+  if (Array.isArray(tags)) return tags.map(t => String(t || '').trim()).filter(Boolean);
+  if (typeof tags === 'string') {
+    const s = tags.trim();
+    if (!s) return [];
+    if (s.charAt(0) === '[') {
+      try {
+        const parsed = JSON.parse(s);
+        if (Array.isArray(parsed)) return parsed.map(t => String(t || '').trim()).filter(Boolean);
+      } catch (_) {}
+    }
+    return s.split(',').map(t => t.trim()).filter(Boolean);
+  }
+  return [];
+}
+
 function appendJournalEntryToDoc_(entry) {
   const e = entry || {};
   const bodyText = String(e.body || '').trim();
   if (!bodyText) return { ok: true, skipped: true };
 
-  const when = e.occurred_at ? new Date(e.occurred_at) : new Date();
+  let when;
+  if (typeof e.occurred_at === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(e.occurred_at.trim())) {
+    when = parseAllDayDate_(e.occurred_at.trim());
+  } else {
+    when = e.occurred_at ? new Date(e.occurred_at) : new Date();
+  }
   const validWhen = isNaN(when.getTime()) ? new Date() : when;
   const year = Number(Utilities.formatDate(validWhen, TZ, 'yyyy'));
   const dayStr = Utilities.formatDate(validWhen, TZ, 'yyyy-MM-dd');
+  const title = String(e.title || 'Journal Entry').trim();
+  const entryId = e.id != null && String(e.id).trim() ? String(e.id).trim() : '';
+  const idMarker = entryId ? `[ar-j:${entryId}]` : '';
+  const paras = bodyText.split(/\n+/).map(s => s.trim()).filter(Boolean);
 
   const file = getOrCreateYearlyJournalDoc_(year, true);
   const doc = DocumentApp.openById(file.getId());
   const body = doc.getBody();
+  const numChildren = body.getNumChildren();
+
+  // Dedupe: skip if [ar-j:<id>] already exists in this yearly doc
+  if (idMarker) {
+    for (let i = 0; i < numChildren; i++) {
+      const child = body.getChild(i);
+      if (child.getType() === DocumentApp.ElementType.PARAGRAPH) {
+        if (child.asParagraph().getText().indexOf(idMarker) >= 0) {
+          return {
+            ok: true,
+            deduped: true,
+            skipped: true,
+            year: year,
+            day: dayStr,
+            doc_id: file.getId(),
+            doc_url: file.getUrl()
+          };
+        }
+      }
+    }
+  }
 
   // Locate or insert YYYY-MM-DD date heading right below the intro (newest first)
-  let insertIdx = Math.min(2, body.getNumChildren());
+  let insertIdx = Math.min(2, numChildren);
   let foundDayIdx = -1;
-  for (let i = 0; i < body.getNumChildren(); i++) {
+  for (let i = 0; i < numChildren; i++) {
     const child = body.getChild(i);
     if (child.getType() === DocumentApp.ElementType.PARAGRAPH) {
       const p = child.asParagraph();
@@ -1537,6 +1856,32 @@ function appendJournalEntryToDoc_(entry) {
     }
   }
 
+  // Fallback dedupe when no entry ID is provided: match heading + first body paragraph under same day
+  if (!idMarker && foundDayIdx >= 0 && paras.length > 0) {
+    for (let i = foundDayIdx + 1; i < numChildren; i++) {
+      const child = body.getChild(i);
+      if (child.getType() !== DocumentApp.ElementType.PARAGRAPH) continue;
+      const txt = child.asParagraph().getText().trim();
+      if (/^\d{4}-\d{2}-\d{2}$/.test(txt)) break;
+      if (txt === title) {
+        const probe = i + 2 < numChildren && body.getChild(i + 2).getType() === DocumentApp.ElementType.PARAGRAPH
+          ? body.getChild(i + 2).asParagraph().getText().trim()
+          : '';
+        if (probe === paras[0]) {
+          return {
+            ok: true,
+            deduped: true,
+            skipped: true,
+            year: year,
+            day: dayStr,
+            doc_id: file.getId(),
+            doc_url: file.getUrl()
+          };
+        }
+      }
+    }
+  }
+
   let cursor;
   if (foundDayIdx >= 0) {
     cursor = foundDayIdx + 1;
@@ -1546,18 +1891,18 @@ function appendJournalEntryToDoc_(entry) {
     cursor = insertIdx + 1;
   }
 
-  const title = String(e.title || 'Journal Entry').trim();
   const entryH = body.insertParagraph(cursor++, title);
   entryH.setHeading(DocumentApp.ParagraphHeading.HEADING3);
 
-  const metaParts = [`Author: ${e.author || 'nick'}`];
+  const author = String(e.author || 'owner').trim() || 'owner';
+  const metaParts = [`Author: ${author}`];
   if (e.mood != null && e.mood !== '') metaParts.push(`Mood: ${e.mood}`);
-  const tags = Array.isArray(e.tags) ? e.tags.filter(Boolean) : [];
+  const tags = normalizeTags_(e.tags);
   if (tags.length) metaParts.push(`Tags: ${tags.join(', ')}`);
+  if (idMarker) metaParts.push(idMarker);
   const metaP = body.insertParagraph(cursor++, metaParts.join(' | '));
   metaP.editAsText().setItalic(true);
 
-  const paras = bodyText.split(/\n+/).map(s => s.trim()).filter(Boolean);
   paras.forEach(line => {
     body.insertParagraph(cursor++, line);
   });
@@ -1575,96 +1920,153 @@ function appendJournalEntryToDoc_(entry) {
 // ==================== ULTRAHUMAN RING SYNC ====================
 
 function syncUltrahumanRing() {
-  const props = PropertiesService.getScriptProperties();
-  const token = (props.getProperty('ULTRAHUMAN_TOKEN') || '').trim();
-  if (!token) return { ok: true, setup: true, error: 'Set ULTRAHUMAN_TOKEN in Script Properties' };
-  const email = (props.getProperty('ULTRAHUMAN_EMAIL') || '').trim();
+  return withScriptLock_(function() {
+    const props = PropertiesService.getScriptProperties();
+    const token = (props.getProperty('ULTRAHUMAN_TOKEN') || '').trim();
+    if (!token) return { ok: true, setup: true, error: 'Set ULTRAHUMAN_TOKEN in Script Properties' };
+    const email = (props.getProperty('ULTRAHUMAN_EMAIL') || '').trim();
 
-  const endpoints = [
-    UH_API,
-    'https://partner.ultrahuman.com/api/v1/metrics'
-  ];
-  const auths = [token, 'Bearer ' + token];
-  const combos = [];
-  endpoints.forEach(url => {
-    auths.forEach(auth => combos.push({ url: url, auth: auth }));
-  });
+    const endpoints = [
+      UH_API,
+      'https://partner.ultrahuman.com/api/v1/metrics',
+      'https://partner.ultrahuman.com/api/partners/v1/user_data/metrics'
+    ];
+    const auths = [token, 'Bearer ' + token];
+    const combos = [];
+    endpoints.forEach(url => {
+      auths.forEach(auth => combos.push({ url: url, auth: auth }));
+    });
 
-  const days = [6, 5, 4, 3, 2, 1, 0].map(offset => {
-    const d = new Date(Date.now() - offset * 86400000);
-    return Utilities.formatDate(d, TZ, 'yyyy-MM-dd');
-  });
+    const days = [6, 5, 4, 3, 2, 1, 0].map(offset => {
+      const d = new Date(Date.now() - offset * 86400000);
+      return Utilities.formatDate(d, TZ, 'yyyy-MM-dd');
+    });
 
-  let working = null;
-  const saved = [];
-  const results = [];
+    let working = null;
+    const saved = [];
+    const results = [];
 
-  for (let i = 0; i < days.length; i++) {
-    const day = days[i];
-    const tries = working ? [working] : combos;
-    let body = null;
-    let lastErr = '';
-    let rateLimited = false;
+    for (let i = 0; i < days.length; i++) {
+      const day = days[i];
+      const tries = working ? [working] : combos;
+      let body = null;
+      let lastErr = '';
+      let rateLimited = false;
+      let authErrorCount = 0;
+      let sawOtherError = false;
+      let lastAuthErr = '';
 
-    for (let j = 0; j < tries.length; j++) {
-      const t = tries[j];
-      const url = `${t.url}?date=${encodeURIComponent(day)}${email ? '&email=' + encodeURIComponent(email) : ''}`;
-      const res = UrlFetchApp.fetch(url, {
-        headers: { Authorization: t.auth, Accept: 'application/json' },
-        muteHttpExceptions: true
-      });
-      const code = res.getResponseCode();
-      const text = res.getContentText() || '';
-      if (code === 200) {
-        if (!working) working = t;
-        try {
-          body = JSON.parse(text);
+      for (let j = 0; j < tries.length; j++) {
+        const t = tries[j];
+        const url = `${t.url}?date=${encodeURIComponent(day)}${email ? '&email=' + encodeURIComponent(email) : ''}`;
+        let res = null;
+        let code = 0;
+        let text = '';
+
+        for (let attempt = 0; attempt < 2; attempt++) {
+          res = UrlFetchApp.fetch(url, {
+            headers: { Authorization: t.auth, Accept: 'application/json' },
+            muteHttpExceptions: true
+          });
+          code = res.getResponseCode();
+          text = res.getContentText() || '';
+          if (code >= 500 && code < 600 && attempt === 0) {
+            Utilities.sleep(800);
+            continue;
+          }
           break;
-        } catch (err) {
-          lastErr = 'Invalid JSON from Ultrahuman';
         }
-      } else if (code === 429) {
-        rateLimited = true;
-        lastErr = 'Rate limited by Ultrahuman API';
-        break;
-      } else {
-        lastErr = `HTTP ${code}${text ? ': ' + text.slice(0, 140) : ''}`;
+
+        if (code === 200) {
+          if (!working) working = t;
+          try {
+            body = JSON.parse(text);
+            break;
+          } catch (err) {
+            sawOtherError = true;
+            lastErr = 'Invalid JSON from Ultrahuman';
+          }
+        } else if (code === 401 || code === 403) {
+          authErrorCount++;
+          lastAuthErr = `HTTP ${code}: unauthorized (check ULTRAHUMAN_TOKEN)`;
+          lastErr = lastAuthErr;
+        } else if (code === 429) {
+          let retryAfter = '';
+          try {
+            const hdrs = res.getHeaders ? res.getHeaders() : {};
+            retryAfter = String(hdrs['Retry-After'] || hdrs['retry-after'] || '').trim();
+          } catch (_) {}
+          if (retryAfter) Logger.log('Ultrahuman 429 Retry-After: %s', retryAfter);
+          const waitSec = Number(retryAfter);
+          if (!isNaN(waitSec) && waitSec > 0 && waitSec <= 5) {
+            Utilities.sleep(waitSec * 1000);
+            const retryRes = UrlFetchApp.fetch(url, {
+              headers: { Authorization: t.auth, Accept: 'application/json' },
+              muteHttpExceptions: true
+            });
+            if (retryRes.getResponseCode() === 200) {
+              if (!working) working = t;
+              try {
+                body = JSON.parse(retryRes.getContentText() || '{}');
+                break;
+              } catch (_) {}
+            }
+          }
+          rateLimited = true;
+          lastErr = `Rate limited by Ultrahuman API${retryAfter ? ' (Retry-After: ' + retryAfter + ')' : ''}`;
+          break;
+        } else {
+          if (code !== 404) sawOtherError = true;
+          lastErr = `HTTP ${code}${text ? ': ' + text.slice(0, 140) : ''}`;
+        }
       }
-    }
 
-    if (rateLimited) {
-      results.push({ day: day, saved: false, note: lastErr });
-      break;
-    }
-    if (!body) {
-      results.push({ day: day, saved: false, note: lastErr || 'Fetch failed' });
+      if (authErrorCount > 0 && !body && !sawOtherError && !rateLimited) {
+        const authErr = lastAuthErr || lastErr || 'Ultrahuman authentication failed';
+        results.push({ day: day, saved: false, note: authErr });
+        return {
+          ok: false,
+          auth_error: true,
+          error: authErr,
+          saved: saved,
+          results: results,
+          latest: null
+        };
+      }
+      if (rateLimited) {
+        results.push({ day: day, saved: false, note: lastErr });
+        break;
+      }
+      if (!body) {
+        results.push({ day: day, saved: false, note: lastErr || 'Fetch failed' });
+        if (i < days.length - 1) Utilities.sleep(350);
+        continue;
+      }
+
+      const vals = normalizeUltrahuman_(body);
+      if (!('sleep_hours' in vals) && !('hrv' in vals) && !('steps' in vals)) {
+        results.push({ day: day, saved: false, note: 'not synced yet' });
+        if (i < days.length - 1) Utilities.sleep(350);
+        continue;
+      }
+
+      upsertRingDay_(day, vals);
+      const shHours = vals.sleep_hours != null ? vals.sleep_hours : null;
+      saved.push({ day: day, sleep_hours: shHours });
+      results.push({ day: day, saved: true, sleep_hours: shHours });
       if (i < days.length - 1) Utilities.sleep(350);
-      continue;
     }
 
-    const vals = normalizeUltrahuman_(body);
-    if (!('sleep_hours' in vals) && !('hrv' in vals) && !('steps' in vals)) {
-      results.push({ day: day, saved: false, note: 'not synced yet' });
-      if (i < days.length - 1) Utilities.sleep(350);
-      continue;
-    }
-
-    upsertRingDay_(day, vals);
-    const shHours = vals.sleep_hours != null ? vals.sleep_hours : null;
-    saved.push({ day: day, sleep_hours: shHours });
-    results.push({ day: day, saved: true, sleep_hours: shHours });
-    if (i < days.length - 1) Utilities.sleep(350);
-  }
-
-  const latestSaved = saved
-    .filter(s => s.sleep_hours != null)
-    .sort((a, b) => b.day.localeCompare(a.day))[0];
-  return {
-    ok: true,
-    saved: saved,
-    results: results,
-    latest: latestSaved ? latestSaved.day : null
-  };
+    const latestSaved = saved
+      .filter(s => s.sleep_hours != null)
+      .sort((a, b) => b.day.localeCompare(a.day))[0];
+    return {
+      ok: true,
+      saved: saved,
+      results: results,
+      latest: latestSaved ? latestSaved.day : null
+    };
+  });
 }
 
 function upsertRingDay_(day, vals) {
@@ -1673,8 +2075,10 @@ function upsertRingDay_(day, vals) {
   const nowIso = new Date().toISOString();
 
   const ringData = sh.getDataRange().getValues();
-  const ringHeaders = ringData[0] || [];
+  const ringHeaders = ringData[0] || DEFAULT_SHEET_HEADERS.Ring_Days;
+  const idCol = ringHeaders.indexOf('id') >= 0 ? ringHeaders.indexOf('id') : 0;
   const dayCol = ringHeaders.indexOf('day') >= 0 ? ringHeaders.indexOf('day') : 1;
+  const srcRingCol = ringHeaders.indexOf('source') >= 0 ? ringHeaders.indexOf('source') : 2;
   const valsCol = ringHeaders.indexOf('vals') >= 0 ? ringHeaders.indexOf('vals') : 3;
   const fetchedCol = ringHeaders.indexOf('fetched_at') >= 0 ? ringHeaders.indexOf('fetched_at') : 4;
 
@@ -1685,24 +2089,40 @@ function upsertRingDay_(day, vals) {
 
   if (matches.length > 0) {
     const keepRow = matches[0];
-    sh.getRange(keepRow, dayCol + 1).setNumberFormat('@').setValue(dKey);
-    sh.getRange(keepRow, valsCol + 1).setNumberFormat('@').setValue(JSON.stringify(vals));
-    sh.getRange(keepRow, fetchedCol + 1).setValue(nowIso);
+    const existingRow = ringData[keepRow - 1].slice();
+    let existingVals = {};
+    if (typeof existingRow[valsCol] === 'string' && existingRow[valsCol].trim()) {
+      try {
+        const parsed = JSON.parse(existingRow[valsCol]);
+        if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) existingVals = parsed;
+      } catch (_) {}
+    } else if (existingRow[valsCol] && typeof existingRow[valsCol] === 'object' && !Array.isArray(existingRow[valsCol])) {
+      existingVals = existingRow[valsCol];
+    }
+    const mergedVals = Object.assign({}, existingVals, vals);
+    while (existingRow.length < ringHeaders.length) existingRow.push('');
+    existingRow[dayCol] = dKey;
+    existingRow[valsCol] = JSON.stringify(mergedVals);
+    existingRow[fetchedCol] = nowIso;
+    if (!existingRow[idCol]) existingRow[idCol] = `rd-${dKey}`;
+    if (!existingRow[srcRingCol]) existingRow[srcRingCol] = 'ultrahuman';
+    sh.getRange(keepRow, 1, 1, existingRow.length).setNumberFormat('@').setValues([existingRow]);
     for (let m = matches.length - 1; m >= 1; m--) {
       sh.deleteRow(matches[m]);
     }
   } else {
     const nextRow = Math.max(sh.getLastRow() + 1, 2);
     if (nextRow > sh.getMaxRows()) sh.insertRowsAfter(sh.getMaxRows(), 1);
-    sh.getRange(nextRow, 1, 1, 4).setNumberFormat('@');
-    sh.getRange(nextRow, 1, 1, 5).setValues([[`rd-${dKey}`, dKey, 'ultrahuman', JSON.stringify(vals), nowIso]]);
+    sh.getRange(nextRow, 1, 1, 5)
+      .setNumberFormat('@')
+      .setValues([[`rd-${dKey}`, dKey, 'ultrahuman', JSON.stringify(vals), nowIso]]);
   }
 
   // Mirror headline metrics into Logs using exact 1-based sheet row indices
   const metrics = readSheet_('Metrics');
   const logsSh = getOrCreateSheet_('Logs');
   const logsData = logsSh.getDataRange().getValues();
-  const logsHeaders = logsData[0] || [];
+  const logsHeaders = logsData[0] || DEFAULT_SHEET_HEADERS.Logs;
   const valCol = logsHeaders.indexOf('value_num') >= 0 ? logsHeaders.indexOf('value_num') : 2;
   const srcCol = logsHeaders.indexOf('source') >= 0 ? logsHeaders.indexOf('source') : 6;
   const extCol = logsHeaders.indexOf('external_id') >= 0 ? logsHeaders.indexOf('external_id') : 7;
@@ -1715,7 +2135,9 @@ function upsertRingDay_(day, vals) {
     }
   }
 
+  const occurredAt = noonIso_(dKey);
   const headline = ['sleep_hours', 'sleep_score', 'hrv', 'resting_hr', 'steps'];
+  const newRows = [];
   for (const key of headline) {
     if (vals[key] == null) continue;
     const m = metrics.find(x => x.key === key);
@@ -1727,18 +2149,27 @@ function upsertRingDay_(day, vals) {
         logsSh.getRange(hit.rowNum, valCol + 1).setValue(vals[key]);
       }
     } else {
-      logsSh.appendRow([
+      newRows.push([
         Utilities.getUuid(),
         m.id,
         vals[key],
         '',
-        `${dKey}T17:00:00Z`,
+        occurredAt,
         '',
         'ring',
         extId
       ]);
-      logRowByExtId[extId] = { rowNum: logsSh.getLastRow(), source: 'ring' };
+      logRowByExtId[extId] = { rowNum: logsSh.getLastRow() + newRows.length, source: 'ring' };
     }
+  }
+  if (newRows.length > 0) {
+    const startRow = Math.max(logsSh.getLastRow() + 1, 2);
+    const neededEnd = startRow + newRows.length - 1;
+    if (neededEnd > logsSh.getMaxRows()) logsSh.insertRowsAfter(logsSh.getMaxRows(), neededEnd - logsSh.getMaxRows());
+    [0, 1, 3, 4, 5, 6, 7].forEach(c => {
+      logsSh.getRange(startRow, c + 1, newRows.length, 1).setNumberFormat('@');
+    });
+    logsSh.getRange(startRow, 1, newRows.length, 8).setValues(newRows);
   }
 }
 
@@ -1746,51 +2177,64 @@ function upsertRingDay_(day, vals) {
  * ONE-TIME BACKFILL helpers (kept for archival imports from Drive).
  */
 function importHistoricalFromDrive() {
-  const files = DriveApp.getFilesByName('life-system-data-export.json');
-  if (!files.hasNext()) throw new Error('life-system-data-export.json not found in Drive');
-  const data = JSON.parse(files.next().getBlob().getDataAsString());
+  return withScriptLock_(function() {
+    const files = DriveApp.getFilesByName('life-system-data-export.json');
+    if (!files.hasNext()) throw new Error('life-system-data-export.json not found in Drive');
+    const data = JSON.parse(files.next().getBlob().getDataAsString());
 
-  let ringCount = 0;
-  for (const r of (data.ring_days || [])) {
-    if (!r.day || !r.vals) continue;
-    upsertRingDay_(r.day, r.vals);
-    ringCount++;
-  }
+    let ringCount = 0;
+    for (const r of (data.ring_days || [])) {
+      if (!r.day || !r.vals) continue;
+      upsertRingDay_(r.day, r.vals);
+      ringCount++;
+    }
 
-  const logsSh = getOrCreateSheet_('Logs');
-  const existingIds = new Set(readSheet_('Logs').map(l => l.id));
-  let logCount = 0;
-  for (const l of (data.logs || [])) {
-    if (existingIds.has(l.id)) continue;
-    logsSh.appendRow([
-      l.id, l.metric_id, l.value_num ?? '', l.value_text ?? '',
-      l.occurred_at, l.note ?? '', l.source || 'app', l.external_id ?? ''
-    ]);
-    logCount++;
-  }
-  Logger.log(`Backfill complete: ${ringCount} ring days, ${logCount} manual logs.`);
+    const logsSh = getOrCreateSheet_('Logs');
+    const existingIds = new Set(readSheet_('Logs').map(l => String(l.id)));
+    const newLogs = [];
+    for (const l of (data.logs || [])) {
+      if (existingIds.has(String(l.id))) continue;
+      newLogs.push([
+        l.id, l.metric_id, l.value_num ?? '', l.value_text ?? '',
+        l.occurred_at, l.note ?? '', l.source || 'app', l.external_id ?? ''
+      ]);
+      existingIds.add(String(l.id));
+    }
+    if (newLogs.length > 0) {
+      const startRow = Math.max(logsSh.getLastRow() + 1, 2);
+      const neededEnd = startRow + newLogs.length - 1;
+      if (neededEnd > logsSh.getMaxRows()) logsSh.insertRowsAfter(logsSh.getMaxRows(), neededEnd - logsSh.getMaxRows());
+      [0, 1, 3, 4, 5, 6, 7].forEach(c => {
+        logsSh.getRange(startRow, c + 1, newLogs.length, 1).setNumberFormat('@');
+      });
+      logsSh.getRange(startRow, 1, newLogs.length, 8).setValues(newLogs);
+    }
+    Logger.log(`Backfill complete: ${ringCount} ring days, ${newLogs.length} manual logs.`);
+  });
 }
 
 function importJournalAndNotesFromDrive() {
-  const files = DriveApp.getFilesByName('life-system-data-export.json');
-  if (!files.hasNext()) throw new Error('life-system-data-export.json not found in Drive');
-  const data = JSON.parse(files.next().getBlob().getDataAsString());
+  return withScriptLock_(function() {
+    const files = DriveApp.getFilesByName('life-system-data-export.json');
+    if (!files.hasNext()) throw new Error('life-system-data-export.json not found in Drive');
+    const data = JSON.parse(files.next().getBlob().getDataAsString());
 
-  const jRes = importTabFromExport_('Journal', data.journal_entries || data.journal || []);
-  const nRes = importTabFromExport_('Notes', data.notes || []);
+    const jRes = importTabFromExport_('Journal', data.journal_entries || data.journal || []);
+    const nRes = importTabFromExport_('Notes', data.notes || []);
 
-  const summary = {
-    ok: true,
-    journalAdded: jRes.added,
-    journalSkipped: jRes.skipped,
-    notesAdded: nRes.added,
-    notesSkipped: nRes.skipped
-  };
-  Logger.log(
-    `Journal & Notes import complete: Journal +${summary.journalAdded} (${summary.journalSkipped} skipped), ` +
-    `Notes +${summary.notesAdded} (${summary.notesSkipped} skipped).`
-  );
-  return summary;
+    const summary = {
+      ok: true,
+      journalAdded: jRes.added,
+      journalSkipped: jRes.skipped,
+      notesAdded: nRes.added,
+      notesSkipped: nRes.skipped
+    };
+    Logger.log(
+      `Journal & Notes import complete: Journal +${summary.journalAdded} (${summary.journalSkipped} skipped), ` +
+      `Notes +${summary.notesAdded} (${summary.notesSkipped} skipped).`
+    );
+    return summary;
+  });
 }
 
 function importTabFromExport_(sheetName, items) {
@@ -1822,6 +2266,61 @@ function importTabFromExport_(sheetName, items) {
   }
 
   return { added: rowsToWrite.length, skipped: skipped };
+}
+
+// ==================== NON-DESTRUCTIVE BACKUP SNAPSHOT ====================
+
+/**
+ * Exports all tabs of Ariadne DB as a timestamped JSON snapshot file under
+ * My Drive / Ariadne / System & Admin / Backups/.
+ * Strictly additive: NEVER auto-deletes or trashes previous snapshots.
+ */
+function backupAriadneDbSnapshot() {
+  return withScriptLock_(function() {
+    const ss = SpreadsheetApp.getActiveSpreadsheet();
+    const root = resolveAriadneRoot_();
+    const sysAdmin = getOrCreateChildFolder_(root, 'System & Admin');
+    const backupsFolder = getOrCreateChildFolder_(sysAdmin, BACKUPS_FOLDER_NAME);
+    const sheets = ss.getSheets();
+    const tabs = {};
+    let totalRows = 0;
+
+    sheets.forEach(sh => {
+      const name = sh.getName();
+      const rows = readSheet_(name);
+      tabs[name] = rows;
+      totalRows += rows.length;
+    });
+
+    const now = new Date();
+    const stamp = Utilities.formatDate(now, TZ, "yyyy-MM-dd'_'HHmmss");
+    const filename = `ariadne-db-snapshot-${stamp}.json`;
+    const payload = {
+      schema: 'ariadne-db-snapshot-v1',
+      version: APP_VERSION,
+      exported_at: now.toISOString(),
+      timezone: TZ,
+      spreadsheet_name: ss.getName(),
+      tab_count: Object.keys(tabs).length,
+      total_rows: totalRows,
+      tabs: tabs
+    };
+
+    const json = JSON.stringify(payload, null, 2);
+    const file = backupsFolder.createFile(filename, json, MimeType.PLAIN_TEXT);
+    invalidateDriveCaches_();
+
+    return {
+      ok: true,
+      id: file.getId(),
+      name: file.getName(),
+      url: file.getUrl(),
+      tab_count: payload.tab_count,
+      total_rows: totalRows,
+      bytes: json.length,
+      exported_at: payload.exported_at
+    };
+  });
 }
 
 // ==================== GENERIC SHEET CRUD ====================
@@ -1862,45 +2361,121 @@ function ensureSheetColumns_(sh, sheetName, rowObj) {
   return headers;
 }
 
+function parseSheetRow_(headers, row) {
+  const obj = {};
+  headers.forEach((h, i) => {
+    let v = row[i];
+    if (v instanceof Date) {
+      if (DATE_ONLY_COLS.has(h)) v = Utilities.formatDate(v, TZ, 'yyyy-MM-dd');
+      else if (TIME_ONLY_COLS.has(h)) v = Utilities.formatDate(v, TZ, 'HH:mm');
+      else v = v.toISOString();
+    }
+    if (JSON_COLS.has(h) && typeof v === 'string' && v.trim()) {
+      try { v = JSON.parse(v); } catch (_) {}
+    }
+    obj[h] = v === '' ? null : v;
+  });
+  return obj;
+}
+
 function readSheet_(sheetName) {
   const sh = SpreadsheetApp.getActiveSpreadsheet().getSheetByName(sheetName);
   if (!sh) return [];
   const data = sh.getDataRange().getValues();
   if (data.length < 2) return [];
   const headers = data[0];
-  return data.slice(1).filter(r => r.some(c => c !== '')).map(row => {
-    const obj = {};
-    headers.forEach((h, i) => {
-      let v = row[i];
-      if (v instanceof Date) v = v.toISOString();
-      if (JSON_COLS.has(h) && typeof v === 'string' && v.trim()) {
-        try { v = JSON.parse(v); } catch (_) {}
-      }
-      obj[h] = v === '' ? null : v;
-    });
-    return obj;
-  });
+  return data.slice(1)
+    .filter(r => r.some(c => c !== ''))
+    .map(row => parseSheetRow_(headers, row));
 }
 
 function insertRow_(table, row) {
   const sheetName = TABLE_SHEETS[table];
   if (!sheetName) throw new Error('Unknown table: ' + table);
+  let secretWarning = null;
+  if (SECRET_CHECK_TABLES.has(table)) {
+    const check = detectSecretRisk_(row);
+    if (check.blocked) throw new Error(check.error);
+    if (check.warning) secretWarning = check.warning;
+  }
+
   const sh = getOrCreateSheet_(sheetName);
-  const rec = Object.assign({ id: Utilities.getUuid(), created_at: new Date().toISOString(), updated_at: new Date().toISOString() }, row);
+  const nowIso = new Date().toISOString();
+  const hasCallerId = row && row.id != null && String(row.id).trim() !== '';
+  const rec = Object.assign({ created_at: nowIso, updated_at: nowIso }, row, {
+    id: hasCallerId ? String(row.id).trim() : Utilities.getUuid()
+  });
+  if (rec.created_at == null || rec.created_at === '') rec.created_at = nowIso;
+  if (rec.updated_at == null || rec.updated_at === '') rec.updated_at = nowIso;
   const headers = ensureSheetColumns_(sh, sheetName, rec);
+
+  // Idempotency: if rec.id already exists in the sheet, return the existing row without duplicating
+  if (hasCallerId) {
+    const idCol = headers.indexOf('id');
+    if (idCol >= 0 && sh.getLastRow() >= 2) {
+      const existingData = sh.getDataRange().getValues();
+      const targetId = String(rec.id);
+      for (let i = 1; i < existingData.length; i++) {
+        if (String(existingData[i][idCol]) === targetId) {
+          const out = { ok: true, row: parseSheetRow_(headers, existingData[i]), deduped: true };
+          if (secretWarning) out.warning = secretWarning;
+          return out;
+        }
+      }
+    }
+  }
+
   const values = headers.map(h => serializeCell_(h, rec[h]));
   const nextRow = Math.max(sh.getLastRow() + 1, 2);
   if (nextRow > sh.getMaxRows()) sh.insertRowsAfter(sh.getMaxRows(), nextRow - sh.getMaxRows());
-  values.forEach((v, c) => {
-    if (isFormulaRisk_(v)) sh.getRange(nextRow, c + 1).setNumberFormat('@');
+  headers.forEach((h, c) => {
+    if (TEXT_FORMAT_COLS.has(h) || isFormulaRisk_(values[c])) {
+      sh.getRange(nextRow, c + 1).setNumberFormat('@');
+    }
   });
   sh.getRange(nextRow, 1, 1, headers.length).setValues([values]);
-  return { ok: true, row: rec };
+  const res = { ok: true, row: rec };
+  if (secretWarning) res.warning = secretWarning;
+  return res;
+}
+
+function mergeConfigSettings_(existingRaw, incoming) {
+  let existing = {};
+  if (typeof existingRaw === 'string' && existingRaw.trim()) {
+    try {
+      const p = JSON.parse(existingRaw);
+      if (p && typeof p === 'object' && !Array.isArray(p)) existing = p;
+    } catch (_) {}
+  } else if (existingRaw && typeof existingRaw === 'object' && !Array.isArray(existingRaw)) {
+    existing = existingRaw;
+  }
+  let inc = {};
+  if (typeof incoming === 'string' && incoming.trim()) {
+    try {
+      const p = JSON.parse(incoming);
+      if (p && typeof p === 'object' && !Array.isArray(p)) inc = p;
+    } catch (_) {}
+  } else if (incoming && typeof incoming === 'object' && !Array.isArray(incoming)) {
+    inc = incoming;
+  }
+  const merged = Object.assign({}, existing, inc);
+  if (existing.prefs && typeof existing.prefs === 'object' && !Array.isArray(existing.prefs) &&
+      inc.prefs && typeof inc.prefs === 'object' && !Array.isArray(inc.prefs)) {
+    merged.prefs = Object.assign({}, existing.prefs, inc.prefs);
+  }
+  return merged;
 }
 
 function updateRow_(table, id, patch) {
   const sheetName = TABLE_SHEETS[table];
   if (!sheetName) throw new Error('Unknown table: ' + table);
+  let secretWarning = null;
+  if (SECRET_CHECK_TABLES.has(table)) {
+    const check = detectSecretRisk_(patch);
+    if (check.blocked) throw new Error(check.error);
+    if (check.warning) secretWarning = check.warning;
+  }
+
   const sh = getOrCreateSheet_(sheetName);
   const updated = Object.assign({}, patch, { updated_at: new Date().toISOString() });
   const headers = ensureSheetColumns_(sh, sheetName, updated);
@@ -1911,20 +2486,59 @@ function updateRow_(table, id, patch) {
   const rowIdx = data.findIndex((r, i) => i > 0 && String(r[idCol]) === String(id));
   if (rowIdx < 0) throw new Error('Row not found');
 
+  const rowValues = data[rowIdx].slice();
+  while (rowValues.length < headers.length) rowValues.push('');
+
+  // Server-side shallow merge for Config.settings (and settings.prefs) to prevent multi-device clobber
+  if (sheetName === 'Config' && Object.prototype.hasOwnProperty.call(updated, 'settings')) {
+    if (updated.settings == null) {
+      delete updated.settings;
+    } else {
+      const sCol = headers.indexOf('settings');
+      if (sCol >= 0) {
+        let incomingSettings = updated.settings;
+        if (typeof incomingSettings === 'string' && incomingSettings.trim()) {
+          try {
+            const parsedSettings = JSON.parse(incomingSettings);
+            if (parsedSettings && typeof parsedSettings === 'object' && !Array.isArray(parsedSettings)) {
+              incomingSettings = parsedSettings;
+            }
+          } catch (_) {}
+        }
+        if (incomingSettings && typeof incomingSettings === 'object' && !Array.isArray(incomingSettings)) {
+          updated.settings = mergeConfigSettings_(rowValues[sCol], incomingSettings);
+        }
+      }
+    }
+  }
+
+  const formatCols = [];
   headers.forEach((h, c) => {
-    if (h !== 'id' && h in updated) {
+    if (h !== 'id' && Object.prototype.hasOwnProperty.call(updated, h)) {
       const val = serializeCell_(h, updated[h]);
-      const cell = sh.getRange(rowIdx + 1, c + 1);
-      if (isFormulaRisk_(val)) cell.setNumberFormat('@');
-      cell.setValue(val);
+      rowValues[c] = val;
+      if (TEXT_FORMAT_COLS.has(h) || isFormulaRisk_(val)) {
+        formatCols.push(c + 1);
+      }
     }
   });
-  return { ok: true };
+  formatCols.forEach(colNum => {
+    sh.getRange(rowIdx + 1, colNum).setNumberFormat('@');
+  });
+  sh.getRange(rowIdx + 1, 1, 1, headers.length).setValues([rowValues]);
+
+  const res = { ok: true };
+  if (secretWarning) res.warning = secretWarning;
+  return res;
 }
 
-function deleteRow_(table, id) {
+function deleteRow_(table, id, force) {
   const sheetName = TABLE_SHEETS[table];
   if (!sheetName) throw new Error('Unknown table: ' + table);
+  if (PROTECTED_DELETE_TABLES.has(table) && force !== true) {
+    throw new Error('Hard delete on protected table "' + sheetName + '" requires force: true');
+  }
+  if (id == null || String(id).trim() === '') return { ok: true };
   const sh = SpreadsheetApp.getActiveSpreadsheet().getSheetByName(sheetName);
   if (!sh || sh.getLastRow() < 2) return { ok: true };
   const data = sh.getDataRange().getValues();
@@ -1946,25 +2560,162 @@ function upsertCheckin_(row) {
 
 // ==================== HELPERS ====================
 
+let __ariadneLockDepth_ = 0;
+
+function withScriptLock_(fn, waitMs) {
+  if (__ariadneLockDepth_ > 0) {
+    __ariadneLockDepth_++;
+    try {
+      return fn();
+    } finally {
+      __ariadneLockDepth_--;
+    }
+  }
+  const lock = LockService.getScriptLock();
+  const acquired = lock.tryLock(waitMs || 15000);
+  if (!acquired) {
+    return { ok: false, error: 'BUSY: retry shortly' };
+  }
+  __ariadneLockDepth_ = 1;
+  try {
+    return fn();
+  } finally {
+    __ariadneLockDepth_ = 0;
+    try { lock.releaseLock(); } catch (_) {}
+  }
+}
+
+function constTimeEq_(a, b) {
+  const sa = String(a == null ? '' : a);
+  const sb = String(b == null ? '' : b);
+  const len = Math.max(sa.length, sb.length);
+  let diff = sa.length ^ sb.length;
+  for (let i = 0; i < len; i++) {
+    const ca = i < sa.length ? sa.charCodeAt(i) : 0;
+    const cb = i < sb.length ? sb.charCodeAt(i) : 0;
+    diff |= ca ^ cb;
+  }
+  return diff === 0;
+}
+
 function dayKey_(v) {
   if (v == null || v === '') return '';
   if (v instanceof Date) return Utilities.formatDate(v, TZ, 'yyyy-MM-dd');
   return String(v).trim().slice(0, 10);
 }
 
+/**
+ * DST-aware UTC ISO timestamp representing local noon (12:00) in TZ for YYYY-MM-DD.
+ */
+function noonIso_(dKey) {
+  const m = String(dKey || '').match(/^(\d{4})-(\d{2})-(\d{2})$/);
+  if (!m) return new Date().toISOString();
+  const y = Number(m[1]), mo = Number(m[2]), d = Number(m[3]);
+  const probe = new Date(Date.UTC(y, mo - 1, d, 17, 0, 0));
+  const localHour = Number(Utilities.formatDate(probe, TZ, 'H'));
+  return new Date(probe.getTime() + (12 - localHour) * 3600000).toISOString();
+}
+
 function isFormulaRisk_(v) {
-  return typeof v === 'string' && /^(=|\+(?!\d)|-(?![\d.]))/.test(v);
+  if (typeof v !== 'string') return false;
+  if (/^-?\d+(\.\d+)?$/.test(v.trim())) return false;
+  return /^[\s\t\r]*[=+\-@|%]/.test(v);
 }
 
 function assertAuth_(token) {
   const expected = PropertiesService.getScriptProperties().getProperty('API_TOKEN');
-  if (!expected || token !== expected) throw new Error('Unauthorized');
+  if (!expected || typeof token !== 'string' || !token || !constTimeEq_(token, expected)) {
+    throw new Error('Unauthorized');
+  }
 }
 
 function serializeCell_(col, val) {
   if (val == null) return '';
-  if (JSON_COLS.has(col) || typeof val === 'object') return JSON.stringify(val);
+  if (val instanceof Date) {
+    if (DATE_ONLY_COLS.has(col)) return Utilities.formatDate(val, TZ, 'yyyy-MM-dd');
+    if (TIME_ONLY_COLS.has(col)) return Utilities.formatDate(val, TZ, 'HH:mm');
+    return val.toISOString();
+  }
+  if (JSON_COLS.has(col)) {
+    if (typeof val === 'string') {
+      const trimmed = val.trim();
+      if (trimmed && (trimmed.charAt(0) === '{' || trimmed.charAt(0) === '[')) {
+        try {
+          const parsed = JSON.parse(trimmed);
+          if (parsed && typeof parsed === 'object') return val;
+        } catch (_) {}
+      }
+      return JSON.stringify(val);
+    }
+    return JSON.stringify(val);
+  }
+  if (typeof val === 'object') return JSON.stringify(val);
   return val;
+}
+
+function luhnValid_(digits) {
+  const s = String(digits || '').replace(/\D/g, '');
+  if (s.length < 13 || s.length > 19) return false;
+  let sum = 0;
+  let dbl = false;
+  for (let i = s.length - 1; i >= 0; i--) {
+    let n = s.charCodeAt(i) - 48;
+    if (dbl) {
+      n *= 2;
+      if (n > 9) n -= 9;
+    }
+    sum += n;
+    dbl = !dbl;
+  }
+  return sum % 10 === 0;
+}
+
+function detectSecretRisk_(obj) {
+  const hits = [];
+  let blocked = false;
+  const seen = new Set();
+
+  function add(label) {
+    if (!seen.has(label)) {
+      seen.add(label);
+      hits.push(label);
+    }
+  }
+
+  function scan(val, depth) {
+    if (val == null || depth > 4) return;
+    if (typeof val === 'string') {
+      if (/-----BEGIN [A-Z0-9 ]*PRIVATE KEY(?: BLOCK)?-----/.test(val)) {
+        blocked = true;
+        add('private key');
+      }
+      if (/\bsk-(?:proj-|ant-)?[A-Za-z0-9_-]{20,}\b/.test(val)) add('API key (sk-)');
+      if (/\bAIza[0-9A-Za-z_-]{30,}\b/.test(val)) add('Google API key');
+      if (/\bAKfycb[0-9A-Za-z_-]{20,}\b/.test(val)) add('Apps Script token/ID');
+      if (/\bgh[pousr]_[A-Za-z0-9]{30,}\b/.test(val)) add('GitHub token');
+      if (/\b(?!000|666|9\d\d)\d{3}-(?!00)\d{2}-(?!0000)\d{4}\b/.test(val)) add('SSN pattern');
+      const cardMatches = val.match(/\b(?:\d[ -]?){13,18}\d\b/g);
+      if (cardMatches && cardMatches.some(c => luhnValid_(c))) add('payment card number');
+      return;
+    }
+    if (Array.isArray(val)) {
+      val.forEach(x => scan(x, depth + 1));
+    } else if (typeof val === 'object') {
+      Object.keys(val).forEach(k => scan(val[k], depth + 1));
+    }
+  }
+
+  scan(obj, 0);
+  if (blocked) {
+    return { blocked: true, error: 'Refused to save private key material in Ariadne DB.' };
+  }
+  if (hits.length) {
+    return {
+      blocked: false,
+      warning: 'Possible secret detected (' + hits.join(', ') + ') — avoid storing credentials in Ariadne DB.'
+    };
+  }
+  return { blocked: false, warning: null };
 }
 
 function toScale_(v) {

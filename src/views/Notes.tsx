@@ -212,7 +212,7 @@ function Editor({ note, onClose }: { note: EditTarget; onClose: () => void }) {
   return (
     <Sheet open={!!note} onClose={save} wide>
       <input class="input title bare" placeholder="Title" value={f.title ?? ''} onInput={(e) => setF({ ...f, title: (e.target as HTMLInputElement).value })} />
-      <textarea ref={ta} class="input tall" style="margin-top:8px" placeholder={isKnow(f) ? 'One fact per line, like “- WSU needs two students to start a club.” Then cite it below.' : 'Anything you want to find fast: sizes, routines, lists, how-tos…'} value={text} onInput={(e) => setText((e.target as HTMLTextAreaElement).value)} />
+      <textarea ref={ta} class="input tall" style="margin-top:8px" placeholder={isKnow(f) ? 'One fact per line, like “- The campus library stays open until midnight.” Then cite it below.' : 'Anything you want to find fast: sizes, routines, lists, how-tos…'} value={text} onInput={(e) => setText((e.target as HTMLTextAreaElement).value)} />
       <div class="src-edit">
         <div class="row between" style="margin-bottom:6px"><b class="small">Sources</b><span class="muted small">Tap a number to cite it</span></div>
         {srcs.map((s, i) => { const d = describe(s.n, s.text); return (
@@ -297,7 +297,19 @@ export function Notes() {
       {list.length === 0 ? <div class="card"><p class="empty">{q || areaId ? 'Nothing matches.' : kind === 'ideas' ? 'Ideas you jot down land here.' : kind === 'knowledge' ? 'Facts you want to keep, each with where it came from.' : 'Add your first note: class schedule, gym routine, packing list…'}</p></div> : (
         <div class="notes-grid">
           {list.map((n) => { const a = areaById(n.area_id); const c = parseCited(n.body); return (
-            <div class="note" style={a ? `--c:${a.color}` : ''} onClick={() => setReadId(n.id)}>
+            <div
+              class="note"
+              role="button"
+              tabIndex={0}
+              style={a ? `--c:${a.color}` : ''}
+              onClick={() => setReadId(n.id)}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter' || e.key === ' ') {
+                  e.preventDefault()
+                  setReadId(n.id)
+                }
+              }}
+            >
               <h3>{isIdea(n) && <span style="color:var(--gold)"><Icon name="sparkle" size={13} /> </span>}{n.pinned && <span style="color:var(--orange)"><Icon name="pin" size={13} /> </span>}{isKnow(n) ? n.title.replace(/^Knowledge:\s*/i, '') : n.title}</h3>
               {c.text && <p>{c.text.replace(/\s*\[\d+\]/g, '')}</p>}
               {c.sources.length > 0 && <span class="src-badge"><Icon name="link" size={12} /> {c.sources.length} source{c.sources.length > 1 ? 's' : ''}</span>}

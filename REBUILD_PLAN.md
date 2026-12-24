@@ -1,12 +1,19 @@
-# Ariadne v5 Rebuild Plan & Delegation Playbook
+# Ariadne v5 Rebuild Plan & Delegation Playbook (Archived — Superseded)
 
-**Goal:** rebuild Ariadne's frontend (PWA + Echo Show bedside) around the approved **v5.1 Minimalist Calligraphic Gold** design, without breaking the working v4 data layer (Google Sheets / Drive / Calendar / Tasks via `gas/Code.js`).
+> **Status: Superseded / Historical Archive (v5.0 shipped).**
+> Phases A1–A7 below are complete and `v5.0` is live on `main` (`nickwpalmer/Ariadne`). Do **not** follow the pre-launch branching or delegation prompts in §0–§4 for new changes.
+> For current architecture, rules, testing, CI, and deployment instructions, read [`README.md`](README.md), [`AGENTS.md`](AGENTS.md), [`DESIGN.md`](DESIGN.md), and [`PROJECT.md`](PROJECT.md).
+> Apps Script deployments now use `npm run gas:setup` / `npm run gas:push` (`gas/.clasp.json`, gitignored) rather than manual copy-paste into the editor.
 
-**Read first, every agent, every time:**
+---
+
+**Historical Goal:** rebuild Ariadne's frontend (PWA + Echo Show bedside) around the approved **v5.1 Minimalist Calligraphic Gold** design, without breaking the working v4 data layer (Google Sheets / Drive / Calendar / Tasks via `gas/Code.js`).
+
+**Historical reading list:**
 1. [`AGENTS.md`](AGENTS.md): data and privacy rules (no personal data in the repo, ever).
 2. [`DESIGN.md`](DESIGN.md): the locked visual contract plus the Open Decisions list.
 3. [`design/prototypes/ariadne_calligraphic_v5_1.html`](design/prototypes/ariadne_calligraphic_v5_1.html): the approved interactive reference. Open it in a browser and use the top bar to switch device, room, and theme.
-4. This file, for which phase you own.
+4. This file, retained for historical context on the v5.0 rebuild phases.
 
 ---
 

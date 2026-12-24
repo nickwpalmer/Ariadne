@@ -72,6 +72,10 @@ export class CalligraphicEngine {
   private hoverRipple = 0
   private hoverY = 0.35
 
+  private cachedCrossingsKey = ''
+  private cachedCrossings: Crossing[] = []
+  private crossingsDirty = true
+
   constructor(canvas: HTMLCanvasElement) {
     this.canvas = canvas
     const ctx = canvas.getContext('2d')
@@ -101,6 +105,7 @@ export class CalligraphicEngine {
     this.canvas.width = Math.round(this.W * this.DPR)
     this.canvas.height = Math.round(this.H * this.DPR)
     this.ctx.setTransform(this.DPR, 0, 0, this.DPR, 0, 0)
+    this.crossingsDirty = true
     this.syncPose(true)
     this.renderSingleIfStopped()
   }
@@ -137,16 +142,28 @@ export class CalligraphicEngine {
     const next = this.computeDesiredPose()
     if (!next) {
       this.pose = []
+      this.crossingsDirty = true
       this.renderSingleIfStopped()
       return
     }
     if (next.key === this.poseKey && !this.flying && !this.morphing) {
+      if (Math.abs(this.poseSpan(next.pts) - this.poseSpan(this.pose)) > 1) {
+        this.crossingsDirty = true
+      }
       this.pose = next.pts
       this.targetWidth = next.width
     } else if (next.key !== this.poseKey) {
-      this.syncPose(false)
+      // Never launch a tip-first flight animation mid-scroll/pan; snap anchor geometry cleanly.
+      this.syncPose(true)
     }
     this.renderSingleIfStopped()
+  }
+
+  private poseSpan(pts: ThreadPoint[]): number {
+    if (pts.length < 2) return 0
+    const a = pts[0]!
+    const b = pts[pts.length - 1]!
+    return Math.hypot(b.x - a.x, b.y - a.y)
   }
 
   public destroy() {
@@ -193,6 +210,7 @@ export class CalligraphicEngine {
       this.pose = []
       this.poseKey = 'hidden'
       this.poseRole = 'hidden'
+      this.crossingsDirty = true
       return
     }
 
@@ -206,11 +224,15 @@ export class CalligraphicEngine {
       this.morphing = false
       this.unfurling = false
       this.unfurlPending = false
+      this.crossingsDirty = true
       if (next.atlasPath) this.prevAtlasPath = next.atlasPath
       return
     }
 
     if (next.key === this.poseKey) {
+      if (Math.abs(this.poseSpan(next.pts) - this.poseSpan(this.pose)) > 1) {
+        this.crossingsDirty = true
+      }
       this.pose = next.pts
       this.targetWidth = next.width
       return
@@ -226,6 +248,7 @@ export class CalligraphicEngine {
     this.poseRole = next.role
     this.pose = next.pts
     this.targetWidth = next.width
+    this.crossingsDirty = true
 
     if (wasHdr && isHdr) {
       this.flying = false
@@ -399,19 +422,28 @@ export class CalligraphicEngine {
     return { isDark, g, shine }
   }
 
-  private inkHighlights(pts: ThreadPoint[], s: number, e: number, lw: number, shine: CanvasGradient, cap: CanvasLineCap, windowed: boolean) {
+  private inkHighlights(
+    pts: ThreadPoint[],
+    s: number,
+    e: number,
+    lw: number,
+    shine: CanvasGradient,
+    cap: CanvasLineCap,
+    windowed: boolean,
+    opacity = 1,
+  ) {
     const ctx = this.ctx
     ctx.save()
     ctx.lineCap = cap
     ctx.lineJoin = 'round'
-    ctx.globalAlpha = 0.52
+    ctx.globalAlpha = 0.52 * opacity
     ctx.strokeStyle = shine
     ctx.lineWidth = Math.max(3, lw * 0.26)
     if (windowed) this.traceWindow(ctx, pts, s, e)
     else this.traceSmoothPath(ctx, pts, s, e)
     ctx.stroke()
 
-    ctx.globalAlpha = 0.42
+    ctx.globalAlpha = 0.42 * opacity
     ctx.strokeStyle = '#fffdf0'
     ctx.lineWidth = Math.max(1.5, lw * 0.085)
     if (windowed) this.traceWindow(ctx, pts, s, e)
@@ -468,7 +500,18 @@ export class CalligraphicEngine {
   }
 
   private drawCrossingPatches(pts: ThreadPoint[], lw: number, inks: { isDark: boolean; g: CanvasGradient; shine: CanvasGradient }) {
-    const hits = this.findCrossings(pts)
+    const cacheKey = `${this.poseKey}:${this.W}x${this.H}:${pts.length}`
+    let hits: Crossing[]
+    if (this.flying || this.morphing || this.crossingsDirty || this.cachedCrossingsKey !== cacheKey) {
+      hits = this.findCrossings(pts)
+      if (!this.flying && !this.morphing) {
+        this.cachedCrossings = hits
+        this.cachedCrossingsKey = cacheKey
+        this.crossingsDirty = false
+      }
+    } else {
+      hits = this.cachedCrossings
+    }
     if (!hits.length) return
 
     if (this.occ.width !== this.canvas.width || this.occ.height !== this.canvas.height) {
@@ -478,36 +521,53 @@ export class CalligraphicEngine {
     const octx = this.octx
     octx.setTransform(1, 0, 0, 1, 0, 0)
     octx.globalCompositeOperation = 'source-over'
-    octx.filter = 'none'
     octx.clearRect(0, 0, this.occ.width, this.occ.height)
     octx.setTransform(this.DPR, 0, 0, this.DPR, 0, 0)
 
+    const fronts: [number, number][] = []
+    const backs: [number, number][] = []
+    for (const h of hits) {
+      backs.push(this.windowAround(pts, h.bj, lw * 2.4))
+      const reach = (lw * 0.5) / Math.max(0.3, h.sinT) + lw * 0.75
+      fronts.push(this.windowAround(pts, h.fi, reach))
+    }
+
+    // Layered soft contact shadow (universal Safari/WKWebView/Silk replacement for ctx.filter blur)
+    const shadowLayers: [number, number][] = inks.isDark
+      ? [
+          [1.48, 0.16],
+          [1.24, 0.24],
+          [1.06, 0.34],
+          [0.9, 0.26],
+        ]
+      : [
+          [1.48, 0.09],
+          [1.24, 0.14],
+          [1.06, 0.2],
+          [0.9, 0.16],
+        ]
+    octx.save()
+    octx.translate(0, lw * 0.16)
+    octx.lineCap = 'round'
+    octx.lineJoin = 'round'
+    octx.beginPath()
+    for (const [fs, fe] of fronts) this.traceWindow(octx, pts, fs, fe, false)
+    for (const [scale, a] of shadowLayers) {
+      octx.strokeStyle = inks.isDark ? `rgba(2, 6, 16, ${a})` : `rgba(92, 58, 8, ${a})`
+      octx.lineWidth = lw * scale
+      octx.stroke()
+    }
+    octx.restore()
+
+    // Clip the layered soft shadow strictly to the under-strand silhouette
+    octx.globalCompositeOperation = 'destination-in'
     octx.lineCap = 'butt'
     octx.lineJoin = 'round'
     octx.strokeStyle = '#000'
     octx.lineWidth = lw
     octx.beginPath()
-    const fronts: [number, number][] = []
-    for (const h of hits) {
-      const [bs, be] = this.windowAround(pts, h.bj, lw * 2.4)
-      this.traceWindow(octx, pts, bs, be, false)
-      const reach = (lw * 0.5) / Math.max(0.3, h.sinT) + lw * 0.75
-      fronts.push(this.windowAround(pts, h.fi, reach))
-    }
+    for (const [bs, be] of backs) this.traceWindow(octx, pts, bs, be, false)
     octx.stroke()
-
-    octx.globalCompositeOperation = 'source-in'
-    octx.filter = `blur(${Math.max(2, lw * 0.22).toFixed(1)}px)`
-    octx.strokeStyle = inks.isDark ? 'rgba(2, 6, 16, 0.82)' : 'rgba(92, 58, 8, 0.48)'
-    octx.lineWidth = lw * 1.12
-    octx.lineCap = 'round'
-    octx.save()
-    octx.translate(0, lw * 0.16)
-    octx.beginPath()
-    for (const [fs, fe] of fronts) this.traceWindow(octx, pts, fs, fe, false)
-    octx.stroke()
-    octx.restore()
-    octx.filter = 'none'
     octx.globalCompositeOperation = 'source-over'
 
     const ctx = this.ctx
@@ -539,6 +599,7 @@ export class CalligraphicEngine {
   }
 
   private drawFrame(dt: number) {
+    if (this.destroyed || document.hidden) return
     const ctx = this.ctx
     ctx.clearRect(0, 0, this.W, this.H)
     if (!this.pose.length) return
@@ -585,15 +646,24 @@ export class CalligraphicEngine {
     const alpha = isBackdrop ? (inks.isDark ? 0.84 : 0.86) : 1.0
     const last = pts.length - 1
 
-    // Pass 1: Soft warm ambient glow
+    // Pass 1: Soft warm ambient glow via concentric semi-transparent strokes (universal Safari/WKWebView/Silk replacement for ctx.filter blur)
     ctx.save()
-    ctx.globalAlpha = inks.isDark ? 0.25 : 0.16
+    const glowBase = inks.isDark ? 0.25 : 0.16
     ctx.lineCap = 'round'
     ctx.lineJoin = 'round'
     ctx.strokeStyle = '#ebc052'
-    ctx.lineWidth = this.width * 1.42
-    ctx.filter = 'blur(16px)'
     this.traceSmoothPath(ctx, pts, 0, last)
+    ctx.globalAlpha = glowBase * 0.18
+    ctx.lineWidth = this.width * 2.08
+    ctx.stroke()
+    ctx.globalAlpha = glowBase * 0.28
+    ctx.lineWidth = this.width * 1.76
+    ctx.stroke()
+    ctx.globalAlpha = glowBase * 0.36
+    ctx.lineWidth = this.width * 1.5
+    ctx.stroke()
+    ctx.globalAlpha = glowBase * 0.42
+    ctx.lineWidth = this.width * 1.28
     ctx.stroke()
     ctx.restore()
 
@@ -611,8 +681,8 @@ export class CalligraphicEngine {
     ctx.stroke()
     ctx.restore()
 
-    // Passes 3 & 4: Champagne satin inner band + crisp specular crest
-    this.inkHighlights(pts, 0, last, this.width, inks.shine, 'round', false)
+    // Passes 3 & 4: Champagne satin inner band + crisp specular crest (scaled by backdrop alpha)
+    this.inkHighlights(pts, 0, last, this.width, inks.shine, 'round', false, alpha)
 
     // Seamless depth at self-crossings (opaque foreground poses like Home "A" and modal flourish)
     if (alpha >= 0.995) this.drawCrossingPatches(pts, this.width, inks)
@@ -636,7 +706,11 @@ export class CalligraphicEngine {
 
   private startOrRenderSingle() {
     if (this.destroyed) return
-    if (this.isStaticMode() || document.hidden) {
+    if (document.hidden) {
+      this.stopLoop()
+      return
+    }
+    if (this.isStaticMode()) {
       this.stopLoop()
       this.drawFrame(0.016)
       return
@@ -648,7 +722,7 @@ export class CalligraphicEngine {
   }
 
   private renderSingleIfStopped() {
-    if (this.rafId == null && !this.destroyed) {
+    if (this.rafId == null && !this.destroyed && !document.hidden) {
       this.drawFrame(0.016)
     }
   }

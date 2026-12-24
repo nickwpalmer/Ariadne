@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'preact/hooks'
 import { useRows, addRow, patchRow, dropRow, registerDemo } from '../lib/rows'
 import { useStore, toast, areaByKey } from '../lib/store'
-import { daysBetween, fmtDay, fmtShort, fromKey, today, inDays } from '../lib/dates'
+import { daysBetween, detroitYear, fmtDay, fmtShort, fromKey, today, inDays } from '../lib/dates'
 import type { Task, VehicleSpecs } from '../lib/types'
 import { RecCard, RecordDetailSheet, RecordEditor, expState, expText, type Rec } from './Records'
 import { ListSheet, type Item as InvItem } from './Inventory'
@@ -132,21 +132,21 @@ export function VehicleSpecsSheet({
           <div class="row" style="gap:10px">
             <label class="field" style="width:96px;flex:none">
               <span>Year</span>
-              <input class="input" inputMode="numeric" placeholder="2015" value={f.year ?? ''} onInput={(e) => set('year', (e.target as HTMLInputElement).value)} />
+              <input class="input" inputMode="numeric" placeholder="2020" value={f.year ?? ''} onInput={(e) => set('year', (e.target as HTMLInputElement).value)} />
             </label>
             <label class="field grow">
               <span>Make</span>
-              <input class="input" placeholder="Ford" value={f.make ?? ''} onInput={(e) => set('make', (e.target as HTMLInputElement).value)} />
+              <input class="input" placeholder="Toyota" value={f.make ?? ''} onInput={(e) => set('make', (e.target as HTMLInputElement).value)} />
             </label>
           </div>
           <div class="row" style="gap:10px">
             <label class="field grow">
               <span>Model</span>
-              <input class="input" placeholder="C-Max Hybrid" value={f.model ?? ''} onInput={(e) => set('model', (e.target as HTMLInputElement).value)} />
+              <input class="input" placeholder="Sedan" value={f.model ?? ''} onInput={(e) => set('model', (e.target as HTMLInputElement).value)} />
             </label>
             <label class="field" style="width:130px;flex:none">
               <span>Trim / Color</span>
-              <input class="input" placeholder="SEL, Silver…" value={f.trim ?? f.color ?? ''} onInput={(e) => set('trim', (e.target as HTMLInputElement).value)} />
+              <input class="input" placeholder="Base, Gray…" value={f.trim ?? f.color ?? ''} onInput={(e) => set('trim', (e.target as HTMLInputElement).value)} />
             </label>
           </div>
           <div class="row" style="gap:10px">
@@ -154,7 +154,7 @@ export function VehicleSpecsSheet({
               <span>License plate</span>
               <input
                 class="input mono"
-                placeholder="3NSG82"
+                placeholder="ABC123"
                 value={f.plate ?? ''}
                 onInput={(e) => set('plate', (e.target as HTMLInputElement).value.toUpperCase())}
               />
@@ -330,7 +330,7 @@ export function AssetPage({ ref_ }: { ref_: string }) {
   const missing = k.starters.filter(([n]) => !mine.some((r) => r.name.toLowerCase().includes(n.toLowerCase().replace(/^car /, ''))))
   const open = a.tag ? tasks.filter((t) => openTask(t) && t.tags?.includes(a.tag!)).sort((x, y) => (x.due_date ?? '9').localeCompare(y.due_date ?? '9')) : []
   const log = (logs ?? []).filter((l) => l.asset_id === a.id)
-  const spent = log.filter((l) => l.done_on >= `${new Date().getFullYear()}-01-01`).reduce((s, l) => s + (l.cost ?? 0), 0)
+  const spent = log.filter((l) => l.done_on >= `${detroitYear()}-01-01`).reduce((s, l) => s + (l.cost ?? 0), 0)
   const items = a.inventory_list ? (inv ?? []).filter((i) => i.list === a.inventory_list) : []
   const home = areaByKey('home')
   const sortedLogs = [...log].sort((x, y) => y.done_on.localeCompare(x.done_on))
@@ -469,7 +469,7 @@ function AssetSheet({ asset, onClose }: { asset: Partial<Asset> | null; onClose:
   return (
     <Sheet open={!!asset} onClose={() => { setF(null); onClose() }} title={asset?.id ? 'Edit' : 'Add a thing you own'}>
       {cur && <>
-        <label class="field"><span>Name</span><input class="input" placeholder="2015 Ford C-Max Hybrid, Elizabeth Lake Estates" value={cur.name ?? ''} onInput={(e) => set({ name: (e.target as HTMLInputElement).value })} /></label>
+        <label class="field"><span>Name</span><input class="input" placeholder="2020 Sedan, Oakridge Estates" value={cur.name ?? ''} onInput={(e) => set({ name: (e.target as HTMLInputElement).value })} /></label>
         <div class="chips" style="margin-bottom:10px">{(Object.keys(KIND) as Asset['kind'][]).map((x) => <button class={`chip small ${(cur.kind ?? 'other') === x ? 'on' : ''}`} onClick={() => set({ kind: x })}>{KIND[x].label}</button>)}</div>
         <label class="field"><span>Details</span><textarea class="input" rows={3} placeholder="Model, quirks, what to know" value={cur.details ?? ''} onInput={(e) => set({ details: (e.target as HTMLTextAreaElement).value })} /></label>
         <label class="field"><span>Task tag</span><input class="input" placeholder={cur.kind === 'vehicle' ? 'car' : 'home'} value={cur.tag ?? ''} onInput={(e) => set({ tag: (e.target as HTMLInputElement).value })} /></label>

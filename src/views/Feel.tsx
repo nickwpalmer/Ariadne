@@ -60,9 +60,16 @@ export function FeelSheet() {
     } catch { /* shown */ } finally { setBusy(false) }
   }
   async function drop(g: { items: { id: string }[] }) {
-    const rows = g.items.map((i) => ({ ...i }))
-    for (const r of g.items) await remove('logs', r.id).catch(() => {})
-    toast('Removed', () => rows.forEach((r) => restore('logs', r as never)))
+    const removed: { id: string }[] = []
+    for (const r of g.items) {
+      try {
+        await remove('logs', r.id)
+        removed.push({ ...r })
+      } catch {
+        /* error toast already shown */
+      }
+    }
+    if (removed.length) toast('Removed', () => removed.forEach((r) => restore('logs', r as never)))
   }
   const n = Object.keys(vals).length
   return (

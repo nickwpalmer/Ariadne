@@ -1,12 +1,14 @@
 import { gasCall } from './gas'
-import { getState, setState } from './store'
+import { getState, setState, toast } from './store'
 
 /**
  * Offline-safe FIFO write queue for optimistic mutations.
  * Keeps taps snappy even during Apps Script cold starts or campus Wi-Fi drops,
- * retrying automatically when connectivity returns.
+ * retrying with bounded backoff and quarantining permanent failures instead of dropping data silently.
  */
 const QUEUE_KEY = 'life_v3_queue'
+const FAILED_QUEUE_KEY = 'life_v3_failed_queue'
+export const MAX_QUEUE_TRIES = 6
 
 export type QueuedWrite = {
   id: string
@@ -14,11 +16,17 @@ export type QueuedWrite = {
   payload: Record<string, unknown>
   created_at: string
   tries: number
+  next_retry_at?: number
 }
 
-function readQueue(): QueuedWrite[] {
+export type FailedWrite = QueuedWrite & {
+  error: string
+  failed_at: string
+}
+
+function readList<T>(key: string): T[] {
   try {
-    const raw = localStorage.getItem(QUEUE_KEY)
+    const raw = localStorage.getItem(key)
     const arr = raw ? JSON.parse(raw) : []
     return Array.isArray(arr) ? arr : []
   } catch {
@@ -26,36 +34,81 @@ function readQueue(): QueuedWrite[] {
   }
 }
 
-function saveQueue(items: QueuedWrite[]): void {
+function writeList(key: string, items: unknown[]): void {
   try {
-    if (items.length) localStorage.setItem(QUEUE_KEY, JSON.stringify(items))
-    else localStorage.removeItem(QUEUE_KEY)
+    if (items.length) localStorage.setItem(key, JSON.stringify(items))
+    else localStorage.removeItem(key)
   } catch {
     /* private mode */
   }
+}
+
+function readQueue(): QueuedWrite[] {
+  return readList<QueuedWrite>(QUEUE_KEY)
+}
+
+export function getFailedWrites(): FailedWrite[] {
+  return readList<FailedWrite>(FAILED_QUEUE_KEY)
+}
+
+function saveFailedWrites(items: FailedWrite[]): void {
+  writeList(FAILED_QUEUE_KEY, items)
+  setState({ failedWrites: items })
+}
+
+function saveQueue(items: QueuedWrite[]): void {
+  writeList(QUEUE_KEY, items)
   syncStatus(items.length)
 }
 
 function syncStatus(len = readQueue().length, busy = false, hadError = false) {
+  const failedCount = getFailedWrites().length
   setState({
     pendingWrites: len,
-    writeStatus: len > 0 ? 'queued' : busy ? 'saving' : hadError ? 'error' : 'idle',
+    writeStatus: len > 0 ? 'queued' : busy ? 'saving' : hadError || failedCount > 0 ? 'error' : 'idle',
   })
 }
 
 export const queueCount = () => readQueue().length
 
-/** Transient transport errors that should queue instead of rolling back UI. */
-function isTransientError(err: unknown): boolean {
-  if (!navigator.onLine) return true
+/** Backoff delay in ms for retry attempt n (capped at 5 minutes). */
+export function retryBackoffMs(tries: number): number {
+  return Math.min(300_000, 2000 * Math.pow(2, Math.max(0, tries - 1)))
+}
+
+/** Transient transport/lock/throttle errors that should queue instead of rolling back UI. */
+export function isTransientError(err: unknown): boolean {
+  if (typeof navigator !== 'undefined' && navigator.onLine === false) return true
   const msg = String((err as Error)?.message ?? err ?? '')
+  const name = String((err as Error)?.name ?? '')
   if (/unauthorized|unknown action|unknown table|required|not found|HTTP 40[0134]/i.test(msg)) return false
-  return /failed to fetch|network|timeout|load failed|unexpected response|HTTP 5\d\d|offline/i.test(msg) || err instanceof TypeError
+  if (
+    name === 'AbortError' ||
+    /\b429\b|too many times|\block\b|\bbusy\b|maximum execution|abort|timeout|timed out|network|failed to fetch|load failed|unexpected response|HTTP 5\d\d|offline/i.test(
+      msg,
+    )
+  ) {
+    return true
+  }
+  return err instanceof TypeError
 }
 
 export type SendOutcome<T = Record<string, unknown>> = {
   queued: boolean
   data?: T
+}
+
+function quarantineFailed(item: QueuedWrite, err: unknown): void {
+  const errorMsg = String((err as Error)?.message ?? err ?? 'Unknown error')
+  const failed = getFailedWrites()
+  const entry: FailedWrite = {
+    ...item,
+    error: errorMsg,
+    failed_at: new Date().toISOString(),
+  }
+  saveFailedWrites([...failed.slice(-49), entry])
+  toast(`A queued change couldn’t sync (${errorMsg}). Re-syncing latest data.`, 'error')
+  import('./db').then((m) => m.bootstrap(true).catch(() => {})).catch(() => {})
 }
 
 export async function enqueueOrSend<T = Record<string, unknown>>(
@@ -82,7 +135,7 @@ export async function enqueueOrSend<T = Record<string, unknown>>(
   // Preserve causal order if older writes are queued ahead of us.
   const existing = readQueue()
   if (existing.length > 0) {
-    await flushQueue()
+    await flushQueue(true)
     if (readQueue().length > 0) return pushQueue()
   }
 
@@ -101,11 +154,15 @@ export async function enqueueOrSend<T = Record<string, unknown>>(
 let flushing = false
 let installed = false
 
-export async function flushQueue(): Promise<number> {
+export async function flushQueue(force = false): Promise<number> {
   if (flushing || getState().demo || !navigator.onLine) return 0
   let q = readQueue()
   if (!q.length) {
     syncStatus(0, false)
+    return 0
+  }
+  if (!force && q[0].next_retry_at && Date.now() < q[0].next_retry_at) {
+    syncStatus(q.length, false)
     return 0
   }
   flushing = true
@@ -114,20 +171,27 @@ export async function flushQueue(): Promise<number> {
   try {
     while (q.length > 0 && navigator.onLine) {
       const head = q[0]
+      if (!force && head.next_retry_at && Date.now() < head.next_retry_at) break
       try {
         await gasCall(head.action, head.payload)
         q = q.slice(1)
         sent++
         saveQueue(q)
       } catch (err) {
-        if (isTransientError(err)) {
-          q[0] = { ...head, tries: head.tries + 1 }
+        const nextTries = head.tries + 1
+        if (isTransientError(err) && nextTries < MAX_QUEUE_TRIES) {
+          q[0] = {
+            ...head,
+            tries: nextTries,
+            next_retry_at: Date.now() + retryBackoffMs(nextTries),
+          }
           saveQueue(q)
           break
         }
-        // Drop poisoned non-transient item so queue doesn't wedge forever.
+        // Quarantine poisoned or retry-exhausted item so the user can inspect/retry and queue doesn't wedge.
         q = q.slice(1)
         saveQueue(q)
+        quarantineFailed({ ...head, tries: nextTries }, err)
       }
     }
   } finally {
@@ -137,6 +201,28 @@ export async function flushQueue(): Promise<number> {
   return sent
 }
 
+export async function retryFailedWrite(id: string): Promise<number> {
+  const failed = getFailedWrites()
+  const hit = failed.find((x) => x.id === id)
+  if (!hit) return 0
+  saveFailedWrites(failed.filter((x) => x.id !== id))
+  const q = readQueue()
+  q.push({
+    id: hit.id,
+    action: hit.action,
+    payload: hit.payload,
+    created_at: hit.created_at,
+    tries: 0,
+  })
+  saveQueue(q)
+  return flushQueue(true)
+}
+
+export function clearFailedWrites(): void {
+  saveFailedWrites([])
+  syncStatus(readQueue().length, false)
+}
+
 export function clearQueue(): void {
   saveQueue([])
 }
@@ -144,8 +230,9 @@ export function clearQueue(): void {
 export function installQueueFlush(): void {
   if (installed) return
   installed = true
+  setState({ failedWrites: getFailedWrites() })
   syncStatus(readQueue().length, false)
-  addEventListener('online', () => { flushQueue().catch(() => {}) })
+  addEventListener('online', () => { flushQueue(true).catch(() => {}) })
   document.addEventListener('visibilitychange', () => {
     if (document.visibilityState === 'visible') flushQueue().catch(() => {})
   })

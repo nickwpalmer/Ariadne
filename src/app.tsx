@@ -1,3 +1,4 @@
+import { Component, type ComponentChildren } from 'preact'
 import { useEffect, useState } from 'preact/hooks'
 import { hydrateFromCache } from './lib/db'
 import { installQueueFlush } from './lib/queue'
@@ -42,6 +43,31 @@ import { track, setTabs, tabTap, onTabReset, installEdgeSwipe } from './lib/nav'
 import { installHaptics } from './lib/haptics'
 import { ThreadCanvas } from './thread/ThreadCanvas'
 import { setThreadBase, setThreadPaused } from './thread/store'
+
+class ErrorBoundary extends Component<{ children: ComponentChildren }, { error: Error | null }> {
+  state: { error: Error | null } = { error: null }
+  static getDerivedStateFromError(error: Error) {
+    return { error }
+  }
+  componentDidCatch(error: Error) {
+    console.error('View error:', error)
+  }
+  render() {
+    if (this.state.error) {
+      return (
+        <section class="card" role="alert" style="max-width:480px;margin:24px auto;text-align:center">
+          <h2 style="margin-bottom:8px">Something went wrong</h2>
+          <p class="muted small" style="margin-bottom:16px">{this.state.error.message || 'This view ran into an unexpected error.'}</p>
+          <div class="row" style="justify-content:center;gap:10px">
+            <button type="button" class="btn primary" onClick={() => this.setState({ error: null })}>Try again</button>
+            <button type="button" class="btn ghost" onClick={() => location.reload()}>Reload</button>
+          </div>
+        </section>
+      )
+    }
+    return this.props.children
+  }
+}
 
 /** Pull down at the top of any screen to sync. The panel shows each source as it checks in. */
 function PullToSync() {
@@ -346,8 +372,11 @@ function TabBar({ base }: { base: string }) {
   const driveInbox = useStore((s) => s.drive?.inbox_count ?? 0)
   const prefs = usePrefs()
   const picks = tabPicks(prefs.tabs)
+  const picksKey = picks.join(',')
+  useEffect(() => {
+    setTabs(picksKey.split(',').filter(Boolean))
+  }, [picksKey])
   const tabs = [navItem('today')!, ...picks.map(navItem).filter((n): n is NavItem => !!n)]
-  setTabs(picks)
   const onTab = tabs.some((t) => t.r === base || (base === 'inbox' && t.r === 'tasks'))
   return (
     <nav class="nav" aria-label="Main">
@@ -382,7 +411,15 @@ function useShortcuts() {
         e.preventDefault()
         setState({ capture: true })
       }
-      const map: Record<string, string> = { '1': 'today', '2': 'tasks', '3': 'calendar', '4': 'school', '5': 'log', '6': 'journal' }
+      const map: Record<string, string> = {
+        '1': 'today',
+        '2': 'tasks',
+        '3': 'atlas',
+        '4': 'calendar',
+        '5': 'school',
+        '6': 'log',
+        '7': 'journal',
+      }
       if (map[e.key]) location.hash = `#/${map[e.key]}`
     }
     addEventListener('keydown', f)
@@ -396,10 +433,13 @@ export function App() {
   const loaded = useStore((s) => s.loaded)
   const route = useRoute()
   const [resetN, setResetN] = useState(0)
-  setTabs(tabPicks(usePrefs().tabs))
+  const { theme, logo, pauseMotion, tabs: prefTabs } = usePrefs()
+  const picksKey = tabPicks(prefTabs).join(',')
+  useEffect(() => {
+    setTabs(picksKey.split(',').filter(Boolean))
+  }, [picksKey])
   useEffect(() => onTabReset(() => setResetN((n) => n + 1)), [])
   useShortcuts()
-  const { theme, logo, pauseMotion } = usePrefs()
   useEffect(() => {
     setThreadPaused(pauseMotion)
   }, [pauseMotion])
@@ -427,16 +467,6 @@ export function App() {
   }, [connected, loaded, base, sub])
 
   useEffect(() => {
-    if (isDemo) {
-      import('./lib/demo').then(({ demoData }) => {
-        setState({ ...demoData(), demo: true, loaded: true, ready: true, connected: true })
-      })
-      return
-    }
-    installRefresh()
-    installHaptics()
-    installEdgeSwipe()
-    const stopQueue = installQueueFlush()
     const onKey = (e: KeyboardEvent) => {
       if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
         e.preventDefault()
@@ -444,7 +474,16 @@ export function App() {
       }
     }
     window.addEventListener('keydown', onKey)
-    void stopQueue
+    if (isDemo) {
+      import('./lib/demo').then(({ demoData }) => {
+        setState({ ...demoData(), demo: true, loaded: true, ready: true, connected: true })
+      })
+      return () => window.removeEventListener('keydown', onKey)
+    }
+    installRefresh()
+    installHaptics()
+    installEdgeSwipe()
+    installQueueFlush()
     if (isConfigured()) {
       hydrateFromCache()
       setState({ connected: true, ready: true })
@@ -461,6 +500,7 @@ export function App() {
     } else {
       setState({ connected: false, ready: true })
     }
+    return () => window.removeEventListener('keydown', onKey)
   }, [])
 
   if (!ready)
@@ -561,16 +601,19 @@ export function App() {
 
   return (
     <>
+      <a class="skip-link" href="#main-content">Skip to main content</a>
       {isDemo && <span class="demo-banner">Demo data</span>}
       <ThreadCanvas />
       <QueuePill />
       <FloatingStudyTimer />
       <div class="shell">
         <Sidebar base={base} route={route} />
-        <main class="app">
-          <div class="view" key={`${path}#${resetN}`}>
-            {view}
-          </div>
+        <main id="main-content" class="app" tabIndex={-1}>
+          <ErrorBoundary key={`${path}#${resetN}`}>
+            <div class="view">
+              {view}
+            </div>
+          </ErrorBoundary>
         </main>
       </div>
       {base !== 'checkin' && <Fab />}

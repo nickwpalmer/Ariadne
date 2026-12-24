@@ -265,7 +265,7 @@ export function RingDashboard() {
         {readiness && (
           <div class={`readiness-card ${readiness.level}`} style="margin-top:14px;margin-bottom:0">
             <div class="row between wrap" style="gap:6px">
-              <span class="pill" style={`--c:${recColor}`}>{readiness.badge}</span>
+              <span class="pill" style={`--c:${recColor === 'var(--gold)' ? 'var(--gold-text)' : recColor}`}>{readiness.badge}</span>
               <span class="faint tiny">vs 14-day physiology baseline</span>
             </div>
             <div class="small" style="margin-top:6px;line-height:1.45">{readiness.actionTip}</div>
@@ -296,15 +296,15 @@ export function RingDashboard() {
               </span>
             </div>
             <div class="sleep-bar" role="img" aria-label={`Deep ${hm(deep)}, REM ${hm(rem)}, Light ${hm(light)}`}>
-              {deep > 0 && <i style={`width:${(deep / archSum) * 100}%;background:#a98bff`} title={`Deep ${hm(deep)}`} />}
-              {rem > 0 && <i style={`width:${(rem / archSum) * 100}%;background:#8fc4ff`} title={`REM ${hm(rem)}`} />}
-              {light > 0 && <i style={`width:${(light / archSum) * 100}%;background:#6fe0dc`} title={`Light ${hm(light)}`} />}
+              {deep > 0 && <i style={`width:${(deep / archSum) * 100}%;background:var(--chart-1)`} title={`Deep ${hm(deep)}`} />}
+              {rem > 0 && <i style={`width:${(rem / archSum) * 100}%;background:var(--chart-2)`} title={`REM ${hm(rem)}`} />}
+              {light > 0 && <i style={`width:${(light / archSum) * 100}%;background:var(--chart-5)`} title={`Light ${hm(light)}`} />}
               {awake > 0 && <i style={`width:${(awake / archSum) * 100}%;background:var(--surface-3)`} title={`Awake ${hm(awake)}`} />}
             </div>
             <div class="legend" style="margin-top:7px;gap:12px">
-              {deep > 0 && <span><i class="dot" style="background:#a98bff" />Deep {hm(deep)}</span>}
-              {rem > 0 && <span><i class="dot" style="background:#8fc4ff" />REM {hm(rem)}</span>}
-              {light > 0 && <span><i class="dot" style="background:#6fe0dc" />Light {hm(light)}</span>}
+              {deep > 0 && <span><i class="dot" style="background:var(--chart-1)" />Deep {hm(deep)}</span>}
+              {rem > 0 && <span><i class="dot" style="background:var(--chart-2)" />REM {hm(rem)}</span>}
+              {light > 0 && <span><i class="dot" style="background:var(--chart-5)" />Light {hm(light)}</span>}
             </div>
           </div>
         )}
@@ -405,15 +405,15 @@ export function RingDashboard() {
               max={100}
               ariaLabel="Recovery, sleep score, and movement over time"
               series={[
-                { label: 'Recovery', color: '#79e2b4', values: seriesOf('recovery_index') },
-                { label: 'Sleep score', color: '#a98bff', values: seriesOf('sleep_score') },
-                { label: 'Movement', color: '#ffa463', values: seriesOf('movement_index') },
+                { label: 'Recovery', color: 'var(--chart-3)', values: seriesOf('recovery_index') },
+                { label: 'Sleep score', color: 'var(--chart-2)', values: seriesOf('sleep_score') },
+                { label: 'Movement', color: 'var(--chart-7)', values: seriesOf('movement_index') },
               ]}
             />
             <div class="legend">
-              <span><i class="dot" style="background:#79e2b4" /> Recovery</span>
-              <span><i class="dot" style="background:#a98bff" /> Sleep score</span>
-              <span><i class="dot" style="background:#ffa463" /> Movement</span>
+              <span><i class="dot" style="background:var(--chart-3)" /> Recovery</span>
+              <span><i class="dot" style="background:var(--chart-2)" /> Sleep score</span>
+              <span><i class="dot" style="background:var(--chart-7)" /> Movement</span>
             </div>
           </>
         )}
@@ -423,7 +423,7 @@ export function RingDashboard() {
             <BarChart
               days={days}
               values={seriesOf('sleep_hours')}
-              color="#a98bff"
+              color="var(--chart-2)"
               target={sleepTarget}
               targetLabel={`${sleepTarget}h goal`}
               formatValue={(x) => hm(x)}
@@ -447,7 +447,7 @@ export function RingDashboard() {
                 min="auto"
                 formatValue={(x) => `${Math.round(x)} ms`}
                 ariaLabel="Heart rate variability trend"
-                series={[{ label: 'HRV', color: '#6fe0dc', values: seriesOf('hrv') }]}
+                series={[{ label: 'HRV', color: 'var(--chart-5)', values: seriesOf('hrv') }]}
               />
             </div>
             <div>
@@ -460,7 +460,7 @@ export function RingDashboard() {
                 min="auto"
                 formatValue={(x) => `${Math.round(x)} bpm`}
                 ariaLabel="Resting heart rate trend"
-                series={[{ label: 'Resting HR', color: '#ff8a7a', values: seriesOf('resting_hr') }]}
+                series={[{ label: 'Resting HR', color: 'var(--chart-6)', values: seriesOf('resting_hr') }]}
               />
             </div>
           </div>
@@ -471,7 +471,7 @@ export function RingDashboard() {
             <BarChart
               days={days}
               values={seriesOf('steps')}
-              color="#79e2b4"
+              color="var(--chart-3)"
               target={6000}
               targetLabel="6k"
               formatValue={(x) => `${Math.round(x).toLocaleString()} steps`}
@@ -495,15 +495,15 @@ export function RingPanel() {
 }
 
 const LINES: { k: string; label: string; color: string; from: 'ring' | 'log'; unit?: string; on?: boolean }[] = [
-  { k: 'recovery_index', label: 'Recovery', color: '#79e2b4', from: 'ring', on: true },
-  { k: 'sleep_score', label: 'Sleep score', color: '#a98bff', from: 'ring' },
-  { k: 'sleep_hours', label: 'Sleep', color: '#8fc4ff', from: 'ring', unit: 'h' },
-  { k: 'hrv', label: 'HRV', color: '#6fe0dc', from: 'ring', unit: 'ms' },
-  { k: 'resting_hr', label: 'Resting HR', color: '#ff8a7a', from: 'ring', unit: 'bpm' },
-  { k: 'mood', label: 'Mood', color: '#ffa463', from: 'log', on: true },
-  { k: 'anxiety', label: 'Stress', color: '#ff8cc8', from: 'log' },
-  { k: 'energy', label: 'Energy', color: '#ffd66b', from: 'log' },
-  { k: 'focus', label: 'Focus', color: '#cdb9ff', from: 'log' },
+  { k: 'recovery_index', label: 'Recovery', color: 'var(--chart-3)', from: 'ring', on: true },
+  { k: 'sleep_score', label: 'Sleep score', color: 'var(--chart-1)', from: 'ring' },
+  { k: 'sleep_hours', label: 'Sleep', color: 'var(--chart-2)', from: 'ring', unit: 'h' },
+  { k: 'hrv', label: 'HRV', color: 'var(--chart-5)', from: 'ring', unit: 'ms' },
+  { k: 'resting_hr', label: 'Resting HR', color: 'var(--chart-6)', from: 'ring', unit: 'bpm' },
+  { k: 'mood', label: 'Mood', color: 'var(--chart-4)', from: 'log', on: true },
+  { k: 'anxiety', label: 'Stress', color: 'var(--chart-8)', from: 'log' },
+  { k: 'energy', label: 'Energy', color: 'var(--chart-7)', from: 'log' },
+  { k: 'focus', label: 'Focus', color: 'var(--chart-3)', from: 'log' },
 ]
 
 function RingExplore({ open, onClose, rows }: { open: boolean; onClose: () => void; rows: RingDay[] }) {

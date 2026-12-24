@@ -1,4 +1,4 @@
-import { addDays, dayKey, inDays } from './dates'
+import { dayKey, fromKey, inDays, today } from './dates'
 import type { Area, TaskStatus } from './types'
 
 const WD = ['sun', 'mon', 'tue', 'wed', 'thu', 'fri', 'sat']
@@ -6,20 +6,26 @@ const MON = ['jan', 'feb', 'mar', 'apr', 'may', 'jun', 'jul', 'aug', 'sep', 'oct
 
 export type CourseHint = { code: string; name?: string }
 
+const utcNoon = (y: number, m: number, d: number) => new Date(Date.UTC(y, m, d, 12, 0, 0))
+const addUtcDays = (d: Date, n: number) => utcNoon(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate() + n)
+const escapeRegExp = (str: string) => str.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+
 function nextWeekday(i: number, nextWeek = false) {
-  const d = new Date()
-  let n = (i - d.getDay() + 7) % 7
+  const base = fromKey(today())
+  const dow = base.getUTCDay()
+  let n = (i - dow + 7) % 7
   if (n === 0) n = 7
-  if (nextWeek && n <= 7 - d.getDay()) n += 7
-  return dayKey(addDays(d, n))
+  if (nextWeek && n <= 7 - dow) n += 7
+  return dayKey(addUtcDays(base, n))
 }
 
 function futureDate(m: number, d: number) {
-  const now = new Date()
-  let y = now.getFullYear()
-  const cand = new Date(y, m, d)
-  if (cand < addDays(now, -1)) y++
-  return dayKey(new Date(y, m, d))
+  const nowBase = fromKey(today())
+  const yesterdayKey = dayKey(addUtcDays(nowBase, -1))
+  let y = nowBase.getUTCFullYear()
+  const candKey = dayKey(utcNoon(y, m, d))
+  if (candKey < yesterdayKey) y++
+  return dayKey(utcNoon(y, m, d))
 }
 
 export type Parsed = {
@@ -46,8 +52,8 @@ const COURSE_ALIAS: [RegExp, RegExp][] = [
 
 /**
  * Natural quick-add + GTD/course extraction:
- *   "MAT 2010 hw 9 fri 5pm ~45m @campus !!"
- *   "wf: Dr. Washabaugh reply about e-Nable @email"
+ *   "MATH 101 hw 9 fri 5pm ~45m @campus !!"
+ *   "wf: Dr. Smith reply about Maker Club @email"
  *   "calc hw tomorrow #edu"
  */
 export function parseQuick(
@@ -120,9 +126,11 @@ export function parseQuick(
   // Course-code & keyword auto-detection against enrolled/planned courses
   const eduArea = areas.find((a) => a.key === 'education')
   for (const c of courses) {
-    const parts = c.code.trim().split(/\s+/)
+    const parts = c.code.trim().split(/[\s-]+/).filter(Boolean)
     if (parts.length < 2) continue
-    const re = new RegExp(`\\b${parts[0]}[\\s-]*${parts[1]}\\b`, 'i')
+    const leftBound = /^\w/.test(parts[0]) ? '\\b' : '(?<=\\s|^)'
+    const rightBound = /\w$/.test(parts[1]) ? '\\b' : '(?=\\s|$)'
+    const re = new RegExp(`${leftBound}${escapeRegExp(parts[0])}[\\s-]*${escapeRegExp(parts[1])}${rightBound}`, 'i')
     if (re.test(s)) {
       course_tag = `${parts[0].toUpperCase()}-${parts[1]}`
       break
@@ -133,7 +141,7 @@ export function parseQuick(
       if (textRe.test(s)) {
         const hit = courses.find((c) => codeRe.test(c.code))
         if (hit) {
-          course_tag = hit.code.trim().toUpperCase().replace(/\s+/g, '-')
+          course_tag = hit.code.trim().toUpperCase().replace(/[\s-]+/g, '-')
           break
         }
       }

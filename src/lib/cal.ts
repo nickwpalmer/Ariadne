@@ -1,7 +1,7 @@
 import type { CalEvent, Person } from './types'
-import { dayKey, today, daysBetween, fromKey } from './dates'
+import { dayKey, today, daysBetween, fromKey, detroitYear } from './dates'
 
-const COLORS = ['var(--sky)', 'var(--violet)', 'var(--mint)', 'var(--orange)', 'var(--pink)', 'var(--gold)', 'var(--teal)', 'var(--coral)']
+const COLORS = ['var(--sky)', 'var(--violet)', 'var(--mint)', 'var(--orange)', 'var(--pink)', 'var(--gold-text)', 'var(--teal)', 'var(--coral)']
 const seen = new Map<string, string>()
 /** A steady color per calendar, so "School" is always the same color. */
 export function calColor(name: string | null) {
@@ -25,7 +25,7 @@ export function eventsOn(events: CalEvent[], day: string) {
 export function nextBirthday(p: Person) {
   if (!p.birthday) return null
   const md = p.birthday.length > 5 ? p.birthday.slice(5) : p.birthday
-  const y = new Date().getFullYear()
+  const y = detroitYear()
   let k = `${y}-${md}`
   if (k < today()) k = `${y + 1}-${md}`
   return k

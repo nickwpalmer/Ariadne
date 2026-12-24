@@ -17,7 +17,7 @@ export function pearsonR(a: (number | null)[], b: (number | null)[]) {
   const pts: [number, number][] = []
   a.forEach((x, i) => {
     const y = b[i]
-    if (x != null && y != null) pts.push([x, y])
+    if (x != null && y != null && Number.isFinite(x) && Number.isFinite(y)) pts.push([x, y])
   })
   const n = pts.length
   if (n < 7) return { r: null as number | null, n }
@@ -31,7 +31,8 @@ export function pearsonR(a: (number | null)[], b: (number | null)[]) {
     dx += (x - mx) ** 2
     dy += (y - my) ** 2
   }
-  return { r: dx && dy ? num / Math.sqrt(dx * dy) : null, n }
+  const r = dx && dy ? num / Math.sqrt(dx * dy) : null
+  return { r: r != null && Number.isFinite(r) ? r : null, n }
 }
 
 /**
@@ -87,7 +88,7 @@ export function computeInsights({
     days.forEach((_, i) => {
       const d = driver[i]
       const o = outcome[i]
-      if (d == null || o == null) return
+      if (d == null || o == null || !Number.isFinite(d) || !Number.isFinite(o)) return
       if (test(d)) hi.push(o)
       else lo.push(o)
     })
@@ -95,7 +96,7 @@ export function computeInsights({
     const mh = avg(hi)!
     const ml = avg(lo)!
     const diff = mh - ml
-    if (Math.abs(diff) < 0.45) return
+    if (!Number.isFinite(mh) || !Number.isFinite(ml) || !Number.isFinite(diff) || Math.abs(diff) < 0.45) return
     findings.push({
       id,
       icon,
@@ -127,15 +128,15 @@ export function computeInsights({
     const off: number[] = []
     days.forEach((_, i) => {
       const o = outcome[i]
-      if (o == null) return
+      if (o == null || !Number.isFinite(o)) return
       const h = habit[i]
-      if (h != null && h > 0) on.push(o)
+      if (h != null && Number.isFinite(h) && h > 0) on.push(o)
       else off.push(o)
     })
     if (on.length < 4 || off.length < 4) return
     const mo = avg(on)!
     const mf = avg(off)!
-    if (Math.abs(mo - mf) < 0.4) return
+    if (!Number.isFinite(mo) || !Number.isFinite(mf) || Math.abs(mo - mf) < 0.4) return
     findings.push({
       id,
       icon,

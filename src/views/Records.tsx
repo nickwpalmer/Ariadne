@@ -4,7 +4,7 @@ import { DriveFilePickerSheet } from './Atlas'
 import { useEffect, useState } from 'preact/hooks'
 import { useRows, addRow, patchRow, dropRow, registerDemo } from '../lib/rows'
 import { toast, useStore } from '../lib/store'
-import { daysUntil, fmtShort, fromKey, inDays, relTime } from '../lib/dates'
+import { daysUntil, detroitYear, fmtShort, fromKey, inDays, relTime } from '../lib/dates'
 import type { FileRedundancy } from '../lib/types'
 import { Icon } from '../ui/icons'
 import { Sheet, PageHead, Switch, haptic, type Hub } from '../ui/kit'
@@ -26,7 +26,7 @@ export const CATS: { k: string; label: string; icon: string; c: string }[] = [
   { k: 'insurance', label: 'Insurance', icon: 'heart', c: 'var(--mint)' },
   { k: 'permit', label: 'Permits', icon: 'mapPin', c: 'var(--teal)' },
   { k: 'vehicle', label: 'Vehicle', icon: 'car', c: 'var(--sky)' },
-  { k: 'taxes', label: 'Taxes', icon: 'money', c: 'var(--gold)' },
+  { k: 'taxes', label: 'Taxes', icon: 'money', c: 'var(--gold-text)' },
   { k: 'identity', label: 'IDs', icon: 'face', c: 'var(--lilac)' },
   { k: 'accounts', label: 'Accounts', icon: 'lock', c: 'var(--violet)' },
   { k: 'medical', label: 'Medical', icon: 'pulse', c: 'var(--pink)' },
@@ -54,7 +54,7 @@ export function expState(r: Pick<Rec, 'expires_on'>): ExpState {
 export function expText(r: Pick<Rec, 'expires_on' | 'renews'>): string {
   if (!r.expires_on) return ''
   const n = daysUntil(r.expires_on), d = fmtShort(r.expires_on)
-  const yr = fromKey(r.expires_on).getFullYear() !== new Date().getFullYear() ? `, ${fromKey(r.expires_on).getFullYear()}` : ''
+  const yr = fromKey(r.expires_on).getFullYear() !== detroitYear() ? `, ${fromKey(r.expires_on).getFullYear()}` : ''
   if (n < 0) return `${r.renews ? 'Renewal overdue' : 'Expired'} · ${d}${yr}`
   if (n === 0) return 'Expires today'
   if (n === 1) return 'Expires tomorrow'
@@ -117,12 +117,47 @@ registerDemo('file_redundancies', () => [
 
 const blank = (): Partial<Rec> => ({ name: '', category: 'other', issuer: '', details: '', location: '', link: '', login_hint: '', expires_on: null, renews: false, notes: '', pinned: false })
 const clean = (s: string | null | undefined) => (s ?? '').trim() || null
-const looksSecret = (s: string) => /\b\d{3}-\d{2}-\d{4}\b|password\s*[:=]|pwd\s*[:=]/i.test(s)
+const luhnValid = (digits: string) => {
+  if (!/^\d{13,19}$/.test(digits)) return false
+  let sum = 0
+  let alt = false
+  for (let i = digits.length - 1; i >= 0; i--) {
+    let n = digits.charCodeAt(i) - 48
+    if (alt) {
+      n *= 2
+      if (n > 9) n -= 9
+    }
+    sum += n
+    alt = !alt
+  }
+  return sum % 10 === 0
+}
+const looksSecret = (s: string) => {
+  if (/\b\d{3}-\d{2}-\d{4}\b/.test(s)) return true
+  if (/\b(?:password|pwd)\s*[:=]/i.test(s)) return true
+  if (/-----BEGIN (?:[A-Z0-9 ]+ )?PRIVATE KEY-----/.test(s)) return true
+  if (/-----BEGIN PGP PRIVATE KEY BLOCK-----/.test(s)) return true
+  if (/\b(?:sk-[A-Za-z0-9_-]{12,}|AIza[A-Za-z0-9_-]{20,}|AKfycb[A-Za-z0-9_-]{16,}|gh[pousr]_[A-Za-z0-9]{20,})\b/.test(s)) return true
+  const cardMatches = s.match(/\b(?:\d[ -]*?){13,19}\b/g)
+  if (cardMatches) {
+    for (const m of cardMatches) {
+      const digits = m.replace(/\D/g, '')
+      if (luhnValid(digits)) return true
+    }
+  }
+  return false
+}
 
 export function RecordEditor({ rec, onClose }: { rec: Rec | Partial<Rec> | null; onClose: () => void }) {
   const [f, setF] = useState<Partial<Rec>>(blank())
   const [pickDrive, setPickDrive] = useState(false)
-  useEffect(() => { if (rec) setF({ ...blank(), ...rec }) }, [rec])
+  const [confirmDelete, setConfirmDelete] = useState(false)
+  useEffect(() => {
+    if (rec) {
+      setF({ ...blank(), ...rec })
+      setConfirmDelete(false)
+    }
+  }, [rec])
   const isNew = !rec || !('id' in rec) || !rec.id
   const set = (k: keyof Rec, v: unknown) => setF({ ...f, [k]: v })
   const text = (k: keyof Rec, label: string, ph = '', type = 'text') => (
@@ -132,7 +167,7 @@ export function RecordEditor({ rec, onClose }: { rec: Rec | Partial<Rec> | null;
     const name = f.name?.trim()
     if (!name) { toast('Give it a name', 'error'); return }
     const all = `${f.details ?? ''} ${f.notes ?? ''} ${f.login_hint ?? ''}`
-    if (looksSecret(all)) { toast('That looks like an SSN or a password. Leave those out.', 'error'); return }
+    if (looksSecret(all)) { toast('That looks like a secret (SSN, card number, API key, private key, or password). Leave those out.', 'error'); return }
     let link = clean(f.link)
     if (link && !/^https:\/\//i.test(link)) { if (/^http:\/\//i.test(link) || /\s/.test(link)) { toast('Links need to start with https://', 'error'); return } link = `https://${link}` }
     const row = { name, category: f.category || 'other', issuer: clean(f.issuer), details: clean(f.details), location: clean(f.location), link, login_hint: clean(f.login_hint), expires_on: f.expires_on || null, renews: !!f.renews, notes: clean(f.notes), pinned: !!f.pinned, asset_id: f.asset_id ?? null }
@@ -140,8 +175,10 @@ export function RecordEditor({ rec, onClose }: { rec: Rec | Partial<Rec> | null;
     try { if (isNew) await addRow('records', row); else await patchRow('records', (rec as Rec).id, row); toast('Saved') } catch { /* toast shown */ }
   }
   async function del() {
-    if (isNew || !confirm(`Delete “${(rec as Rec).name}”?`)) return
-    onClose(); await dropRow('records', (rec as Rec).id).catch(() => {})
+    if (isNew) return
+    setConfirmDelete(false)
+    onClose()
+    await dropRow('records', (rec as Rec).id).catch(() => {})
   }
   return (
     <>
@@ -169,7 +206,16 @@ export function RecordEditor({ rec, onClose }: { rec: Rec | Partial<Rec> | null;
         <label class="field"><span>Notes</span><textarea class="input" rows={2} value={f.notes ?? ''} onInput={(e) => set('notes', (e.target as HTMLTextAreaElement).value)} /></label>
         <div class="row between" style="margin:0 2px 16px"><span>Pin to top</span><Switch label="Pin" on={!!f.pinned} onChange={(v) => set('pinned', v)} /></div>
         <button class="btn primary block" onClick={save}>Save</button>
-        {!isNew && <button class="btn ghost danger block" style="margin-top:8px" onClick={del}><Icon name="trash" size={18} /> Delete</button>}
+        {!isNew && !confirmDelete && <button type="button" class="btn ghost danger block" style="margin-top:8px" onClick={() => setConfirmDelete(true)}><Icon name="trash" size={18} /> Delete</button>}
+        {!isNew && confirmDelete && (
+          <div class="card" style="margin-top:10px;padding:12px;border-color:var(--danger)">
+            <p class="small" style="margin:0 0 10px">Delete “{(rec as Rec).name}”?</p>
+            <div class="row" style="gap:8px;justify-content:flex-end">
+              <button type="button" class="btn ghost sm" onClick={() => setConfirmDelete(false)}>Cancel</button>
+              <button type="button" class="btn primary sm" style="background:var(--danger);color:var(--on-accent)" onClick={del}>Delete</button>
+            </div>
+          </div>
+        )}
       </Sheet>
       <DriveFilePickerSheet
         open={pickDrive}
@@ -384,7 +430,7 @@ function RedundanciesSheet({
   const renderRow = (f: FileRedundancy, isPending: boolean) => (
     <div class="dup-card" key={f.id}>
       <div class="row between" style="gap:8px;margin-bottom:8px">
-        <span class="rec-cat-pill" style={`--c:${isPending ? 'var(--gold)' : 'var(--mint)'}`}>
+        <span class="rec-cat-pill" style={`--c:${isPending ? 'var(--gold-text)' : 'var(--mint)'}`}>
           {isPending ? 'Pending review' : f.status === 'kept_both' ? 'Kept both' : 'Reviewed'}
         </span>
         {f.category && <span class="faint tiny">{f.category}</span>}

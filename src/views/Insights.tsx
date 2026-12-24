@@ -89,21 +89,21 @@ export function Insights({ hub }: { hub?: Hub }) {
               min={1}
               max={10}
               series={[
-                { label: 'Mood', color: '#ff8cc8', values: mood },
-                { label: 'Energy', color: '#ffd66b', values: energy },
-                { label: 'Focus', color: '#7ee3c2', values: focus },
-                { label: 'Stress', color: '#8fc4ff', values: anx },
+                { label: 'Mood', color: 'var(--chart-4)', values: mood },
+                { label: 'Energy', color: 'var(--chart-1)', values: energy },
+                { label: 'Focus', color: 'var(--chart-3)', values: focus },
+                { label: 'Stress', color: 'var(--chart-2)', values: anx },
               ]}
             />
             <div class="legend">
-              <span><i class="dot" style="background:#ff8cc8" /> Mood</span>
-              <span><i class="dot" style="background:#ffd66b" /> Energy</span>
-              <span><i class="dot" style="background:#7ee3c2" /> Focus</span>
-              <span><i class="dot" style="background:#8fc4ff" /> Anxiety</span>
+              <span><i class="dot" style="background:var(--chart-4)" /> Mood</span>
+              <span><i class="dot" style="background:var(--chart-1)" /> Energy</span>
+              <span><i class="dot" style="background:var(--chart-3)" /> Focus</span>
+              <span><i class="dot" style="background:var(--chart-2)" /> Stress</span>
             </div>
           </Card>
           <Card title="Sleep" icon="moon" accent="var(--sky)">
-            <BarChart days={days} values={sleep} color="#8fc4ff" target={k('sleep_hours')?.target ?? 8} />
+            <BarChart days={days} values={sleep} color="var(--chart-2)" target={k('sleep_hours')?.target ?? 8} />
           </Card>
           <Card title="What goes with what" icon="sparkle" accent="var(--teal)">
             {findings.length ? (
@@ -154,7 +154,7 @@ function Reviews() {
     <Card title="Weekly reviews" icon="review" accent="var(--lilac)" action={<a class="link" href="#/review">This week’s</a>}>
       {asc.length > 1 && (
         <>
-          <BarChart days={asc.map((r) => r.week_start)} values={asc.map((r) => r.rating)} color="#cdb9ff" target={7} />
+          <BarChart days={asc.map((r) => r.week_start)} values={asc.map((r) => r.rating)} color="var(--chart-1)" target={7} />
           <p class="faint tiny" style="margin:4px 0 10px">
             How each week felt, out of 10.
           </p>

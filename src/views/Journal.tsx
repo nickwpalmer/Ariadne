@@ -1,8 +1,9 @@
-import { useEffect, useState } from 'preact/hooks'
+import { useEffect, useRef, useState } from 'preact/hooks'
 import { useStore, toast, areaById, getState } from '../lib/store'
 import { insert, update, remove, restore } from '../lib/db'
-import { fmtDay, dayKey, fmtTime } from '../lib/dates'
-import type { JournalEntry } from '../lib/types'
+import { fetchJournalDocInfo } from '../lib/drive'
+import { fmtDay, dayKey, detroitYear, fmtTime } from '../lib/dates'
+import type { JournalDocInfo, JournalEntry } from '../lib/types'
 import { Icon } from '../ui/icons'
 import { Sheet, ScalePicker, PageHead } from '../ui/kit'
 
@@ -28,6 +29,12 @@ export function JournalEditor({ open, entry, onClose }: { open: boolean; entry: 
   const [f, setF] = useState<Partial<JournalEntry>>({})
   const [prompt, setPrompt] = useState('')
   const [hadDraft, setHadDraft] = useState(false)
+  const [confirmDiscard, setConfirmDiscard] = useState(false)
+  const initialRef = useRef<string>('')
+
+  const snap = (e: Partial<JournalEntry>) =>
+    JSON.stringify({ title: e.title ?? null, body: e.body ?? '', mood: e.mood ?? null, area_id: e.area_id ?? null })
+
   useEffect(() => {
     if (!open) return
     let draft: Partial<JournalEntry> | null = null
@@ -38,14 +45,24 @@ export function JournalEditor({ open, entry, onClose }: { open: boolean; entry: 
         /* none */
       }
     }
-    setF(entry ? { ...entry } : draft ?? { body: '', title: null, mood: null, area_id: null })
+    const init = entry ? { ...entry } : draft ?? { body: '', title: null, mood: null, area_id: null }
+    setF(init)
+    initialRef.current = snap(init)
+    setConfirmDiscard(false)
     setHadDraft(!!draft)
     setPrompt(PROMPTS[Math.floor(Math.random() * PROMPTS.length)])
-  }, [open])
+  }, [open, entry?.id])
 
   function dismiss() {
+    if (entry) {
+      if (snap(f) !== initialRef.current) {
+        setConfirmDiscard(true)
+        return
+      }
+      onClose()
+      return
+    }
     onClose()
-    if (entry) return
     const has = f.body?.trim() || f.title
     try {
       if (has) {
@@ -67,6 +84,7 @@ export function JournalEditor({ open, entry, onClose }: { open: boolean; entry: 
   }
   async function save() {
     const body = f.body?.trim() ?? ''
+    setConfirmDiscard(false)
     onClose()
     if (!entry)
       try {
@@ -76,21 +94,64 @@ export function JournalEditor({ open, entry, onClose }: { open: boolean; entry: 
       }
     if (!body) return
     try {
-      if (entry) await update('journal_entries', entry.id, { title: f.title || null, body, mood: f.mood ?? null, area_id: f.area_id ?? null })
-      else await insert('journal_entries', { title: f.title || null, body, mood: f.mood ?? null, area_id: f.area_id ?? null, tags: [], author: 'nick', occurred_at: new Date().toISOString() })
-      toast('Saved')
+      if (entry) {
+        await update('journal_entries', entry.id, { title: f.title || null, body, mood: f.mood ?? null, area_id: f.area_id ?? null })
+        toast('Saved')
+      } else {
+        const res = (await insert('journal_entries', {
+          title: f.title || null,
+          body,
+          mood: f.mood ?? null,
+          area_id: f.area_id ?? null,
+          tags: [],
+          author: 'nick',
+          occurred_at: new Date().toISOString(),
+        })) as { doc_synced?: boolean; doc_error?: string }
+        if (res?.doc_synced === false) {
+          toast(`Saved, but Doc sync failed${res.doc_error ? `: ${res.doc_error}` : ''}`, 'error')
+        } else {
+          toast('Saved')
+        }
+      }
     } catch {
-      /* shown */
+      /* error toast shown by db.ts */
     }
   }
   async function del() {
     const row = getState().journal.find((j) => j.id === entry!.id)
     onClose()
-    await remove('journal_entries', entry!.id).catch(() => {})
-    if (row) toast('Entry deleted', () => restore('journal_entries', row as never))
+    try {
+      await remove('journal_entries', entry!.id)
+      if (row) toast('Entry deleted', () => restore('journal_entries', row as never))
+    } catch {
+      /* error toast shown by db.ts */
+    }
   }
   return (
     <Sheet open={open} onClose={dismiss} wide title={entry ? 'Edit entry' : 'New entry'} threadFlourish>
+      {confirmDiscard && (
+        <div class="alert-banner" role="alert" style="flex-direction:column;align-items:stretch;gap:8px;margin-top:0">
+          <div class="small w6">You have unsaved edits to this entry.</div>
+          <div class="row wrap" style="gap:8px">
+            <button type="button" class="btn primary sm" onClick={save}>
+              Save changes
+            </button>
+            <button
+              type="button"
+              class="btn sm"
+              onClick={() => {
+                setConfirmDiscard(false)
+                onClose()
+              }}
+            >
+              Discard
+            </button>
+            <button type="button" class="btn ghost sm" onClick={() => setConfirmDiscard(false)}>
+              Keep editing
+            </button>
+          </div>
+        </div>
+      )}
       {!entry && hadDraft && (
         <div class="row between small" style="margin:-4px 0 8px">
           <span class="faint">Picked up your draft</span>
@@ -99,21 +160,33 @@ export function JournalEditor({ open, entry, onClose }: { open: boolean; entry: 
           </button>
         </div>
       )}
-      <input class="input title bare" placeholder="Title (optional)" value={f.title ?? ''} onInput={(e) => setF({ ...f, title: (e.target as HTMLInputElement).value || null })} />
+      <input
+        class="input title bare"
+        aria-label="Entry title"
+        placeholder="Title (optional)"
+        value={f.title ?? ''}
+        onInput={(e) => setF({ ...f, title: (e.target as HTMLInputElement).value || null })}
+      />
       {!entry && !f.body && (
         <button type="button" class="faint small" style="margin:4px 2px 10px;text-align:left" onClick={() => setPrompt(PROMPTS[(PROMPTS.indexOf(prompt) + 1) % PROMPTS.length])}>
           {prompt} <span style="color:var(--lilac)">another</span>
         </button>
       )}
       {entry && isAi(entry) && <p class="by-ai-note small">Gemini wrote this summary from your notes. Edit anything that’s off.</p>}
-      <textarea class="input tall" placeholder="Write freely…" value={f.body ?? ''} onInput={(e) => setF({ ...f, body: (e.target as HTMLTextAreaElement).value })} />
+      <textarea
+        class="input tall"
+        aria-label="Journal entry"
+        placeholder="Write freely…"
+        value={f.body ?? ''}
+        onInput={(e) => setF({ ...f, body: (e.target as HTMLTextAreaElement).value })}
+      />
       <div class="field" style="margin-top:14px">
         <span>Mood (optional)</span>
         <ScalePicker value={f.mood ?? null} onChange={(v) => setF({ ...f, mood: f.mood === v ? null : v })} />
       </div>
       <div class="chips" style="margin-bottom:16px">
         {areas.map((a) => (
-          <button type="button" class={`chip ${f.area_id === a.id ? 'on' : ''}`} style={`--c:${a.color}`} onClick={() => setF({ ...f, area_id: f.area_id === a.id ? null : a.id })}>
+          <button key={a.id} type="button" class={`chip ${f.area_id === a.id ? 'on' : ''}`} style={`--c:${a.color}`} onClick={() => setF({ ...f, area_id: f.area_id === a.id ? null : a.id })}>
             <i class="dot" style={`background:${a.color}`} />
             {a.name}
           </button>
@@ -131,9 +204,6 @@ export function JournalEditor({ open, entry, onClose }: { open: boolean; entry: 
   )
 }
 
-import { fetchJournalDocInfo } from '../lib/drive'
-import type { JournalDocInfo } from '../lib/types'
-
 export function Journal() {
   const items = useStore((s) => [...s.journal].sort((a, b) => b.occurred_at.localeCompare(a.occurred_at)))
   const areas = useStore((s) => s.areas.filter((a) => !a.archived))
@@ -150,7 +220,7 @@ export function Journal() {
     fetchJournalDocInfo().then(setDocInfo).catch(() => {})
   }, [])
 
-  const currentYear = docInfo?.year ?? drive?.journal_year ?? new Date().getFullYear()
+  const currentYear = docInfo?.year ?? drive?.journal_year ?? detroitYear()
   const docUrl = docInfo?.url ?? drive?.journal_url ?? null
   const both = items.some(isAi) && items.some((j) => !isAi(j))
   const shown = items
@@ -195,7 +265,7 @@ export function Journal() {
           {both && (
             <div class="chips" style="margin-bottom:6px">
               {([['all', 'All'], ['nick', 'Mine'], ['ai', 'Gemini’s summaries']] as const).map(([k, l]) => (
-                <button type="button" class={`chip ${who === k ? 'on' : ''}`} onClick={() => setWho(k)}>
+                <button key={k} type="button" class={`chip ${who === k ? 'on' : ''}`} onClick={() => setWho(k)}>
                   {l}
                 </button>
               ))}
@@ -209,13 +279,22 @@ export function Journal() {
               Low mood ≤4
             </button>
             {areas.map((ar) => (
-              <button type="button" class={`chip small ${areaId === ar.id ? 'on' : ''}`} style={`--c:${ar.color}`} onClick={() => setAreaId(areaId === ar.id ? null : ar.id)}>
+              <button key={ar.id} type="button" class={`chip small ${areaId === ar.id ? 'on' : ''}`} style={`--c:${ar.color}`} onClick={() => setAreaId(areaId === ar.id ? null : ar.id)}>
                 <i class="dot" style={`background:${ar.color}`} />
                 {ar.name}
               </button>
             ))}
           </div>
-          {items.length > 4 && <input class="input" style="margin-bottom:8px" placeholder="Search entries" value={q} onInput={(e) => setQ((e.target as HTMLInputElement).value)} />}
+          {items.length > 4 && (
+            <input
+              class="input"
+              aria-label="Search journal entries"
+              style="margin-bottom:8px"
+              placeholder="Search entries"
+              value={q}
+              onInput={(e) => setQ((e.target as HTMLInputElement).value)}
+            />
+          )}
           {shown.length === 0 ? (
             <p class="empty">{q || who !== 'all' || areaId || moodF !== 'all' ? 'No entries match.' : 'Your entries will live here.'}</p>
           ) : (
@@ -224,7 +303,13 @@ export function Journal() {
               const ai = isAi(j)
               const t = ai ? cleanTitle(j) : j.title
               return (
-                <div class={`entry ${ai ? 'by-ai' : 'by-me'}`} onClick={() => setEdit({ open: true, entry: j })}>
+                <button
+                  key={j.id}
+                  type="button"
+                  class={`entry ${ai ? 'by-ai' : 'by-me'}`}
+                  style="width:100%;text-align:left;display:block"
+                  onClick={() => setEdit({ open: true, entry: j })}
+                >
                   {ai && (
                     <span class="e-badge">
                       <Icon name="sparkle" size={12} /> Gemini’s summary
@@ -237,7 +322,7 @@ export function Journal() {
                     {j.mood ? ` · mood ${j.mood}` : ''}
                     {a ? ` · ${a.name}` : ''}
                   </div>
-                </div>
+                </button>
               )
             })
           )}
@@ -248,7 +333,7 @@ export function Journal() {
               <h2>From night check-ins</h2>
             </div>
             {reflections.map((c) => (
-              <div class="entry" style="cursor:default">
+              <div key={c.id ?? c.day} class="entry" style="cursor:default">
                 {c.win && <div class="e-title">Win: {c.win}</div>}
                 {c.reflection && <div class="e-body">{c.reflection}</div>}
                 {c.lesson && <div class="e-body">Lesson: {c.lesson}</div>}

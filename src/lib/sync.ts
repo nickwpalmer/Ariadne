@@ -53,7 +53,7 @@ export async function sourceTimes(): Promise<Times> {
 }
 
 /** Ask Apps Script to pull the latest nights from Ultrahuman, then refreshes. */
-export async function syncRing(): Promise<[SyncState, string]> {
+export async function syncRing(skipBootstrap = false): Promise<[SyncState, string]> {
   if (getState().demo) return ['ok', 'Last night is in']
   try {
     const data = await gasCall<{
@@ -64,7 +64,8 @@ export async function syncRing(): Promise<[SyncState, string]> {
       days?: { note?: string }[]
     }>('sync_ring')
     if (data?.setup) return ['off', 'Needs ULTRAHUMAN_TOKEN in Apps Script.']
-    await Promise.all([loadRows('ring_days', true), bootstrap(true)])
+    if (skipBootstrap) await loadRows('ring_days', true)
+    else await Promise.all([loadRows('ring_days', true), bootstrap(true)])
     const t = await sourceTimes()
     if (!t.ringDay) {
       const note =
@@ -76,13 +77,14 @@ export async function syncRing(): Promise<[SyncState, string]> {
     return behind <= 0
       ? ['ok', 'Last night is in']
       : ['warn', `Newest night is ${fmtShort(t.ringDay)}. Open the Ultrahuman app so the ring uploads.`]
-  } catch {
-    return ['fail', 'Couldn’t reach the ring sync']
+  } catch (e) {
+    const msg = String((e as Error)?.message ?? '')
+    return ['fail', /busy/i.test(msg) ? 'Backend busy — retry shortly' : 'Couldn’t reach the ring sync']
   }
 }
 
 /** Sync active tasks two-way with Google Tasks ("Ariadne" list for phone widgets). */
-export async function syncGoogleTasks(): Promise<[SyncState, string]> {
+export async function syncGoogleTasks(skipBootstrap = false): Promise<[SyncState, string]> {
   if (getState().demo) return ['ok', 'Synced to Ariadne list']
   try {
     const data = await gasCall<{
@@ -94,19 +96,20 @@ export async function syncGoogleTasks(): Promise<[SyncState, string]> {
       error?: string
     }>('sync_tasks')
     if (data?.setup) return ['warn', 'Run setupAutoSync() in Apps Script to authorize Google Tasks']
-    if ((data?.completed ?? 0) > 0 || (data?.imported ?? 0) > 0) await bootstrap(true)
+    if (!skipBootstrap && ((data?.completed ?? 0) > 0 || (data?.imported ?? 0) > 0)) await bootstrap(true)
     const parts = [
       data?.pushed ? `${data.pushed} pushed` : '',
       data?.completed ? `${data.completed} completed` : '',
       data?.imported ? `${data.imported} imported` : '',
     ].filter(Boolean)
     return ['ok', parts.length ? parts.join(' · ') : 'Up to date']
-  } catch {
-    return ['fail', 'Couldn’t sync Google Tasks']
+  } catch (e) {
+    const msg = String((e as Error)?.message ?? '')
+    return ['fail', /busy/i.test(msg) ? 'Backend busy — retry shortly' : 'Couldn’t sync Google Tasks']
   }
 }
 
-/** Pull everything fresh. Quiet runs (on resume, every few minutes) show nothing. */
+/** Pull everything fresh sequentially to avoid Apps Script LockService contention. */
 export function syncAll(quiet = false) {
   if (running) return running
   if (!quiet) {
@@ -123,27 +126,41 @@ export function syncAll(quiet = false) {
       if (!quiet) put(key, 'fail', 'Couldn’t reach it')
     }
   }
-  running = Promise.all([
-    step('data', async () => {
-      if (!demo) {
-        const sent = await flushQueue().catch(() => 0)
+  running = (async () => {
+    if (demo) {
+      await step('data', async () => ['ok', 'Up to date'])
+      await step('tasks', () => syncGoogleTasks(true))
+      await step('app', async () => ['ok', 'Latest version'])
+      await step('ring', () => syncRing(true))
+      return
+    }
+    let sent = 0
+    if (!quiet) {
+      // Run app update check locally alongside serialized backend steps.
+      const appCheck = step('app', async () => {
+        const u = await checkAppUpdate()
+        if (u === 'new') {
+          setTimeout(applyUpdateSoon, 2500)
+          return ['ok', 'New version found. Reloading…']
+        }
+        return ['ok', 'Latest version']
+      })
+      sent = await flushQueue(true).catch(() => 0)
+      await step('tasks', () => syncGoogleTasks(true))
+      await step('ring', () => syncRing(true))
+      await step('data', async () => {
         await Promise.all([bootstrap(true), reloadAll()])
         return ['ok', sent ? `Up to date · flushed ${sent} queued` : 'Up to date']
-      }
-      return ['ok', 'Up to date']
-    }),
-    step('tasks', syncGoogleTasks),
-    step('app', async () => {
-      if (demo) return ['ok', 'Latest version']
-      const u = await checkAppUpdate()
-      if (u === 'new') {
-        setTimeout(applyUpdateSoon, 2500)
-        return ['ok', 'New version found. Reloading…']
-      }
-      return ['ok', 'Latest version']
-    }),
-    step('ring', syncRing),
-  ])
+      })
+      await appCheck
+    } else {
+      await step('data', async () => {
+        sent = await flushQueue().catch(() => 0)
+        await Promise.all([bootstrap(true), reloadAll()])
+        return ['ok', sent ? `Up to date · flushed ${sent} queued` : 'Up to date']
+      })
+    }
+  })()
     .then(() => {
       if (quiet) return
       const s = getState().synced_at

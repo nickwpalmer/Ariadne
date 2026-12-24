@@ -41,7 +41,7 @@ export function nextCommuteAlert(
   const { e, ms, role } = nextEv
   const legKind = role === 'classes' ? 'classes' : role === 'work' ? 'work' : 'other'
   const fallbackSchool: CommuteLeg = {
-    destination: prefs.commute.schoolAddr || 'Wayne State University, Detroit, MI 48202',
+    destination: prefs.commute.schoolAddr || '',
     base_min: prefs.commute.school || 45,
     weather_extra_min: 0,
     buffer_min: prefs.commute.bufferMin ?? 8,
@@ -51,7 +51,7 @@ export function nextCommuteAlert(
     distance_mi: null,
   }
   const fallbackWork: CommuteLeg = {
-    destination: prefs.commute.workAddr || 'Prime IV Hydration & Wellness, Shelby Township, MI',
+    destination: prefs.commute.workAddr || '',
     base_min: prefs.commute.work || 40,
     weather_extra_min: 0,
     buffer_min: Math.min(5, prefs.commute.bufferMin ?? 5),
@@ -78,7 +78,7 @@ export function nextCommuteAlert(
     }
   }
 
-  if (leg.total_min <= 0) return null
+  if (leg.total_min <= 0 || (!e.location && !leg.destination)) return null
   const leaveMs = ms - leg.total_min * 60e3
   const minsUntilLeave = Math.round((leaveMs - nowMs) / 60e3)
   const leaveAtIso = new Date(leaveMs).toISOString()
