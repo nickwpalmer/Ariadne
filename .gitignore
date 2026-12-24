@@ -5,3 +5,5 @@ dist
 .clasprc.json
 *.clasprc.json
 
+.clasp.json
+gas/.clasp.json

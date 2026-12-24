@@ -1,0 +1,81 @@
+name: Deploy Apps Script
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'gas/**'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: gas-deploy
+  cancel-in-progress: false
+
+jobs:
+  deploy-gas:
+    runs-on: ubuntu-latest
+    env:
+      HAS_CLASPRC: ${{ secrets.CLASPRC_JSON != '' }}
+      HAS_SCRIPT_ID: ${{ secrets.GAS_SCRIPT_ID != '' }}
+    steps:
+      - name: Check clasp secrets
+        id: check
+        run: |
+          if [ "$HAS_CLASPRC" != "true" ] || [ "$HAS_SCRIPT_ID" != "true" ]; then
+            echo "ready=false" >> "$GITHUB_OUTPUT"
+            if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
+              echo "::error::Missing CLASPRC_JSON and/or GAS_SCRIPT_ID repository secrets. Run 'npm run gas:setup' on your Mac to configure them."
+              exit 1
+            fi
+            echo "::notice::Apps Script auto-deploy skipped (CLASPRC_JSON / GAS_SCRIPT_ID secrets not set yet). Run 'npm run gas:setup' on your Mac once to enable automatic backend deploys."
+            exit 0
+          fi
+          echo "ready=true" >> "$GITHUB_OUTPUT"
+
+      - uses: actions/checkout@v4
+        if: steps.check.outputs.ready == 'true'
+
+      - uses: actions/setup-node@v4
+        if: steps.check.outputs.ready == 'true'
+        with:
+          node-version: 22
+
+      - name: Install clasp
+        if: steps.check.outputs.ready == 'true'
+        run: npm install --global @google/clasp@2.4.2
+
+      - name: Write clasp credentials and script config
+        if: steps.check.outputs.ready == 'true'
+        env:
+          CLASPRC_JSON: ${{ secrets.CLASPRC_JSON }}
+          GAS_SCRIPT_ID: ${{ secrets.GAS_SCRIPT_ID }}
+        run: |
+          printf '%s' "$CLASPRC_JSON" > "$HOME/.clasprc.json"
+          chmod 600 "$HOME/.clasprc.json"
+          jq -n --arg id "$GAS_SCRIPT_ID" '{scriptId: $id, rootDir: "."}' > gas/.clasp.json
+
+      - name: Push gas/ to Google Apps Script
+        if: steps.check.outputs.ready == 'true'
+        working-directory: gas
+        run: clasp push --force
+
+      - name: Update live Web App deployment
+        if: steps.check.outputs.ready == 'true'
+        working-directory: gas
+        env:
+          GAS_DEPLOYMENT_ID: ${{ secrets.GAS_DEPLOYMENT_ID }}
+        run: |
+          if [ -n "$GAS_DEPLOYMENT_ID" ]; then
+            SHORT_SHA="${GITHUB_SHA::7}"
+            clasp deploy -i "$GAS_DEPLOYMENT_ID" -d "GitHub Actions (${SHORT_SHA})"
+            echo "Updated live Web App deployment successfully."
+          else
+            echo "::notice::Pushed Code.js to Apps Script, but GAS_DEPLOYMENT_ID secret is not set — skipping live Web App redeployment."
+          fi
+
+      - name: Clean up credentials
+        if: always()
+        run: rm -f "$HOME/.clasprc.json" gas/.clasp.json

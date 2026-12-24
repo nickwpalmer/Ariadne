@@ -6,7 +6,9 @@
   "scripts": {
     "dev": "vite",
     "build": "tsc --noEmit && vite build",
-    "preview": "vite preview"
+    "preview": "vite preview",
+    "gas:setup": "bash scripts/gas-setup.sh",
+    "gas:push": "npx --yes @google/clasp@2.4.2 -P gas push --force"
   },
   "dependencies": {
     "preact": "10.29.8"
