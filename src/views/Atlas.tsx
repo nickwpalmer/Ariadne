@@ -123,7 +123,7 @@ function FolderInspectorSheet({
     try {
       const res = await uploadDriveFile(folderRef.id, file)
       haptic('success')
-      toast(`Uploaded “${res.file.name}”${res.index_updated ? ' · Index refreshed' : ''}`)
+      toast(`Uploaded “${res.file.name}”`)
       reload(folderRef.id)
       onMutated()
     } catch (er) {
@@ -140,7 +140,7 @@ function FolderInspectorSheet({
     try {
       const res = await createDriveDoc(folderRef.id, docTitle.trim(), docBody)
       haptic('success')
-      toast(`Created “${res.file.name}”${res.index_updated ? ' · Index refreshed' : ''}`)
+      toast(`Created “${res.file.name}”`)
       setDocTitle('')
       setDocBody('')
       setCreatingDoc(false)
@@ -159,7 +159,7 @@ function FolderInspectorSheet({
     try {
       const res = await moveDriveFile(movingFile.id, moveTargetId)
       haptic('success')
-      toast(`Filed to ${res.file.path || 'folder'} · Index refreshed`)
+      toast(`Moved to ${res.file.path || 'folder'}`)
       setMovingFile(null)
       reload(folderRef.id)
       onMutated()
@@ -230,7 +230,7 @@ function FolderInspectorSheet({
               </label>
               <div class="row" style="gap:8px">
                 <button type="submit" class="btn sm primary" disabled={busy || !docTitle.trim()}>
-                  {busy ? 'Creating…' : 'Create & index'}
+                  {busy ? 'Creating…' : 'Create'}
                 </button>
                 <button type="button" class="btn sm ghost" onClick={() => setCreatingDoc(false)}>
                   Cancel
@@ -242,7 +242,6 @@ function FolderInspectorSheet({
           {movingFile && (
             <div class="atlas-subpanel">
               <div class="small w6" style="margin-bottom:6px">Move “{movingFile.name}”</div>
-              <p class="faint tiny" style="margin:0 0 8px">Moves inside Ariadne only. Index stays in sync.</p>
               <label class="field">
                 <span>Destination folder</span>
                 <select
@@ -260,7 +259,7 @@ function FolderInspectorSheet({
               </label>
               <div class="row" style="gap:8px">
                 <button type="button" class="btn sm primary" disabled={!moveTargetId || busy} onClick={handleMove}>
-                  {busy ? 'Moving…' : 'Move & re-index'}
+                  {busy ? 'Moving…' : 'Move'}
                 </button>
                 <button type="button" class="btn sm ghost" onClick={() => setMovingFile(null)}>
                   Cancel
@@ -309,7 +308,7 @@ function FolderInspectorSheet({
               <div>
                 <div class="rec-detail-k" style="margin-bottom:6px">Files ({listing.files.length})</div>
                 {listing.files.length === 0 ? (
-                  <p class="faint small">No files directly in this folder yet. Upload a PDF/photo or create a Doc above.</p>
+                  <p class="faint small">No files in this folder.</p>
                 ) : (
                   <div class="atlas-flist">
                     {listing.files.map((f) => {
@@ -360,10 +359,6 @@ function FolderInspectorSheet({
               </div>
             </>
           ) : null}
-
-          <p class="faint tiny" style="margin-top:14px">
-            Uploads (≤ 8 MB), new Docs, and moves keep the index in sync. Files are never auto-deleted.
-          </p>
         </div>
       )}
     </Sheet>
@@ -845,7 +840,6 @@ export function Atlas({ hub }: { hub?: Hub }) {
   }
 
   const inboxCount = data?.inbox_files.length ?? drive?.inbox_count ?? 0
-  const indexUpdated = data?.index?.updated_at ?? drive?.index_updated_at ?? null
 
   return (
     <div class="atlas-v5">
@@ -866,7 +860,7 @@ export function Atlas({ hub }: { hub?: Hub }) {
             <button type="button" class="btn primary sm" onClick={() => openLeafInspector()} disabled={!activeLeaf}>
               <Icon name="plus" size={14} /> Upload
             </button>
-            <button type="button" class="icon-btn sm" onClick={openIndexViewer} title="System Index" aria-label="System Index">
+            <button type="button" class="icon-btn sm" onClick={openIndexViewer} title="Archive index" aria-label="Archive index">
               <Icon name="note" size={16} />
             </button>
             {data?.tree.url && (
@@ -1035,19 +1029,7 @@ export function Atlas({ hub }: { hub?: Hub }) {
 
       {/* Minimal footer utility links */}
       {data && (
-        <div class="row wrap between" style="gap:8px;padding:0 4px">
-          <div class="row wrap" style="gap:6px">
-            <button
-              type="button"
-              class="btn ghost sm faint tiny"
-              style="text-decoration:underline;min-height:36px;padding:0 6px"
-              disabled={rebuilding}
-              onClick={handleRebuildIndex}
-            >
-              {rebuilding ? 'Rebuilding…' : 'Rebuild Index'}
-            </button>
-            {indexUpdated && <span class="faint tiny">· Index {relTime(indexUpdated)}</span>}
-          </div>
+        <div class="row between" style="gap:8px;padding:0 4px;justify-content:flex-end">
           <span class="faint tiny">{data.tree.total_folders} folders · {data.tree.total_files.toLocaleString()} files</span>
         </div>
       )}

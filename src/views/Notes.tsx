@@ -264,7 +264,6 @@ export function Notes() {
     <>
       <PageHead
         title="Notes"
-        sub="Quick notes, ideas & cited facts — long-form docs live in Ariadne / Records"
         back="#/more"
         icon="note"
         color="var(--peach)"

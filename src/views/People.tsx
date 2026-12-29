@@ -116,7 +116,7 @@ export function People() {
   const due = people.filter((p) => p.contact_every_days && (daysSince(p.last_contact) ?? 999) >= p.contact_every_days)
   return (
     <>
-      <PageHead title="People" sub="Birthdays, contacts, who to follow up with" back="#/more" icon="users" color="var(--coral)" action={<button class="icon-btn" aria-label="Add person" onClick={() => setEdit('new')}><Icon name="plus" /></button>} />
+      <PageHead title="People" back="#/more" icon="users" color="var(--coral)" action={<button class="icon-btn" aria-label="Add person" onClick={() => setEdit('new')}><Icon name="plus" /></button>} />
       <div class="grid-2">
         <div>
           {due.length > 0 && <Card title="Time to reach out" icon="heart" accent="var(--coral)">

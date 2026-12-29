@@ -118,7 +118,7 @@ export function RingDashboard() {
     return (
       <Card title="Ultrahuman Ring" icon="pulse" accent="var(--mint)" action={<SyncRing />}>
         <p class="muted small">
-          Nothing from your ring yet. Open the Ultrahuman app so the ring uploads, then tap Sync. If it keeps coming up empty, <a href="#/help/ring">Help</a> has how to reconnect it.
+          No sleep or vitals yet. Sync in the Ultrahuman app, then tap Sync, or check <a href="#/help/ring">Help</a> to reconnect.
         </p>
       </Card>
     )

@@ -285,13 +285,13 @@ export function GoogleTasksSyncButton() {
   const run = async () => {
     if (busy) return
     if (getState().demo) {
-      toast('Google Tasks “Ariadne” list synced (demo)')
+      toast('Tasks synced (demo)')
       return
     }
     setBusy(true)
     try {
       const [, msg] = await syncGoogleTasks()
-      toast(msg || 'Synced Google Tasks widget')
+      toast(msg || 'Tasks synced')
     } catch (e) {
       toast(`Tasks sync: ${(e as Error).message}`, 'error')
     } finally {
@@ -299,9 +299,9 @@ export function GoogleTasksSyncButton() {
     }
   }
   return (
-    <button type="button" class={`btn ghost sm ${busy ? 'busy' : ''}`} onClick={run} disabled={busy} title="Sync two-way with Google Tasks “Ariadne” widget list">
+    <button type="button" class={`btn ghost sm ${busy ? 'busy' : ''}`} onClick={run} disabled={busy} title="Sync tasks" aria-label="Sync tasks">
       <Icon name="history" size={14} />
-      <span>{busy ? 'Syncing…' : 'Sync widget'}</span>
+      <span>{busy ? 'Syncing…' : 'Sync'}</span>
     </button>
   )
 }

@@ -32,8 +32,9 @@
     <style>
       html[data-theme='light'], html[data-theme='light'] body { background: #f6f1e7; color: #141c2d; margin: 0; }
       html[data-theme='dark'], html[data-theme='dark'] body { background: #08101f; color: #f7f3eb; margin: 0; }
-      .skip-link { position: fixed; left: 12px; top: -100px; z-index: 200; padding: 10px 16px; border-radius: 10px; background: #ecc058; color: #091120; font-weight: 600; text-decoration: none; }
-      .skip-link:focus { top: 12px; outline: 2px solid #f7f3eb; outline-offset: 2px; }
+      .skip-link { position: fixed; left: 12px; top: calc(env(safe-area-inset-top, 0px) + 10px); z-index: 200; padding: 10px 16px; border-radius: 10px; background: #ecc058; color: #091120; font-weight: 600; text-decoration: none; }
+      .skip-link:not(:focus):not(:focus-visible) { clip-path: inset(50%); width: 1px; height: 1px; overflow: hidden; padding: 0; border: 0; opacity: 0; pointer-events: none; }
+      .skip-link:focus, .skip-link:focus-visible { outline: 2px solid #f7f3eb; outline-offset: 2px; }
     </style>
     <link rel="apple-touch-icon" href="/Ariadne/apple-touch-icon.png?v=5" />
     <title>Ariadne</title>

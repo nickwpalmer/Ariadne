@@ -9,6 +9,7 @@ import type { Area, Metric, MetricKind, MetricRole } from '../lib/types'
 import { Icon } from '../ui/icons'
 import { Sheet, Switch, PageHead } from '../ui/kit'
 import { syncAll } from '../lib/sync'
+import { relTime } from '../lib/dates'
 import { SyncStatus } from './SyncStatus'
 import { usePrefs, savePrefs, LOGOS, logoUrl, type Prefs } from '../lib/prefs'
 import { haptic, hapticsOn, setHaptics } from '../lib/haptics'
@@ -518,6 +519,8 @@ function clearLocalDrafts() {
 
 function Connections() {
   const demo = useStore((s) => s.demo)
+  const synced = useStore((s) => s.synced_at)
+  const drive = useStore((s) => s.drive)
   const [editing, setEditing] = useState(false)
   const [token, setToken] = useState(() => getGasToken())
   const [url, setUrl] = useState(() => getGasUrl())
@@ -655,8 +658,22 @@ function Connections() {
           </p>
         </div>
       </Conn>
-      <Conn name="Google Workspace" icon="layers" state={demo ? 'info' : 'ok'} sub={demo ? 'Demo — connect to link your Workspace' : 'Ariadne DB (Sheets) + Ariadne Archive (Drive) + live Google Calendar via Apps Script'} />
-      <Conn name="Gemini" icon="sparkle" state={demo ? 'info' : 'ok'} sub={demo ? 'Demo — connect to enable assistant access' : 'Reads and writes your Google Workspace data natively'} />
+      <Conn name="Google Calendar" icon="cal" state={demo ? 'info' : synced ? 'ok' : 'off'} sub={demo ? 'Demo mode' : synced ? `Refreshed ${relTime(synced)}` : 'Not refreshed yet'} />
+      <Conn
+        name="Google Drive"
+        icon="folder"
+        state={demo ? 'info' : drive?.index_updated_at ? 'ok' : drive ? 'warn' : 'off'}
+        sub={demo ? 'Demo mode' : drive ? `${drive.inbox_count} in Inbox${drive.index_updated_at ? ` · Index ${relTime(drive.index_updated_at)}` : ''}` : 'Not synced yet'}
+      >
+        {drive?.root_url ? (
+          <div class="conn-body">
+            <a class="btn ghost sm" href={drive.root_url} target="_blank" rel="noopener noreferrer">
+              <Icon name="external" size={14} /> Open Drive
+            </a>
+          </div>
+        ) : undefined}
+      </Conn>
+      <Conn name="Google Sheets" icon="layers" state={demo ? 'info' : 'ok'} sub={demo ? 'Demo mode' : 'Connected'} />
       <Conn name="GitHub Pages" icon="link" state="ok" sub="Hosts Ariadne and your Echo Show 5 bedside display">
         <div class="conn-body">
           <div class="row wrap" style="gap:8px">

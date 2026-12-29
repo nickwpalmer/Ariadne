@@ -138,9 +138,6 @@ export function TimedLogSheet({ m, day, onClose }: { m: Metric | null; day: stri
   }
   return (
     <Sheet open={!!m} onClose={onClose} title={`${m.name} at a time`}>
-      <p class="muted small" style="margin:-6px 2px 14px">
-        For when the time matters. It adds to {fmtDay(day).toLowerCase()}’s total.
-      </p>
       <div class="row">
         <label class="field grow">
           <span>{m.unit ? `Amount (${m.unit})` : 'Amount'}</span>
@@ -210,8 +207,7 @@ function SyncedTiles({ ms, day, color, onTimed }: { ms: Metric[]; day: string; c
           )
         })}
       </div>
-      <div class="row between tiny faint" style="margin-top:6px">
-        <span>From your ring</span>
+      <div class="row tiny faint" style="margin-top:6px;justify-content:flex-end">
         <button type="button" class="faint tiny" onClick={() => setEdit(!edit)}>
           {edit ? 'Done' : 'Fix a number'}
         </button>
@@ -275,7 +271,7 @@ export function DailyLog({ day }: { day: string }) {
   const slipping = metrics.filter((m) => m.role === 'habit' && consistency(dailySeries(m, logs, days)).lastTwoMissed)
   return (
     <>
-      <PageHead title="Daily log" sub="Fill it in once, whenever suits you. Add a time only if it matters." icon="sliders" color="var(--pink)" />
+      <PageHead title="Daily log" icon="sliders" color="var(--pink)" />
       <div class="daybar">
         <button type="button" class="icon-btn" aria-label="Previous day" onClick={() => go(-1)}>
           <Icon name="back" size={20} />
@@ -306,9 +302,6 @@ export function DailyLog({ day }: { day: string }) {
           <LogGroups day={day} only={['habits', 'other']} />
         </div>
       </div>
-      <p class="faint small" style="text-align:center;margin:4px 0 20px">
-        Skip anything you don’t feel like logging. If a tracker never earns its place, <a class="link" href="#/settings">turn it off</a>.
-      </p>
     </>
   )
 }

@@ -111,7 +111,7 @@ export function Reading() {
   const reading = by('reading')
   return (
     <>
-      <PageHead title="Reading" sub={reading.length ? `${reading.length} going` : 'What you’re reading'} back="#/more" icon="books" color="var(--sky)"
+      <PageHead title="Reading" sub={reading.length ? `${reading.length} reading` : undefined} back="#/more" icon="books" color="var(--sky)"
         action={<button class="btn primary sm" onClick={() => setEdit({ status: 'to_read' })}><Icon name="plus" size={16} />Add</button>} />
       {books === null ? <div class="skeleton" /> : <>
         {reading.length > 0 && <div class="book-now">{reading.map((b) => (

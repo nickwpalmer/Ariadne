@@ -172,7 +172,6 @@ export function JournalEditor({ open, entry, onClose }: { open: boolean; entry: 
           {prompt} <span style="color:var(--lilac)">another</span>
         </button>
       )}
-      {entry && isAi(entry) && <p class="by-ai-note small">Gemini wrote this summary from your notes. Edit anything that’s off.</p>}
       <textarea
         class="input tall"
         aria-label="Journal entry"
@@ -257,14 +256,13 @@ export function Journal() {
         </span>
         <span class="grow">
           <h3>Write something</h3>
-          <p class="muted small">Write a line or a page.</p>
         </span>
       </button>
       <div class="grid-2">
         <section class="card">
           {both && (
             <div class="chips" style="margin-bottom:6px">
-              {([['all', 'All'], ['nick', 'Mine'], ['ai', 'Gemini’s summaries']] as const).map(([k, l]) => (
+              {([['all', 'All'], ['nick', 'Mine'], ['ai', 'Summaries']] as const).map(([k, l]) => (
                 <button key={k} type="button" class={`chip ${who === k ? 'on' : ''}`} onClick={() => setWho(k)}>
                   {l}
                 </button>
@@ -312,7 +310,7 @@ export function Journal() {
                 >
                   {ai && (
                     <span class="e-badge">
-                      <Icon name="sparkle" size={12} /> Gemini’s summary
+                      <Icon name="sparkle" size={12} /> Summary
                     </span>
                   )}
                   {t && <div class="e-title">{t}</div>}

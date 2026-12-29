@@ -176,9 +176,8 @@ body::before {
   opacity: 0.9;
   background-image:
     linear-gradient(to right, var(--maze) 1px, transparent 1px),
-    linear-gradient(to bottom, var(--maze) 1px, transparent 1px),
-    radial-gradient(circle at 14% 8%, var(--gold-soft), transparent 48%);
-  background-size: 56px 56px, 56px 56px, 100% 100%;
+    linear-gradient(to bottom, var(--maze) 1px, transparent 1px);
+  background-size: 56px 56px, 56px 56px;
 }
 body.noscroll { overflow: hidden; }
 #app { max-width: 100vw; overflow-x: clip; position: relative; }
@@ -209,12 +208,18 @@ p { margin: 0; }
   font-weight: 700;
   text-decoration: none;
   box-shadow: var(--shadow);
-  transform: translateY(-200%);
-  transition: transform 160ms var(--ease);
+  white-space: nowrap;
 }
-.skip-link:focus,
-.skip-link:focus-visible {
-  transform: translateY(0);
+.skip-link:not(:focus):not(:focus-visible) {
+  clip-path: inset(50%);
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  margin: -1px;
+  padding: 0;
+  border: 0;
+  opacity: 0;
+  pointer-events: none;
 }
 
 /* Subtle tonal wash background */
@@ -1825,6 +1830,18 @@ details.acc.inline .acc-body { padding: 6px 14px 12px; }
 @media (min-width: 700px) and (min-height: 500px) {
   .fb-bubble { left: auto; right: 24px; bottom: 22px; }
 }
+.fb-dot {
+  position: absolute;
+  top: -2px;
+  right: -2px;
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: var(--gold);
+  border: 2px solid var(--surface);
+  box-shadow: 0 0 0 1px var(--line-2);
+  pointer-events: none;
+}
 .alert-banner {
   display: flex;
   align-items: center;
@@ -2680,5 +2697,9 @@ details.acc.inline .acc-body { padding: 6px 14px 12px; }
   }
   .fb-bubble span.hide-sm {
     display: none;
+  }
+  .fb-bubble .fb-dot {
+    top: 1px;
+    right: 1px;
   }
 }

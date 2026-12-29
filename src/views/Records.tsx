@@ -4,7 +4,7 @@ import { DriveFilePickerSheet } from './Atlas'
 import { useEffect, useState } from 'preact/hooks'
 import { useRows, addRow, patchRow, dropRow, registerDemo } from '../lib/rows'
 import { toast, useStore } from '../lib/store'
-import { daysUntil, detroitYear, fmtShort, fromKey, inDays, relTime } from '../lib/dates'
+import { daysUntil, detroitYear, fmtShort, fromKey, inDays } from '../lib/dates'
 import type { FileRedundancy } from '../lib/types'
 import { Icon } from '../ui/icons'
 import { Sheet, PageHead, Switch, haptic, type Hub } from '../ui/kit'
@@ -189,14 +189,13 @@ export function RecordEditor({ rec, onClose }: { rec: Rec | Partial<Rec> | null;
         {text('issuer', 'From', 'Insurer, university, state, employer…')}
         <label class="field"><span>Key details</span><textarea class="input" rows={3} placeholder="Plan, policy or receipt ID, what it covers, contact phone…" value={f.details ?? ''} onInput={(e) => set('details', (e.target as HTMLTextAreaElement).value)} /></label>
         <div class="row between" style="margin:2px 2px 6px">
-          <span class="small w6">Google Drive archive link</span>
+          <span class="small w6">File link</span>
           <button type="button" class="btn ghost sm" onClick={() => setPickDrive(true)}>
-            <Icon name="folder" size={14} /> Pick from Ariadne Drive
+            <Icon name="folder" size={14} /> Pick from Drive
           </button>
         </div>
-        {text('location', 'Where the file lives', 'Google Drive: Ariadne / Records / Health & Medical / Health Insurance')}
-        {text('link', 'Google Drive or portal link (optional)', 'https://drive.google.com/…', 'url')}
-        <p class="faint tiny" style="margin:-8px 2px 12px">Store records inside <b>Google Drive › Ariadne / Records</b> and pick or paste the Drive link here.</p>
+        {text('location', 'Where the file lives', 'Folder or physical location')}
+        {text('link', 'Link (optional)', 'https://drive.google.com/…', 'url')}
         {text('login_hint', 'Username / portal hint (optional)', 'Username or email, and which site or app')}
         <div class="row">
           <label class="field grow"><span>Expires (optional)</span><input class="input" type="date" value={f.expires_on ?? ''} onInput={(e) => set('expires_on', (e.target as HTMLInputElement).value || null)} /></label>
@@ -228,7 +227,7 @@ export function RecordEditor({ rec, onClose }: { rec: Rec | Partial<Rec> | null;
             location: picked.location,
             link: picked.link,
           }))
-          toast('Linked from Ariadne Drive')
+          toast('File linked')
         }}
       />
     </>
@@ -330,7 +329,7 @@ export function RecordDetailSheet({
           )}
 
           {!rec.details && !rec.location && !rec.link && !rec.login_hint && !rec.notes && (
-            <p class="faint small" style="margin:8px 0 16px">No extra details saved yet. Tap Edit to add policy IDs, location, or link a file from Ariadne Drive.</p>
+            <p class="faint small" style="margin:8px 0 16px">No details saved yet.</p>
           )}
 
           <div class="row" style="gap:8px;margin-top:18px;padding-top:14px;border-top:1px solid var(--line)">
@@ -472,9 +471,6 @@ function RedundanciesSheet({
 
   return (
     <Sheet open={open} onClose={onClose} title="File duplicates review" drawer>
-      <p class="faint small" style="margin:-4px 0 14px">
-        Copy-never-move guardrail: originals are always left untouched and never auto-deleted. Review categorized copies inside <b>Ariadne / Records</b> here.
-      </p>
       {pending.length > 0 ? (
         <div style="display:grid;gap:10px">{pending.map((f) => renderRow(f, true))}</div>
       ) : (
@@ -521,18 +517,18 @@ export function Records({ hub }: { hub?: Hub }) {
 
   return (
     <div class="rec-page">
-      <PageHead hub={hub} title="Documents" sub={attention ? `${attention} need${attention === 1 ? 's' : ''} a look` : 'IDs, insurance, permits, and direct Drive links'} back="#/more" icon="layers" color="var(--peach)"
+      <PageHead hub={hub} title="Documents" sub={attention ? `${attention} expiring soon` : undefined} back="#/more" icon="layers" color="var(--peach)"
         action={<button class="btn primary sm" onClick={() => setEdit(blank())}><Icon name="plus" size={16} />Add</button>} />
 
-      {/* Ariadne Drive Archive & Atlas quick bar */}
+      {/* Archive & Atlas quick bar */}
       <div class="vault-strip" style="margin-bottom:14px">
         <span class="m-ico" style="--c:var(--orange)"><Icon name="branch" size={16} /></span>
         <div class="grow" style="min-width:0">
-          <div class="small w6">My Drive › Ariadne / Records</div>
+          <div class="small w6">Archive</div>
           <div class="faint tiny">
             {drive
-              ? `${drive.inbox_count} in Inbox · ${drive.record_categories} categories${drive.index_updated_at ? ` · Indexed ${relTime(drive.index_updated_at)}` : ''}`
-              : 'Explore your nested archive map, upload files, or triage Inbox'}
+              ? `${drive.inbox_count} in Inbox · ${drive.record_categories} folders`
+              : 'Browse files and folders'}
           </div>
         </div>
         <div class="row wrap" style="gap:6px">
@@ -548,7 +544,7 @@ export function Records({ hub }: { hub?: Hub }) {
       </div>
 
       {rows === null ? <div class="skeleton" /> : !rows.length ? (
-        <div class="card soft"><p class="muted">Add the things you’d hate to dig for: insurance, car registration, parking pass, tax returns, W-2s, your lease. Click any card for full details or pick files from Ariadne Drive.</p></div>
+        <div class="card soft"><p class="muted">No documents yet. Add insurance, IDs, permits, or receipts.</p></div>
       ) : (
         <>
           {attention > 0 && (
@@ -603,7 +599,6 @@ export function Records({ hub }: { hub?: Hub }) {
                     : `File duplicates log (${redundancies!.length} reviewed)`}
                 </span>
               </button>
-              <span class="faint tiny">Originals stay untouched (copy-never-move)</span>
             </div>
           )}
         </>
@@ -625,7 +620,7 @@ export function Records({ hub }: { hub?: Hub }) {
 export function Things({ hub }: { hub?: Hub }) {
   return (
     <>
-      <PageHead hub={hub} title="Your things" sub="Car, apartment and what you own" back="#/more" icon="car" color="var(--sky)" />
+      <PageHead hub={hub} title="Your things" back="#/more" icon="car" color="var(--sky)" />
       <AssetsStrip />
       <div style="height:14px" />
       <Inventories />

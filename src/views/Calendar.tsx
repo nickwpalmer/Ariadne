@@ -1,6 +1,6 @@
 import { useState } from 'preact/hooks'
 import { useStore, toast } from '../lib/store'
-import { today, dayKey, addDays, fromKey, fmtTime, fmtDay, weekStart, relTime, lastNDays } from '../lib/dates'
+import { today, dayKey, addDays, fromKey, fmtTime, fmtDay, weekStart, lastNDays } from '../lib/dates'
 import { eventsOn, eventDay, calColor } from '../lib/cal'
 import { usePrefs, savePrefs, calRole, type CalRole, type Prefs } from '../lib/prefs'
 import type { CalEvent, Task } from '../lib/types'
@@ -83,7 +83,7 @@ function Layers({ p, names }: { p: Prefs; names: string[] }) {
       </div>
       <Sheet open={open} onClose={() => setOpen(false)} title="Your calendars">
         <p class="muted small" style="margin-bottom:12px">
-          Tell the app what each Google calendar is, so Work, School and the layer switches pick the right events.
+          Assign each calendar to a layer.
         </p>
         {names.map((n) => (
           <div style="padding:8px 0;border-bottom:1px solid var(--line)">
@@ -390,7 +390,7 @@ function Work({ all }: { all: CalEvent[] }) {
   if (!work.length && !wTasks.length) {
     return (
       <div class="card soft">
-        <p class="muted">No work shifts yet. Tap the sliders button above and mark which Google calendar holds your shifts.</p>
+        <p class="muted">No work shifts yet. Use the layer settings above to pick your work calendar.</p>
       </div>
     )
   }
@@ -620,7 +620,6 @@ function Free({ all }: { all: CalEvent[] }) {
 }
 
 export function Calendar({ mode: m }: { mode?: string }) {
-  const synced = useStore((s) => s.synced_at)
   const tasks = useStore((s) => s.tasks)
   const { p, all, shown } = useVisible()
   const [editEv, setEditEv] = useState<DraftCalEvent | null>(null)
@@ -639,7 +638,6 @@ export function Calendar({ mode: m }: { mode?: string }) {
         title="Calendar"
         icon="cal"
         color="var(--sky)"
-        sub={synced ? `Live from Google Calendar · refreshed ${relTime(synced)}` : 'Live from Google Calendar'}
         action={
           <button type="button" class="btn primary sm" onClick={() => setEditEv({})}>
             <Icon name="plus" size={15} stroke={2.4} /> Event
@@ -670,11 +668,6 @@ export function Calendar({ mode: m }: { mode?: string }) {
           <Free all={all} />
           <StudySuggestionsCard events={all} tasks={tasks} />
         </>
-      )}
-      {(mode === 'week' || mode === 'month') && (
-        <p class="faint small" style="text-align:center">
-          Live from Main, Classes, and Work shifts. Action items and renewal reminders live in Tasks &amp; Ariadne DB.
-        </p>
       )}
       <EventSheet event={editEv} onClose={() => setEditEv(null)} />
     </>

@@ -370,7 +370,7 @@ export function QueuePill() {
       type="button"
       class={`sync-pill ${status}`}
       onClick={() => import('../lib/queue').then((m) => m.flushQueue())}
-      title={count > 0 ? `${count} pending change${count === 1 ? '' : 's'} queued offline · tap to retry` : 'Saving to Google Sheet…'}
+      title={count > 0 ? `${count} pending change${count === 1 ? '' : 's'} queued offline · tap to retry` : 'Saving…'}
     >
       <Icon name={status === 'queued' ? 'wifiOff' : 'history'} size={13} />
       <span>{count > 0 ? `${count} queued` : status === 'error' ? 'Retry sync' : 'Saving…'}</span>

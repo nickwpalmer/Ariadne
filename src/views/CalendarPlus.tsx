@@ -90,7 +90,7 @@ export function EventSheet({
           location: location.trim() || null,
           description: desc.trim() || null,
         })
-        toast('Event updated in Google Calendar')
+        toast('Event updated')
       } else {
         await createCalEvent({
           calendar,
@@ -101,7 +101,7 @@ export function EventSheet({
           location: location.trim() || undefined,
           description: desc.trim() || undefined,
         })
-        toast('Added to Google Calendar')
+        toast('Event added')
       }
       haptic()
       onClose()
@@ -118,7 +118,7 @@ export function EventSheet({
     setBusy(true)
     try {
       await deleteCalEvent(event.id, event.calendar_name || calendar)
-      toast('Deleted from Google Calendar')
+      toast('Event deleted')
       onClose()
     } catch {
       /* toast handled */
@@ -152,7 +152,7 @@ export function EventSheet({
             </div>
           )}
           <p class="tiny faint" style="margin:4px 0 0">
-            Synced automatically from {event.calendar_name}. Edit or drop it directly in the source calendar.
+            Read-only calendar. Edit this event in {event.calendar_name}.
           </p>
         </div>
       ) : (
@@ -204,7 +204,7 @@ export function EventSheet({
             <textarea class="input" rows={2} value={desc} onInput={(e) => setDesc((e.target as HTMLTextAreaElement).value)} />
           </label>
           <button type="submit" class="btn primary block" disabled={!title.trim() || busy}>
-            {busy ? 'Saving…' : event.id ? 'Update Google Calendar' : 'Create event'}
+            {busy ? 'Saving…' : event.id ? 'Save changes' : 'Create event'}
           </button>
           {event.id && !confirmDelete && (
             <button type="button" class="btn ghost danger block" style="margin-top:8px" onClick={() => setConfirmDelete(true)} disabled={busy}>
@@ -213,7 +213,7 @@ export function EventSheet({
           )}
           {event.id && confirmDelete && (
             <div class="card" style="margin-top:10px;padding:12px;border-color:var(--danger)">
-              <p class="small" style="margin:0 0 10px">Delete “{event.title}” from Google Calendar?</p>
+              <p class="small" style="margin:0 0 10px">Delete “{event.title}”?</p>
               <div class="row" style="gap:8px;justify-content:flex-end">
                 <button type="button" class="btn ghost sm" onClick={() => setConfirmDelete(false)}>Cancel</button>
                 <button type="button" class="btn primary sm" style="background:var(--danger);color:var(--on-accent)" onClick={del} disabled={busy}>Delete</button>
@@ -370,7 +370,7 @@ export function WeekTimelineView({
       </div>
 
       <p class="tiny faint" style="margin:8px 2px 0">
-        Tap any open hour row to manually add an event. Striped blocks show weather-adjusted drive buffers.
+        Tap an open hour to add an event.
       </p>
     </div>
   )
@@ -485,12 +485,9 @@ export function StudySuggestionsCard({
       <div class="card-h">
         <span class="dot" style="background:var(--lilac)" />
         <h2>Optional focus windows</h2>
-        <span class="faint tiny" style="margin-left:auto">
-          Opt-in only
-        </span>
       </div>
       <p class="faint tiny" style="margin:0 0 10px">
-        Open gaps before upcoming deadlines — tap only if blocking helps you protect the hour.
+        Open hours before upcoming deadlines.
       </p>
       <div style="display:grid;gap:8px">
         {suggestions.map((s) => (

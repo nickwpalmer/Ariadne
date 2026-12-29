@@ -82,17 +82,17 @@ export function CommandPalette() {
 
     const nav: CmdItem[] = [
       { id: 'n-today', group: 'Navigate', title: 'Home', sub: 'Today overview, commute & readiness', icon: 'sun', color: 'var(--gold-text)', go: () => (location.hash = '#/today') },
-      { id: 'n-tasks', group: 'Navigate', title: 'Tasks', sub: 'GTD lists, Inbox, Waiting & Google Tasks', icon: 'tasks', color: 'var(--gold-text)', go: () => (location.hash = '#/tasks') },
+      { id: 'n-tasks', group: 'Navigate', title: 'Tasks', sub: 'Lists, Inbox & Waiting', icon: 'tasks', color: 'var(--gold-text)', go: () => (location.hash = '#/tasks') },
       { id: 'n-cal', group: 'Navigate', title: 'Calendar', sub: 'Timeline, events & study suggestions', icon: 'cal', color: 'var(--sky)', go: () => (location.hash = '#/calendar') },
       { id: 'n-school', group: 'Navigate', title: 'Education', sub: 'Courses, degree plan, aid', icon: 'school', color: 'var(--lilac)', go: () => (location.hash = '#/school') },
-      { id: 'n-health', group: 'Navigate', title: 'Health & Ring', sub: 'Ultrahuman recovery, HRV, vitals', icon: 'heart', color: 'var(--mint)', go: () => (location.hash = '#/health') },
+      { id: 'n-health', group: 'Navigate', title: 'Health & Ring', sub: 'Sleep, recovery & vitals', icon: 'heart', color: 'var(--mint)', go: () => (location.hash = '#/health') },
       { id: 'n-mind', group: 'Navigate', title: 'Mind & Breathing', sub: 'Mood, stress patterns & guided breath', icon: 'brain', color: 'var(--pink)', go: () => (location.hash = '#/health/mind') },
       { id: 'n-goals', group: 'Navigate', title: 'Goals', sub: 'Targets & milestones', icon: 'target', color: 'var(--gold-text)', go: () => (location.hash = '#/goals') },
-      { id: 'n-review', group: 'Navigate', title: 'Weekly Review', sub: 'Guided GTD weekly clarity pass', icon: 'layers', color: 'var(--gold-text)', go: () => (location.hash = '#/review') },
+      { id: 'n-review', group: 'Navigate', title: 'Weekly Review', sub: 'Weekly check-in & patterns', icon: 'layers', color: 'var(--gold-text)', go: () => (location.hash = '#/review') },
       { id: 'n-notes', group: 'Navigate', title: 'Notes', sub: 'Quick lists, cited facts & wiki-links', icon: 'note', color: 'var(--teal)', go: () => (location.hash = '#/notes') },
-      { id: 'n-journal', group: 'Navigate', title: 'Journal', sub: 'Yearly Google Doc & reflections', icon: 'book', color: 'var(--mint)', go: () => (location.hash = '#/journal') },
-      { id: 'n-records', group: 'Navigate', title: 'Documents & Records', sub: 'Insurance, IDs, permits & Drive links', icon: 'layers', color: 'var(--peach)', go: () => (location.hash = '#/records') },
-      { id: 'n-atlas', group: 'Navigate', title: 'Atlas', sub: 'Mind-map, uploads & Inbox triage', icon: 'folder', color: 'var(--gold-text)', go: () => (location.hash = '#/atlas') },
+      { id: 'n-journal', group: 'Navigate', title: 'Journal', sub: 'Entries & reflections', icon: 'book', color: 'var(--mint)', go: () => (location.hash = '#/journal') },
+      { id: 'n-records', group: 'Navigate', title: 'Documents & Records', sub: 'Insurance, IDs & permits', icon: 'layers', color: 'var(--peach)', go: () => (location.hash = '#/records') },
+      { id: 'n-atlas', group: 'Navigate', title: 'Atlas', sub: 'Archive & Inbox', icon: 'folder', color: 'var(--gold-text)', go: () => (location.hash = '#/atlas') },
       { id: 'n-settings', group: 'Navigate', title: 'Settings', sub: 'Commute addresses, Echo, theme & sync', icon: 'gear', color: 'var(--muted)', go: () => (location.hash = '#/settings') },
     ]
 
@@ -109,8 +109,8 @@ export function CommandPalette() {
       {
         id: 'a-fb',
         group: 'Actions',
-        title: 'Request a change or report feedback',
-        sub: 'Send context directly to Feedback queue',
+        title: 'Send feedback',
+        sub: 'Report an issue or suggest an idea',
         icon: 'chat',
         color: 'var(--lilac)',
         go: () => setTimeout(() => setState({ feedbackOpen: true }), 40),
@@ -130,8 +130,8 @@ export function CommandPalette() {
       {
         id: 'a-gtasks',
         group: 'Actions',
-        title: 'Sync Google Tasks widget',
-        sub: 'Two-way sync with “Ariadne” task list',
+        title: 'Sync tasks',
+        sub: 'Refresh task list',
         icon: 'history',
         color: 'var(--mint)',
         go: () => {

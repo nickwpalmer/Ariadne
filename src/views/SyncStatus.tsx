@@ -94,24 +94,24 @@ export function SyncStatus() {
         </button>
       }
     >
-      {row('Google Sheet (Ariadne DB)', 'layers', pulled ? 'ok' : 'off', pulled ? new Date(pulled).toISOString() : null, 'Pulled on open, every 5 minutes while active, and on Sync now.')}
+      {row('Google Sheets', 'layers', pulled ? 'ok' : 'off', pulled ? new Date(pulled).toISOString() : null, 'Auto-refreshes every 5 min and on Sync now.')}
       {row(
-        'Google Drive Archive',
+        'Google Drive',
         'folder',
         drive?.index_updated_at ? 'ok' : drive ? 'warn' : 'off',
         drive?.index_updated_at ?? null,
-        `Index stays in sync on file changes.${drive ? ` Inbox: ${drive.inbox_count} item${drive.inbox_count === 1 ? '' : 's'}.` : ''}`,
+        drive ? `Inbox: ${drive.inbox_count} item${drive.inbox_count === 1 ? '' : 's'}.` : 'Archive index.',
         <button type="button" class="btn ghost sm" disabled={!!busy} onClick={reindex}>
           {busy === 'index' ? 'Indexing…' : 'Rebuild'}
         </button>,
       )}
-      {row('Google Calendar', 'cal', synced ? 'ok' : 'off', synced, 'Live from Google Calendar on every refresh (Main, Classes, Work shifts).')}
+      {row('Google Calendar', 'cal', synced ? 'ok' : 'off', synced, 'Main, Classes, and Work shifts.')}
       {row(
-        'Google Tasks (“Ariadne”)',
+        'Google Tasks',
         'tasks',
         synced ? 'ok' : 'off',
         synced,
-        'Two-way sync for phone lock/home-screen widgets (auto-syncs every 15 min via Apps Script).',
+        'Two-way sync every 15 min.',
         <button type="button" class="btn ghost sm" disabled={!!busy} onClick={gtasks}>
           {busy === 'tasks' ? 'Syncing…' : 'Sync'}
         </button>,
@@ -121,7 +121,7 @@ export function SyncStatus() {
         'pulse',
         behind == null ? 'off' : behind <= 1 ? 'ok' : 'warn',
         t?.ringAt ?? null,
-        `Apps Script pulls it on schedule or on demand.${t?.ringDay ? ` Newest night: ${fmtShort(t.ringDay)}.` : ''}`,
+        t?.ringDay ? `Newest night: ${fmtShort(t.ringDay)}.` : 'Syncs on schedule or on demand.',
         <button type="button" class="btn ghost sm" disabled={!!busy} onClick={ring}>
           {busy === 'ring' ? 'Syncing…' : 'Sync'}
         </button>,

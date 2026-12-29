@@ -65,7 +65,7 @@ function SleepStep({ day, manual, setManual, next }: { day: string; manual: stri
     return (
       <div class="sleep-card wait">
         <Spinner />
-        <p class="muted">Checking your ring for last night…</p>
+        <p class="muted">Checking last night’s sleep…</p>
       </div>
     )
   }
@@ -100,7 +100,7 @@ function SleepStep({ day, manual, setManual, next }: { day: string; manual: stri
                 syncRing().finally(() => setPhase('waiting'))
               }}
             >
-              Check the ring again
+              Check again
             </button>
           )}
           {fixing && (

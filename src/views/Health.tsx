@@ -48,7 +48,7 @@ function BodyDashboard() {
   const sub =
     latestSleep?.vals.recovery_index != null && latestSleep?.vals.sleep_hours != null
       ? `Recovery ${Math.round(latestSleep.vals.recovery_index)} · ${Math.floor(latestSleep.vals.sleep_hours)}h ${Math.round((latestSleep.vals.sleep_hours % 1) * 60)}m sleep (${fmtShort(latestSleep.day)})`
-      : 'Ultrahuman ring, sleep & body'
+      : undefined
 
   const quickBodyKeys = ['energy', 'water', 'exercise']
   const quickMetrics = quickBodyKeys
