@@ -98,14 +98,16 @@ export function makeHomeAPose(W: number, H: number, isMobile: boolean, sideW: nu
   const slot = typeof document !== 'undefined' ? document.getElementById('ariadne-home-a-slot') : null
   let cx = isMobile ? W * 0.5 : sideW + (W - sideW) * 0.5
   let cy = H * 0.42
-  let s = isMobile ? 0.92 : 0.94
+  let s = isMobile ? 0.96 : 1.12
 
   if (slot) {
     const r = slot.getBoundingClientRect()
     if (r.width > 40 && r.height > 40) {
       cx = r.left + r.width * 0.5
       cy = r.top + r.height * 0.5
-      s = Math.max(0.62, Math.min(r.width / 200, r.height / 150, isMobile ? 0.98 : 1.04))
+      s = isMobile
+        ? Math.max(0.52, Math.min(r.width / 210, r.height / 165, 1.24))
+        : Math.max(0.72, Math.min(r.width / 220, r.height / 172, 1.56))
     }
   }
 
@@ -136,9 +138,11 @@ export function makeHomeAPose(W: number, H: number, isMobile: boolean, sideW: nu
     ],
   ]
 
+  const width = Math.round((isMobile ? 25 : 24) * Math.max(0.84, Math.min(1.24, s)))
+
   return {
     ...resample(sampleChain(segs, 30), RESAMPLE_COUNT),
-    width: isMobile ? 25 : 24,
+    width,
     key: `home:${isMobile ? 'm' : 'd'}`,
     role: 'home',
   }

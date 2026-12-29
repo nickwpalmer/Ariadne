@@ -1,23 +1,36 @@
 import { Inventories } from './Inventory'
 import { AssetsStrip, VehicleSpecsSheet, deriveVehicleSpecs, type Asset } from './Assets'
 import { DriveFilePickerSheet } from './Atlas'
-import { useEffect, useState } from 'preact/hooks'
+import { useEffect, useRef, useState } from 'preact/hooks'
 import { useRows, addRow, patchRow, dropRow, registerDemo } from '../lib/rows'
 import { toast, useStore } from '../lib/store'
-import { daysUntil, detroitYear, fmtShort, fromKey, inDays } from '../lib/dates'
+import { addTask } from '../lib/db'
+import { inDays, today } from '../lib/dates'
+import {
+  RENEWAL_SOON_DAYS,
+  isUpcomingEffective,
+  needsRenewalAttention,
+  normalizeUpcomingPolicy,
+  planMissingRenewalTasks,
+  promoteUpcomingPolicy,
+  renewalState,
+  renewalText,
+  type RenewalState,
+  type UpcomingPolicy,
+} from '../lib/renewals'
 import type { FileRedundancy } from '../lib/types'
 import { Icon } from '../ui/icons'
 import { Sheet, PageHead, Switch, haptic, type Hub } from '../ui/kit'
 
 /**
  * Records: the documents and facts you need to find fast (insurance, permits, car, taxes, IDs, leases).
- * Overview cards stay glanceable (title, category/issuer, expiry/renewal, direct Google Drive open link).
- * Secondary fields (details, notes, location, login hints, full URLs) live in the detail drawer.
- * Unified vault: all files live inside Google Drive › Ariadne / Records (zero auto-deletes).
+ * Overview cards stay glanceable (title, category/issuer, expiry/renewal, direct open/print links).
+ * Secondary fields (details, notes, location, login hints, full URLs, upcoming policies) live in the detail drawer.
  */
 export type Rec = {
   id: string; name: string; category: string; issuer: string | null; details: string | null; location: string | null
-  link: string | null; login_hint: string | null; expires_on: string | null; renews: boolean; notes: string | null; pinned: boolean
+  link: string | null; copy_link?: string | null; login_hint: string | null; expires_on: string | null; renews: boolean
+  auto_renew?: boolean; upcoming_policy?: UpcomingPolicy | null; notes: string | null; pinned: boolean
   asset_id?: string | null
   created_at?: string; updated_at?: string
 }
@@ -44,22 +57,18 @@ const STARTERS: [string, string, boolean][] = [
   ['Tax return', 'taxes', false], ['W-2', 'taxes', false], ['Lease', 'housing', false], ['Renters insurance', 'insurance', true],
 ]
 
-export const SOON_DAYS = 30
-export type ExpState = 'none' | 'ok' | 'soon' | 'expired'
-export function expState(r: Pick<Rec, 'expires_on'>): ExpState {
-  if (!r.expires_on) return 'none'
-  const n = daysUntil(r.expires_on)
-  return n < 0 ? 'expired' : n <= SOON_DAYS ? 'soon' : 'ok'
+export const SOON_DAYS = RENEWAL_SOON_DAYS
+export type ExpState = RenewalState
+export function expState(r: Pick<Rec, 'expires_on' | 'auto_renew'>): ExpState {
+  return renewalState(r)
 }
-export function expText(r: Pick<Rec, 'expires_on' | 'renews'>): string {
-  if (!r.expires_on) return ''
-  const n = daysUntil(r.expires_on), d = fmtShort(r.expires_on)
-  const yr = fromKey(r.expires_on).getFullYear() !== detroitYear() ? `, ${fromKey(r.expires_on).getFullYear()}` : ''
-  if (n < 0) return `${r.renews ? 'Renewal overdue' : 'Expired'} · ${d}${yr}`
-  if (n === 0) return 'Expires today'
-  if (n === 1) return 'Expires tomorrow'
-  if (n <= SOON_DAYS) return `Expires in ${n}d · ${d}`
-  return `${r.renews ? 'Renews' : 'Good until'} ${d}${yr}`
+export function expText(r: Pick<Rec, 'expires_on' | 'renews' | 'auto_renew'>): string {
+  return renewalText(r)
+}
+export function expCss(st: ExpState): string {
+  if (st === 'ok') return 'fine'
+  if (st === 'auto_soon' || st === 'auto_recent') return 'auto'
+  return st
 }
 
 function linkLabel(url: string): string {
@@ -92,11 +101,58 @@ function TextWithLinks({ text }: { text: string }) {
 }
 
 registerDemo('records', () => [
-  { id: 'r1', name: 'Health insurance', category: 'insurance', issuer: 'Sample Health Plan', details: 'Bronze HSA-eligible plan. Effective Jan 1.', location: 'Google Drive: Ariadne / Records / Health & Medical / Health Insurance', link: 'https://drive.google.com/drive/folders/demo-hins', login_hint: 'Member portal', expires_on: inDays(365), renews: true, notes: 'Plan summary PDF saved in Drive.', pinned: true },
-  { id: 'r2', name: 'Campus Parking Pass', category: 'permit', issuer: 'University Parking', details: 'Semester Structure Pass.', location: 'Google Drive: Ariadne / Records / Home & Auto / Vehicle', link: 'https://drive.google.com/file/d/demo-pass/view', login_hint: 'Campus parking portal', expires_on: inDays(135), renews: false, notes: 'Receipt archived in Vehicle folder.', pinned: true, asset_id: 'as1' },
-  { id: 'r3', name: 'Car insurance', category: 'insurance', issuer: 'Auto Mutual', details: '6-month auto policy.', location: 'Google Drive: Ariadne / Records / Home & Auto / Vehicle', link: 'https://drive.google.com/drive/folders/demo-veh', login_hint: null, expires_on: inDays(23), renews: true, notes: 'Renews every 6 months.', pinned: false, asset_id: 'as1' },
-  { id: 'r4', name: 'Renters insurance', category: 'insurance', issuer: 'Home Shield', details: 'Annual renters policy.', location: 'Google Drive: Ariadne / Records / Home & Auto / Housing / Renters Insurance', link: 'https://drive.google.com/drive/folders/demo-housing', login_hint: null, expires_on: inDays(280), renews: true, notes: 'Annual renewal.', pinned: false, asset_id: 'as2' },
-  { id: 'r5', name: 'Driver’s license', category: 'identity', issuer: 'State DMV', details: null, location: 'Google Drive: Ariadne / Records / Identity & Legal / Credentials', link: 'https://drive.google.com/drive/folders/demo-cred', login_hint: null, expires_on: inDays(-3), renews: true, notes: null, pinned: false },
+  {
+    id: 'r1', name: 'Health insurance', category: 'insurance', issuer: 'Sample Health Plan',
+    details: 'Bronze HSA-eligible plan. Effective Jan 1.',
+    location: 'Records / Health & Medical / Health Insurance',
+    link: 'https://drive.google.com/drive/folders/demo-hins',
+    copy_link: 'https://drive.google.com/file/d/demo-hins-card/view',
+    login_hint: 'Member portal', expires_on: inDays(365), renews: true, auto_renew: false, upcoming_policy: null,
+    notes: 'Plan summary PDF saved.', pinned: true,
+  },
+  {
+    id: 'r2', name: 'Campus Parking Pass', category: 'permit', issuer: 'University Parking',
+    details: 'Semester Structure Pass.',
+    location: 'Records / Home & Auto / Vehicle',
+    link: 'https://drive.google.com/file/d/demo-pass/view',
+    copy_link: 'https://example.edu/printable-permit-demo',
+    login_hint: 'Campus parking portal', expires_on: inDays(135), renews: false, auto_renew: false, upcoming_policy: null,
+    notes: 'Receipt archived in Vehicle folder.', pinned: true, asset_id: 'as1',
+  },
+  {
+    id: 'r3', name: 'Car insurance', category: 'insurance', issuer: 'Auto Mutual',
+    details: '6-month auto policy.',
+    location: 'Records / Home & Auto / Vehicle',
+    link: 'https://drive.google.com/drive/folders/demo-veh',
+    copy_link: 'https://drive.google.com/file/d/demo-auto-card/view',
+    login_hint: null, expires_on: inDays(16), renews: true, auto_renew: true,
+    upcoming_policy: {
+      effective_on: inDays(16),
+      expires_on: inDays(198),
+      issuer: 'Auto Mutual',
+      details: 'Renewal term confirmed — autopay scheduled.',
+      copy_link: 'https://drive.google.com/file/d/demo-auto-next/view',
+    },
+    notes: 'Renews every 6 months.', pinned: false, asset_id: 'as1',
+  },
+  {
+    id: 'r4', name: 'Renters insurance', category: 'insurance', issuer: 'Home Shield',
+    details: 'Annual renters policy.',
+    location: 'Records / Home & Auto / Housing / Renters Insurance',
+    link: 'https://drive.google.com/drive/folders/demo-housing',
+    copy_link: null,
+    login_hint: null, expires_on: inDays(280), renews: true, auto_renew: true, upcoming_policy: null,
+    notes: 'Annual renewal.', pinned: false, asset_id: 'as2',
+  },
+  {
+    id: 'r5', name: 'Driver’s license', category: 'identity', issuer: 'State DMV',
+    details: null,
+    location: 'Records / Identity & Legal / Credentials',
+    link: 'https://drive.google.com/drive/folders/demo-cred',
+    copy_link: null,
+    login_hint: null, expires_on: inDays(-3), renews: true, auto_renew: false, upcoming_policy: null,
+    notes: null, pinned: false,
+  },
 ] as never)
 
 registerDemo('file_redundancies', () => [
@@ -106,7 +162,7 @@ registerDemo('file_redundancies', () => [
     source_location: 'My Mac / Downloads',
     source_name: 'Payment Receipt.pdf',
     source_url: 'https://drive.google.com/file/d/demo-orig/view',
-    copy_location: 'Google Drive: Ariadne / Records / Home & Auto / Vehicle',
+    copy_location: 'Records / Home & Auto / Vehicle',
     copy_name: 'Parking Pass Receipt.pdf',
     copy_url: 'https://drive.google.com/file/d/demo-pass/view',
     category: 'permit',
@@ -115,7 +171,10 @@ registerDemo('file_redundancies', () => [
   },
 ] as never)
 
-const blank = (): Partial<Rec> => ({ name: '', category: 'other', issuer: '', details: '', location: '', link: '', login_hint: '', expires_on: null, renews: false, notes: '', pinned: false })
+const blank = (): Partial<Rec> => ({
+  name: '', category: 'other', issuer: '', details: '', location: '', link: '', copy_link: '', login_hint: '',
+  expires_on: null, renews: false, auto_renew: false, upcoming_policy: null, notes: '', pinned: false,
+})
 const clean = (s: string | null | undefined) => (s ?? '').trim() || null
 const luhnValid = (digits: string) => {
   if (!/^\d{13,19}$/.test(digits)) return false
@@ -148,13 +207,26 @@ const looksSecret = (s: string) => {
   return false
 }
 
+function validateHttps(raw: string | null | undefined): { ok: true; value: string | null } | { ok: false; error: string } {
+  const c = clean(raw)
+  if (!c) return { ok: true, value: null }
+  if (!/^https:\/\//i.test(c)) {
+    if (/^http:\/\//i.test(c) || /\s/.test(c)) return { ok: false, error: 'Links need to start with https://' }
+    return { ok: true, value: `https://${c}` }
+  }
+  return { ok: true, value: c }
+}
+
 export function RecordEditor({ rec, onClose }: { rec: Rec | Partial<Rec> | null; onClose: () => void }) {
   const [f, setF] = useState<Partial<Rec>>(blank())
+  const [up, setUp] = useState<Partial<UpcomingPolicy>>({})
   const [pickDrive, setPickDrive] = useState(false)
   const [confirmDelete, setConfirmDelete] = useState(false)
   useEffect(() => {
     if (rec) {
-      setF({ ...blank(), ...rec })
+      const normalized = normalizeUpcomingPolicy(rec.upcoming_policy)
+      setF({ ...blank(), ...rec, upcoming_policy: normalized })
+      setUp(normalized ?? {})
       setConfirmDelete(false)
     }
   }, [rec])
@@ -166,11 +238,45 @@ export function RecordEditor({ rec, onClose }: { rec: Rec | Partial<Rec> | null;
   async function save() {
     const name = f.name?.trim()
     if (!name) { toast('Give it a name', 'error'); return }
-    const all = `${f.details ?? ''} ${f.notes ?? ''} ${f.login_hint ?? ''}`
+    const all = `${f.details ?? ''} ${f.notes ?? ''} ${f.login_hint ?? ''} ${up.details ?? ''} ${up.notes ?? ''}`
     if (looksSecret(all)) { toast('That looks like a secret (SSN, card number, API key, private key, or password). Leave those out.', 'error'); return }
-    let link = clean(f.link)
-    if (link && !/^https:\/\//i.test(link)) { if (/^http:\/\//i.test(link) || /\s/.test(link)) { toast('Links need to start with https://', 'error'); return } link = `https://${link}` }
-    const row = { name, category: f.category || 'other', issuer: clean(f.issuer), details: clean(f.details), location: clean(f.location), link, login_hint: clean(f.login_hint), expires_on: f.expires_on || null, renews: !!f.renews, notes: clean(f.notes), pinned: !!f.pinned, asset_id: f.asset_id ?? null }
+    const l1 = validateHttps(f.link)
+    if (!l1.ok) { toast(l1.error, 'error'); return }
+    const l2 = validateHttps(f.copy_link)
+    if (!l2.ok) { toast(l2.error, 'error'); return }
+    let upcoming_policy: UpcomingPolicy | null = null
+    if (up.effective_on?.trim()) {
+      const ul = validateHttps(up.link)
+      if (!ul.ok) { toast(ul.error, 'error'); return }
+      const ucl = validateHttps(up.copy_link)
+      if (!ucl.ok) { toast(ucl.error, 'error'); return }
+      upcoming_policy = normalizeUpcomingPolicy({
+        effective_on: up.effective_on,
+        expires_on: up.expires_on || null,
+        issuer: clean(up.issuer),
+        details: clean(up.details),
+        link: ul.value,
+        copy_link: ucl.value,
+        notes: clean(up.notes),
+      })
+    }
+    const row = {
+      name,
+      category: f.category || 'other',
+      issuer: clean(f.issuer),
+      details: clean(f.details),
+      location: clean(f.location),
+      link: l1.value,
+      copy_link: l2.value,
+      login_hint: clean(f.login_hint),
+      expires_on: f.expires_on || null,
+      renews: !!(f.renews || f.auto_renew),
+      auto_renew: !!f.auto_renew,
+      upcoming_policy,
+      notes: clean(f.notes),
+      pinned: !!f.pinned,
+      asset_id: f.asset_id ?? null,
+    }
     haptic(); onClose()
     try { if (isNew) await addRow('records', row); else await patchRow('records', (rec as Rec).id, row); toast('Saved') } catch { /* toast shown */ }
   }
@@ -195,13 +301,37 @@ export function RecordEditor({ rec, onClose }: { rec: Rec | Partial<Rec> | null;
           </button>
         </div>
         {text('location', 'Where the file lives', 'Folder or physical location')}
-        {text('link', 'Link (optional)', 'https://drive.google.com/…', 'url')}
+        {text('link', 'Folder / record link (optional)', 'https://drive.google.com/…', 'url')}
+        {text('copy_link', 'View / Print copy link (optional)', 'https://… printable card, permit, or PDF', 'url')}
         {text('login_hint', 'Username / portal hint (optional)', 'Username or email, and which site or app')}
         <div class="row">
-          <label class="field grow"><span>Expires (optional)</span><input class="input" type="date" value={f.expires_on ?? ''} onInput={(e) => set('expires_on', (e.target as HTMLInputElement).value || null)} /></label>
+          <label class="field grow"><span>Expires / renews (optional)</span><input class="input" type="date" value={f.expires_on ?? ''} onInput={(e) => set('expires_on', (e.target as HTMLInputElement).value || null)} /></label>
           {f.expires_on && <button class="btn ghost sm" style="margin-top:8px" onClick={() => set('expires_on', null)}>Clear</button>}
         </div>
-        {f.expires_on && <div class="row between" style="margin:-4px 2px 14px"><span>Renews (registration, license, policy)</span><Switch label="Renews" on={!!f.renews} onChange={(v) => set('renews', v)} /></div>}
+        {f.expires_on && (
+          <>
+            <div class="row between" style="margin:-4px 2px 10px"><span>Renews (registration, license, policy)</span><Switch label="Renews" on={!!f.renews} onChange={(v) => set('renews', v)} /></div>
+            <div class="row between" style="margin:0 2px 14px"><span>Auto-renews (autopay active)</span><Switch label="Auto-renews" on={!!f.auto_renew} onChange={(v) => setF({ ...f, auto_renew: v, renews: v ? true : f.renews })} /></div>
+          </>
+        )}
+        <details class="acc" style="margin:4px 0 14px" open={!!up.effective_on}>
+          <summary>
+            <Icon name="clock" size={14} />
+            <span class="acc-title">Upcoming policy (optional)</span>
+            {up.effective_on && <span class="faint tiny" style="margin-left:auto">{up.effective_on}</span>}
+          </summary>
+          <div class="acc-body" style="padding-top:10px">
+            <div class="row">
+              <label class="field grow"><span>Effective date</span><input class="input" type="date" value={up.effective_on ?? ''} onInput={(e) => setUp({ ...up, effective_on: (e.target as HTMLInputElement).value || undefined })} /></label>
+              <label class="field grow"><span>New expiry</span><input class="input" type="date" value={up.expires_on ?? ''} onInput={(e) => setUp({ ...up, expires_on: (e.target as HTMLInputElement).value || undefined })} /></label>
+            </div>
+            <label class="field"><span>Issuer (if changed)</span><input class="input" value={up.issuer ?? ''} onInput={(e) => setUp({ ...up, issuer: (e.target as HTMLInputElement).value })} /></label>
+            <label class="field"><span>Details</span><textarea class="input" rows={2} value={up.details ?? ''} onInput={(e) => setUp({ ...up, details: (e.target as HTMLTextAreaElement).value })} /></label>
+            <label class="field"><span>Print / copy link</span><input class="input" type="url" placeholder="https://…" value={up.copy_link ?? ''} onInput={(e) => setUp({ ...up, copy_link: (e.target as HTMLInputElement).value })} /></label>
+            <label class="field"><span>Notes</span><input class="input" value={up.notes ?? ''} onInput={(e) => setUp({ ...up, notes: (e.target as HTMLInputElement).value })} /></label>
+            {up.effective_on && <button type="button" class="btn ghost sm" onClick={() => setUp({})}>Clear upcoming policy</button>}
+          </div>
+        </details>
         <label class="field"><span>Notes</span><textarea class="input" rows={2} value={f.notes ?? ''} onInput={(e) => set('notes', (e.target as HTMLTextAreaElement).value)} /></label>
         <div class="row between" style="margin:0 2px 16px"><span>Pin to top</span><Switch label="Pin" on={!!f.pinned} onChange={(v) => set('pinned', v)} /></div>
         <button class="btn primary block" onClick={save}>Save</button>
@@ -234,7 +364,7 @@ export function RecordEditor({ rec, onClose }: { rec: Rec | Partial<Rec> | null;
   )
 }
 
-/** Progressive disclosure drawer: all secondary record fields live here instead of cluttering overview cards. */
+/** Progressive disclosure drawer: secondary fields, Current + Upcoming policy sections, and View / Print Copy action. */
 export function RecordDetailSheet({
   rec,
   onClose,
@@ -248,8 +378,10 @@ export function RecordDetailSheet({
   const asset = rec?.asset_id ? assets?.find((a) => a.id === rec.asset_id) : null
   const cat = rec ? catOf(rec.category) : null
   const st = rec ? expState(rec) : 'none'
-  const cls = st === 'ok' ? 'fine' : st
-  const isDriveFolder = rec?.location && /(ariadne|google drive|life system)/i.test(rec.location)
+  const cls = expCss(st)
+  const upcoming = rec ? normalizeUpcomingPolicy(rec.upcoming_policy) : null
+  const isDriveFolder = rec?.location && /(ariadne|google drive|life system|records \/)/i.test(rec.location)
+  const copyHref = rec?.copy_link || rec?.link || null
 
   return (
     <Sheet open={!!rec} onClose={onClose} title={rec?.name ?? 'Record'} drawer>
@@ -260,6 +392,16 @@ export function RecordDetailSheet({
               <Icon name={cat.icon} size={13} />
               {cat.label}
             </span>
+            {rec.auto_renew && (
+              <span class="rec-cat-pill" style="--c:var(--sky)">
+                <Icon name="repeat" size={12} /> Auto-renews
+              </span>
+            )}
+            {upcoming && (
+              <span class="rec-cat-pill" style="--c:var(--mint)">
+                <Icon name="clock" size={12} /> Upcoming policy
+              </span>
+            )}
             {rec.pinned && (
               <span class="rec-cat-pill" style="--c:var(--orange)">
                 <Icon name="pin" size={12} /> Pinned
@@ -273,28 +415,69 @@ export function RecordDetailSheet({
             )}
           </div>
 
-          {rec.issuer && (
-            <div class="rec-detail-row">
-              <span class="rec-detail-k">Issuer</span>
-              <span class="rec-detail-v">{rec.issuer}</span>
-            </div>
+          <section class={upcoming ? 'rec-policy-sec' : ''}>
+            {upcoming && <div class="rec-policy-h">Current policy</div>}
+            {rec.issuer && (
+              <div class="rec-detail-row">
+                <span class="rec-detail-k">Issuer</span>
+                <span class="rec-detail-v">{rec.issuer}</span>
+              </div>
+            )}
+
+            {st !== 'none' && (
+              <div class={`exp-pill ${cls}`} style="margin:2px 0 14px">
+                <Icon name={st === 'expired' ? 'alert' : st === 'soon' ? 'clock' : st === 'auto_soon' || st === 'auto_recent' ? 'repeat' : 'check'} size={14} />
+                {expText(rec)}
+              </div>
+            )}
+
+            {rec.details && (
+              <div class="rec-detail-block">
+                <span class="rec-detail-k">Key details</span>
+                <p class="rec-detail-p"><TextWithLinks text={rec.details} /></p>
+              </div>
+            )}
+          </section>
+
+          {upcoming && (
+            <section class="rec-policy-sec upcoming">
+              <div class="rec-policy-h">Upcoming policy</div>
+              <div class="rec-detail-row">
+                <span class="rec-detail-k">Effective</span>
+                <span class="rec-detail-v">{upcoming.effective_on}</span>
+              </div>
+              {upcoming.expires_on && (
+                <div class="rec-detail-row">
+                  <span class="rec-detail-k">Expires</span>
+                  <span class="rec-detail-v">{upcoming.expires_on}</span>
+                </div>
+              )}
+              {upcoming.issuer && (
+                <div class="rec-detail-row">
+                  <span class="rec-detail-k">Issuer</span>
+                  <span class="rec-detail-v">{upcoming.issuer}</span>
+                </div>
+              )}
+              {upcoming.details && <p class="rec-detail-p" style="margin-top:6px"><TextWithLinks text={upcoming.details} /></p>}
+              {upcoming.notes && <p class="faint small" style="margin-top:4px">{upcoming.notes}</p>}
+              {(upcoming.copy_link || upcoming.link) && (
+                <div class="row wrap" style="gap:8px;margin-top:10px">
+                  {upcoming.copy_link && (
+                    <a class="btn sm ghost" href={upcoming.copy_link} target="_blank" rel="noopener noreferrer">
+                      <Icon name="file" size={14} /> View / Print Copy
+                    </a>
+                  )}
+                  {upcoming.link && (
+                    <a class="btn sm ghost" href={upcoming.link} target="_blank" rel="noopener noreferrer">
+                      <Icon name="external" size={14} /> Open {linkLabel(upcoming.link)}
+                    </a>
+                  )}
+                </div>
+              )}
+            </section>
           )}
 
-          {st !== 'none' && (
-            <div class={`exp-pill ${cls}`} style="margin:2px 0 14px">
-              <Icon name={st === 'expired' ? 'alert' : st === 'soon' ? 'clock' : 'check'} size={14} />
-              {expText(rec)}
-            </div>
-          )}
-
-          {rec.details && (
-            <div class="rec-detail-block">
-              <span class="rec-detail-k">Key details</span>
-              <p class="rec-detail-p"><TextWithLinks text={rec.details} /></p>
-            </div>
-          )}
-
-          {(rec.location || rec.link) && (
+          {(rec.location || rec.link || rec.copy_link) && (
             <div class="rec-detail-block">
               <span class="rec-detail-k">File &amp; location</span>
               {rec.location && (
@@ -303,20 +486,25 @@ export function RecordDetailSheet({
                   <span>{rec.location}</span>
                 </div>
               )}
-              {rec.link && (
-                <div class="rec-detail-link">
+              <div class="row wrap" style="gap:8px;margin-top:10px">
+                {rec.copy_link && (
+                  <a class="btn sm primary" href={rec.copy_link} target="_blank" rel="noopener noreferrer">
+                    <Icon name="file" size={14} /> View / Print Copy
+                  </a>
+                )}
+                {rec.link && (
                   <a class="btn sm ghost" href={rec.link} target="_blank" rel="noopener noreferrer">
                     <Icon name="external" size={14} /> Open {linkLabel(rec.link)}
                   </a>
-                  <span class="faint tiny detail-raw-url">{rec.link}</span>
-                </div>
-              )}
+                )}
+              </div>
+              {rec.link && <span class="faint tiny detail-raw-url" style="display:block;margin-top:6px">{rec.link}</span>}
             </div>
           )}
 
           {rec.login_hint && (
             <div class="rec-detail-block">
-              <span class="rec-detail-k">Login / portal hint</span>
+              <span class="rec-detail-k">Portal hint</span>
               <p class="rec-detail-p">{rec.login_hint}</p>
             </div>
           )}
@@ -328,17 +516,17 @@ export function RecordDetailSheet({
             </div>
           )}
 
-          {!rec.details && !rec.location && !rec.link && !rec.login_hint && !rec.notes && (
+          {!rec.details && !rec.location && !rec.link && !rec.copy_link && !rec.login_hint && !rec.notes && !upcoming && (
             <p class="faint small" style="margin:8px 0 16px">No details saved yet.</p>
           )}
 
-          <div class="row" style="gap:8px;margin-top:18px;padding-top:14px;border-top:1px solid var(--line)">
+          <div class="row wrap" style="gap:8px;margin-top:18px;padding-top:14px;border-top:1px solid var(--line)">
             <button type="button" class="btn primary grow" onClick={() => onEdit(rec)}>
               <Icon name="edit" size={16} /> Edit record
             </button>
-            {rec.link && (
-              <a class="btn ghost" href={rec.link} target="_blank" rel="noopener noreferrer">
-                <Icon name="external" size={15} /> Open
+            {copyHref && (
+              <a class="btn ghost" href={copyHref} target="_blank" rel="noopener noreferrer">
+                <Icon name="file" size={15} /> {rec.copy_link ? 'Print copy' : 'Open'}
               </a>
             )}
           </div>
@@ -348,11 +536,13 @@ export function RecordDetailSheet({
   )
 }
 
-/** Glanceable overview card: title, category/issuer badge, expiration/renewal indicator, and quick open-link button only. */
+/** Glanceable overview card: title, category/issuer badge, calm auto-renew or expiry indicator, and quick copy/open links. */
 export function RecCard({ r, onOpen, preview }: { r: Rec; onOpen?: () => void; preview?: string }) {
   const st = expState(r), cat = catOf(r.category)
-  const cls = st === 'ok' ? 'fine' : st // .ok is a global style; don't pick it up here
+  const cls = expCss(st)
+  const upcoming = normalizeUpcomingPolicy(r.upcoming_policy)
   const isDrive = !!r.link && /drive\.google\.com|docs\.google\.com/i.test(r.link)
+  const copyTarget = r.copy_link || r.link || null
   return (
     <article class={`rec ${cls}`} style={`--c:${cat.c}`}>
       {preview && <span class="rec-tag">{preview}</span>}
@@ -378,29 +568,45 @@ export function RecCard({ r, onOpen, preview }: { r: Rec; onOpen?: () => void; p
           </div>
         </div>
         {st === 'expired' && <span class="stamp">{r.renews ? 'Overdue' : 'Expired'}</span>}
+        {upcoming && st !== 'expired' && <span class="rec-next-pill">Upcoming</span>}
       </header>
 
       <footer class="rec-foot">
         {st !== 'none' ? (
           <span class={`exp ${cls}`}>
-            <Icon name={st === 'expired' ? 'alert' : st === 'soon' ? 'clock' : 'check'} size={13} />
+            <Icon name={st === 'expired' ? 'alert' : st === 'soon' ? 'clock' : st === 'auto_soon' || st === 'auto_recent' ? 'repeat' : 'check'} size={13} />
             {expText(r)}
           </span>
         ) : (
           <span class="faint tiny">No expiry</span>
         )}
-        {r.link && (
-          <a
-            class="rec-open"
-            href={r.link}
-            target="_blank"
-            rel="noopener noreferrer"
-            aria-label={`Open ${r.name} in ${isDrive ? 'Google Drive' : 'browser'}`}
-          >
-            <Icon name={isDrive ? 'folder' : 'external'} size={13} />
-            <span>{isDrive ? 'Drive' : 'Open'}</span>
-          </a>
-        )}
+        <div class="rec-foot-actions">
+          {copyTarget && (
+            <a
+              class="rec-open rec-copy"
+              href={copyTarget}
+              target="_blank"
+              rel="noopener noreferrer"
+              aria-label={`View or print copy of ${r.name}`}
+              title="View / Print Copy"
+            >
+              <Icon name="file" size={13} />
+              <span>Copy</span>
+            </a>
+          )}
+          {r.link && r.link !== copyTarget && (
+            <a
+              class="rec-open"
+              href={r.link}
+              target="_blank"
+              rel="noopener noreferrer"
+              aria-label={`Open ${r.name} in ${isDrive ? 'Drive' : 'browser'}`}
+            >
+              <Icon name={isDrive ? 'folder' : 'external'} size={13} />
+              <span>{isDrive ? 'Drive' : 'Open'}</span>
+            </a>
+          )}
+        </div>
       </footer>
     </article>
   )
@@ -494,6 +700,8 @@ function RedundanciesSheet({
 
 export function Records({ hub }: { hub?: Hub }) {
   const drive = useStore((s) => s.drive)
+  const tasks = useStore((s) => s.tasks)
+  const demo = useStore((s) => s.demo)
   const rows = useRows<Rec>('records')
   const assets = useRows<Asset>('assets')
   const redundancies = useRows<FileRedundancy>('file_redundancies')
@@ -503,21 +711,49 @@ export function Records({ hub }: { hub?: Hub }) {
   const [edit, setEdit] = useState<Rec | Partial<Rec> | null>(null)
   const [dupOpen, setDupOpen] = useState(false)
   const [vehSheet, setVehSheet] = useState<Asset | null>(null)
+  const syncedRef = useRef<Set<string>>(new Set())
 
-  const rank = (r: Rec) => ({ expired: 0, soon: 1, ok: 2, none: 3 })[expState(r)]
+  // Auto-promote effective upcoming_policy entries and ensure renewal check tasks within 30 days.
+  useEffect(() => {
+    if (!rows?.length) return
+    const t0 = today()
+    for (const r of rows) {
+      if (!isUpcomingEffective(r, t0)) continue
+      const guard = `promote:${r.id}:${normalizeUpcomingPolicy(r.upcoming_policy)?.effective_on ?? ''}`
+      if (syncedRef.current.has(guard)) continue
+      syncedRef.current.add(guard)
+      const patch = promoteUpcomingPolicy(r)
+      if (patch) {
+        patchRow('records', r.id, patch)
+          .then(() => toast(`Updated ${r.name} to upcoming policy`))
+          .catch(() => { syncedRef.current.delete(guard) })
+      }
+    }
+    if (demo) return
+    const assetTags = new Map<string, string>()
+    for (const a of assets ?? []) if (a.tag) assetTags.set(a.id, a.tag)
+    const planned = planMissingRenewalTasks(rows, tasks, t0, assetTags)
+    for (const p of planned) {
+      if (syncedRef.current.has(p.external_id)) continue
+      syncedRef.current.add(p.external_id)
+      addTask(p).catch(() => { syncedRef.current.delete(p.external_id) })
+    }
+  }, [rows, assets, tasks.length, demo])
+
+  const rank = (r: Rec) => ({ expired: 0, soon: 1, auto_recent: 2, auto_soon: 3, ok: 4, none: 5 })[expState(r)]
   const list = (rows ?? [])
     .filter((r) => !cat || r.category === cat)
     .filter((r) => !q || `${r.name} ${r.issuer ?? ''} ${r.details ?? ''} ${r.location ?? ''} ${r.notes ?? ''}`.toLowerCase().includes(q.toLowerCase()))
     .sort((a, b) => Number(b.pinned) - Number(a.pinned) || rank(a) - rank(b) || (a.expires_on ?? '9').localeCompare(b.expires_on ?? '9') || a.name.localeCompare(b.name))
   const used = CATS.filter((c) => rows?.some((r) => r.category === c.k))
-  const attention = (rows ?? []).filter((r) => expState(r) === 'expired' || expState(r) === 'soon').length
+  const attention = (rows ?? []).filter((r) => needsRenewalAttention(r)).length
   const pendingDups = (redundancies ?? []).filter((f) => f.status === 'pending_review')
   const primaryVehicle = (assets ?? []).find((a) => a.kind === 'vehicle') ?? null
   const vehSpecs = primaryVehicle ? deriveVehicleSpecs(primaryVehicle, rows) : null
 
   return (
     <div class="rec-page">
-      <PageHead hub={hub} title="Documents" sub={attention ? `${attention} expiring soon` : undefined} back="#/more" icon="layers" color="var(--peach)"
+      <PageHead hub={hub} title="Documents" sub={attention ? `${attention} need attention` : undefined} back="#/more" icon="layers" color="var(--peach)"
         action={<button class="btn primary sm" onClick={() => setEdit(blank())}><Icon name="plus" size={16} />Add</button>} />
 
       {/* Archive & Atlas quick bar */}

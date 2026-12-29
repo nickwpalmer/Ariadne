@@ -24,6 +24,7 @@ import { Icon } from '../ui/icons'
 import { Sheet, ThemeToggle, haptic } from '../ui/kit'
 import { TaskSheet, openTask } from './Tasks'
 import { useRows } from '../lib/rows'
+import { renewalState, renewalText } from '../lib/renewals'
 import { emitPlaygroundTap, setThreadPlayground } from '../thread/store'
 import type { FeedbackItem, Task } from '../lib/types'
 import type { Rec } from './Records'
@@ -48,12 +49,15 @@ export function useGaps() {
     })
   }
   for (const r of recs ?? []) {
-    if (r.expires_on && daysUntil(r.expires_on) < 0 && daysUntil(r.expires_on) >= -90) {
+    if (!r.expires_on) continue
+    const d = daysUntil(r.expires_on)
+    if (d >= -90 && d < 0) {
+      const st = renewalState(r)
       out.push({
         icon: 'layers',
-        c: 'var(--danger)',
+        c: st === 'auto_recent' ? 'var(--sky)' : 'var(--danger)',
         href: '#/records',
-        text: `${r.name} ${r.renews ? 'renewal overdue' : 'expired'} ${fmtShort(r.expires_on)}`,
+        text: `${r.name} · ${renewalText(r)}`,
       })
     }
   }
@@ -572,7 +576,13 @@ export function Home() {
               <a class="home-v52-row" href="#/records">
                 <span class="row-title">{expiringDoc.name}</span>
                 <span class="row-meta">
-                  {daysUntil(expiringDoc.expires_on!) < 0 ? 'Expired' : `${daysUntil(expiringDoc.expires_on!)}d`}
+                  {renewalState(expiringDoc) === 'auto_soon'
+                    ? `Auto ${daysUntil(expiringDoc.expires_on!)}d`
+                    : renewalState(expiringDoc) === 'auto_recent'
+                      ? 'Auto-renewed'
+                      : daysUntil(expiringDoc.expires_on!) < 0
+                        ? 'Expired'
+                        : `${daysUntil(expiringDoc.expires_on!)}d`}
                 </span>
               </a>
             )}

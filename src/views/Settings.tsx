@@ -14,6 +14,7 @@ import { SyncStatus } from './SyncStatus'
 import { usePrefs, savePrefs, LOGOS, logoUrl, type Prefs } from '../lib/prefs'
 import { haptic, hapticsOn, setHaptics } from '../lib/haptics'
 import { APP_VERSION } from '../lib/changelog'
+import { encodeQrMatrix, qrSvgPath } from '../lib/qr'
 import { NAV } from '../app'
 
 export const VERSION = APP_VERSION
@@ -517,6 +518,89 @@ function clearLocalDrafts() {
   }
 }
 
+function EchoShowPairing({ demo }: { demo: boolean }) {
+  const [showQr, setShowQr] = useState(false)
+  const [qrErr, setQrErr] = useState('')
+  const gasUrl = getGasUrl()
+  const gasTok = getGasToken()
+  const bedsideBase = typeof location !== 'undefined'
+    ? `${location.origin}${import.meta.env.BASE_URL}bedside.html`
+    : 'bedside.html'
+  const canPair = !demo && !!gasUrl && !!gasTok
+  const setupUrl = canPair
+    ? `${bedsideBase}#url=${encodeURIComponent(gasUrl)}&token=${encodeURIComponent(gasTok)}`
+    : ''
+
+  let qrMatrix: boolean[][] | null = null
+  if (showQr && canPair && !qrErr) {
+    try {
+      qrMatrix = encodeQrMatrix(setupUrl)
+    } catch (e) {
+      setQrErr((e as Error).message || 'Link is too long for QR')
+    }
+  }
+
+  async function copySetupLink() {
+    if (!setupUrl) return
+    try {
+      await navigator.clipboard.writeText(setupUrl)
+      haptic()
+      toast('Echo Show setup link copied')
+    } catch {
+      toast('Couldn’t copy setup link', 'error')
+    }
+  }
+
+  return (
+    <Conn
+      name="Echo Show 5"
+      icon="moon"
+      state={demo ? 'info' : canPair ? 'ok' : 'off'}
+      sub={demo ? 'Demo mode' : canPair ? 'One-time setup link & QR' : 'Connect this device first'}
+    >
+      <div class="conn-body">
+        <div class="row wrap" style="gap:8px">
+          <a class="btn ghost sm" href={`${import.meta.env.BASE_URL}bedside.html${demo ? '?demo=awake' : ''}`} target="_blank" rel="noopener noreferrer">
+            <Icon name="external" size={14} /> Open bedside
+          </a>
+          {canPair && (
+            <>
+              <button type="button" class="btn primary sm" onClick={copySetupLink}>
+                <Icon name="copy" size={14} /> Copy setup link
+              </button>
+              <button type="button" class="btn ghost sm" onClick={() => { setQrErr(''); setShowQr(!showQr) }}>
+                {showQr ? 'Hide QR' : 'Show QR code'}
+              </button>
+            </>
+          )}
+        </div>
+        {showQr && canPair && (
+          <div class="qr-box">
+            {qrMatrix ? (
+              <svg
+                width="200"
+                height="200"
+                viewBox={`-4 -4 ${qrMatrix.length + 8} ${qrMatrix.length + 8}`}
+                role="img"
+                aria-label="Echo Show setup QR code"
+                shape-rendering="crispEdges"
+              >
+                <rect x="-4" y="-4" width={qrMatrix.length + 8} height={qrMatrix.length + 8} fill="#FFFFFF" />
+                <path d={qrSvgPath(qrMatrix)} fill="#08101F" />
+              </svg>
+            ) : (
+              <p class="small danger" style="margin:0">{qrErr || 'Could not generate QR code.'}</p>
+            )}
+          </div>
+        )}
+        <p class="faint tiny" style="margin-top:8px">
+          Open or scan once on Echo Show — credentials stay in the URL fragment (never sent to GitHub) and auto-clear after saving.
+        </p>
+      </div>
+    </Conn>
+  )
+}
+
 function Connections() {
   const demo = useStore((s) => s.demo)
   const synced = useStore((s) => s.synced_at)
@@ -674,6 +758,7 @@ function Connections() {
         ) : undefined}
       </Conn>
       <Conn name="Google Sheets" icon="layers" state={demo ? 'info' : 'ok'} sub={demo ? 'Demo mode' : 'Connected'} />
+      <EchoShowPairing demo={demo} />
       <Conn name="GitHub Pages" icon="link" state="ok" sub="Hosts Ariadne and your Echo Show 5 bedside display">
         <div class="conn-body">
           <div class="row wrap" style="gap:8px">

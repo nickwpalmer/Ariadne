@@ -1,7 +1,7 @@
 /**
  * App version & automatic "What's New" changelog shown once after updates.
  */
-export const APP_VERSION = 'v5.0.1'
+export const APP_VERSION = 'v5.3.0'
 const SEEN_KEY = 'ariadne_seen_version'
 
 export type ChangelogRelease = {
@@ -12,6 +12,43 @@ export type ChangelogRelease = {
 }
 
 export const CHANGELOG: ChangelogRelease[] = [
+  {
+    version: 'v5.3.0',
+    date: 'Dec 29, 2026',
+    headline: 'Wave 5 Finale: Records renewals, Car Service Timeline, iPhone 17 Pro polish & Echo Show easy setup',
+    sections: [
+      {
+        title: 'Records Renewals & Copy Links',
+        items: [
+          'Added calm auto-renew policy styling ("Auto-renews in Xd" / "Auto-renewed · verify docs") so autopay renewals never trigger alarming overdue warnings.',
+          'Added upcoming_policy support with clean Current and Upcoming policy sections in the record drawer and automatic promotion when the effective date arrives.',
+          'Added dedicated View / Print Copy actions (copy_link) on record cards, detail drawers, and the editor, plus the renewal check and follow-up task lifecycle.',
+        ],
+      },
+      {
+        title: 'Car Page (#/records/car) & Service History',
+        items: [
+          'Added a continuous single-stroke golden Thread hatchback silhouette on the vehicle header with an optional Drive-hosted photo slot.',
+          'Added an odometer/annual spend/records summary strip, maintenance interval schedule with 1-tap Log actions, and a chronological vertical Service Timeline.',
+          'Consolidated canonical vehicle service logs into Ariadne DB Asset_Logs and logged duplicate Drive PDF snapshots in File_Redundancies (zero auto-deletes).',
+        ],
+      },
+      {
+        title: 'iPhone 17 Pro Mobile-First Polish & Home Thread',
+        items: [
+          'Scaled the Home calligraphic "A" proportionally to its stage container on both desktop and mobile viewports.',
+          'Polished safe-area insets, scroll padding, 44px touch targets, Habits card wrapping, Calendar focus-window headers, short/keyboard-open Home 100dvh clearance, and fixed doubled base icon URLs.',
+        ],
+      },
+      {
+        title: 'Echo Show 5 One-Time Pairing',
+        items: [
+          'Added URL-fragment auto-setup (#url=...&token=...) in bedside.html that saves to localStorage and strips the fragment immediately via history.replaceState.',
+          'Added a local zero-dependency SVG QR code generator and copyable setup link inside Settings -> Connections -> Echo Show 5 so tokens never leave the device.',
+        ],
+      },
+    ],
+  },
   {
     version: 'v5.0.1',
     date: 'Dec 24, 2026',

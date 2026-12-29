@@ -109,7 +109,7 @@ const DEFAULT_SHEET_HEADERS = {
   Goals: ['id', 'area_id', 'title', 'why', 'status', 'target_date', 'suggested', 'next_step', 'progress', 'sort', 'horizon', 'created_at', 'updated_at'],
   Journal: ['id', 'area_id', 'title', 'body', 'mood', 'tags', 'author', 'occurred_at', 'created_at', 'updated_at'],
   Notes: ['id', 'area_id', 'title', 'body', 'pinned', 'tags', 'created_at', 'updated_at'],
-  Records: ['id', 'asset_id', 'name', 'category', 'issuer', 'details', 'location', 'link', 'login_hint', 'expires_on', 'renews', 'pinned', 'notes'],
+  Records: ['id', 'asset_id', 'name', 'category', 'issuer', 'details', 'location', 'link', 'login_hint', 'expires_on', 'renews', 'pinned', 'notes', 'auto_renew', 'upcoming_policy', 'copy_link'],
   Assets: ['id', 'name', 'kind', 'tag', 'details', 'inventory_list', 'notes', 'sort', 'meta'],
   Asset_Logs: ['id', 'asset_id', 'done_on', 'what', 'miles', 'cost', 'where_done', 'notes'],
   Books: ['id', 'title', 'author', 'status', 'rating', 'pages', 'current_page', 'cover_url', 'isbn', 'started_on', 'finished_on', 'notes', 'sort', 'created_at', 'updated_at'],
@@ -129,7 +129,7 @@ const DEFAULT_SHEET_HEADERS = {
   Habit_Logs: ['id', 'habit_id', 'day', 'status', 'value', 'trigger_tag', 'note', 'occurred_at', 'created_at']
 };
 
-const JSON_COLS = new Set(['settings', 'tags', 'top_three', 'gratitude', 'data', 'vals', 'meta', 'context', 'days_of_week', 'milestones']);
+const JSON_COLS = new Set(['settings', 'tags', 'top_three', 'gratitude', 'data', 'vals', 'meta', 'context', 'days_of_week', 'milestones', 'upcoming_policy']);
 const DATE_ONLY_COLS = new Set([
   'due_date', 'scheduled_for', 'day', 'target_date', 'birthday',
   'last_contact', 'expires_on', 'done_on', 'started_on', 'finished_on',

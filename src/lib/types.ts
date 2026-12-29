@@ -149,6 +149,7 @@ export type VehicleSpecs = {
   plate?: string | null
   registration_expires?: string | null
   color?: string | null
+  photo_url?: string | null
 }
 
 export type DriveFileKind = 'folder' | 'doc' | 'sheet' | 'slides' | 'pdf' | 'image' | 'video' | 'archive' | 'text' | 'file'

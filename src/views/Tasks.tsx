@@ -100,7 +100,9 @@ export function TaskRow({ t, onOpen, process }: { t: Task; onOpen: (t: Task) => 
     haptic()
     if (!done) burst(e.currentTarget as Element)
     setTaskDone(t.id, !done).catch(() => {})
-    if (!done) toast(t.recurrence ? `Done. Next one ${lowDay(nextDue(t.recurrence, t.due_date))}` : 'Done', () => setTaskDone(t.id, false))
+    if (!done && !t.external_id?.startsWith('renewal:')) {
+      toast(t.recurrence ? `Done. Next one ${lowDay(nextDue(t.recurrence, t.due_date))}` : 'Done', () => setTaskDone(t.id, false))
+    }
   }
   const file = (patch: Partial<Task>, msg: string) => {
     update('tasks', t.id, { status: 'open', ...patch })

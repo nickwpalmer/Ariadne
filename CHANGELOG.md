@@ -7,6 +7,31 @@ This Markdown changelog is kept in sync with the canonical in-app changelog in [
 
 ---
 
+## v5.3.0 — Dec 29, 2026
+
+**Wave 5 Finale: Records renewals, Car Service Timeline, iPhone 17 Pro polish & Echo Show easy setup**
+
+### Records Renewals & Copy Links
+- Added calm `auto_renew` styling (`"Auto-renews in Xd"` / `"Auto-renewed · verify docs"`) so autopay renewals never show alarming overdue warnings (`src/lib/renewals.ts`, `src/views/Records.tsx`, `src/views/Home.tsx`).
+- Added `upcoming_policy` support with clean Current and Upcoming policy sections in the detail drawer and automatic promotion when the effective date arrives.
+- Added dedicated **View / Print Copy** (`copy_link`) actions on record cards, detail drawers, and the editor, plus the renewal check & follow-up task lifecycle (`src/lib/db.ts`, `src/views/Tasks.tsx`).
+- Reconciled `Records` schema in `gas/Code.js` (`auto_renew`, `upcoming_policy`, `copy_link`, with `upcoming_policy` registered in `JSON_COLS`).
+
+### Car Page (`#/records/car`) & Service History
+- Added a continuous single-stroke golden Thread hatchback silhouette on the vehicle hero card with an optional Drive-hosted photo slot (`photo_url` in `assets.meta`).
+- Added an odometer / annual spend / records stat strip, maintenance interval schedule with 1-tap `Log` actions, and a chronological vertical Service Timeline (`src/views/Assets.tsx`).
+- Consolidated vehicle service history entries into `Ariadne DB -> Asset_Logs` and logged duplicate Drive PDF snapshots in `File_Redundancies` (copy-never-move, zero auto-deletes).
+
+### iPhone 17 Pro Mobile-First Polish & Home Thread
+- Scaled the Home calligraphic **"A"** proportionally to its stage container across desktop and mobile viewports (`src/thread/poses.ts`, `src/styles.css`).
+- Polished safe-area insets, `scroll-padding-bottom`, 44px touch targets, mobile Habits card wrapping, Calendar focus-window header alignment, short/keyboard-open `402×478` Home clearance, and fixed doubled `/Ariadne/Ariadne/` icon paths in `index.html` and `public/bedside.html`.
+
+### Echo Show 5 One-Time Pairing
+- Added client-side URL-fragment auto-setup (`#url=...&token=...`) in `public/bedside.html` that writes to `localStorage` and immediately strips the fragment via `history.replaceState`.
+- Added a zero-dependency local SVG QR code generator (`src/lib/qr.ts`) and copyable setup link inside **Settings → Connections → Echo Show 5** so credentials never touch third-party APIs or GitHub servers.
+
+---
+
 ## v5.0.1 — Dec 24, 2026
 
 **Overnight audit: backend hardening, WCAG AA polish, privacy scrub, tests & CI**

@@ -70,6 +70,7 @@ export function deriveVehicleSpecs(asset: Asset, recs: Rec[] | null): VehicleSpe
     vin: m.vin?.trim() || null,
     plate: m.plate?.trim() || plateFromRec || null,
     registration_expires: m.registration_expires || regRec?.expires_on || null,
+    photo_url: m.photo_url?.trim() || null,
   }
 }
 
@@ -104,6 +105,11 @@ export function VehicleSpecsSheet({
   async function save(e?: Event) {
     e?.preventDefault()
     if (!asset) return
+    const rawPhoto = clean(f.photo_url)
+    if (rawPhoto && !/^https:\/\//i.test(rawPhoto)) {
+      toast('Photo link must start with https://', 'error')
+      return
+    }
     const meta: VehicleSpecs = {
       year: clean(f.year),
       make: clean(f.make),
@@ -113,6 +119,7 @@ export function VehicleSpecsSheet({
       vin: clean(f.vin)?.toUpperCase() ?? null,
       plate: clean(f.plate)?.toUpperCase() ?? null,
       registration_expires: clean(f.registration_expires),
+      photo_url: rawPhoto,
     }
     haptic()
     onClose()
@@ -126,9 +133,6 @@ export function VehicleSpecsSheet({
     <Sheet open={!!asset} onClose={onClose} title={asset ? `${asset.name} — Quick reference` : 'Vehicle info'} drawer>
       {asset && (
         <form onSubmit={save}>
-          <p class="faint small" style="margin:-4px 0 14px">
-            Stored cleanly on this vehicle for fast lookup (registration renewals, parking passes, insurance quotes). All fields are optional.
-          </p>
           <div class="row" style="gap:10px">
             <label class="field" style="width:96px;flex:none">
               <span>Year</span>
@@ -184,6 +188,16 @@ export function VehicleSpecsSheet({
                 </button>
               )}
             </div>
+          </label>
+          <label class="field">
+            <span>Photo link (optional)</span>
+            <input
+              class="input"
+              type="url"
+              placeholder="https://drive.google.com/…"
+              value={f.photo_url ?? ''}
+              onInput={(e) => set('photo_url', (e.target as HTMLInputElement).value)}
+            />
           </label>
           <div class="row" style="gap:8px;margin-top:8px">
             <button type="submit" class="btn primary grow">Save vehicle info</button>
@@ -307,7 +321,184 @@ export function AssetsStrip() {
   )
 }
 
-/** One asset's page: quick reference (for vehicles), records, maintenance, tasks, inventory. */
+/** Normalize a Google Drive share link to a direct viewable image URL if a file ID is present, otherwise pass https URL through. */
+function resolveDriveImageUrl(url: string | null | undefined): string | null {
+  if (!url || !/^https:\/\//i.test(url)) return null
+  const m = url.match(/drive\.google\.com\/file\/d\/([A-Za-z0-9_-]+)/)
+  if (m?.[1]) return `https://drive.google.com/uc?export=view&id=${m[1]}`
+  return url
+}
+
+/**
+ * Sleek continuous single-stroke golden Thread silhouette of a 2015 Ford C-Max Hybrid 5-door hatchback.
+ * Pure SVG with a single unbroken <path> and satin-gold linear gradient — zero external images or personal data.
+ */
+function VehicleSilhouetteSvg() {
+  return (
+    <svg
+      class="veh-silhouette"
+      viewBox="0 0 380 132"
+      fill="none"
+      role="img"
+      aria-label="Hatchback silhouette"
+    >
+      <defs>
+        <linearGradient id="cmax-thread-grad" x1="0%" y1="100%" x2="100%" y2="0%">
+          <stop offset="0%" stop-color="#C28218" />
+          <stop offset="42%" stop-color="#E8B647" />
+          <stop offset="76%" stop-color="#F9DF8B" />
+          <stop offset="100%" stop-color="#FFF8DC" />
+        </linearGradient>
+      </defs>
+      {/* Subtle ambient aureole pass */}
+      <path
+        d="M 18 96 L 62 96 A 22 22 0 1 1 106 96 A 22 22 0 1 1 62 96 M 62 96 L 106 96 L 260 96 A 22 22 0 1 1 304 96 A 22 22 0 1 1 260 96 L 304 96 L 344 96 C 354 96 359 90 356 80 L 349 62 C 345 53 335 49 321 47 L 274 42 C 254 24 226 16 184 16 C 142 16 108 21 82 28 C 68 32 59 42 52 57 L 44 69 C 34 73 27 80 28 89 C 29 94 38 96 52 96 L 362 96"
+        stroke="#EBC052"
+        stroke-width="11"
+        stroke-linecap="round"
+        stroke-linejoin="round"
+        opacity="0.14"
+      />
+      {/* Main continuous single-stroke golden Thread */}
+      <path
+        d="M 18 96 L 62 96 A 22 22 0 1 0 106 96 L 260 96 A 22 22 0 1 0 304 96 L 344 96 C 354 96 359 90 356 80 L 349 62 C 345 53 335 49 321 47 L 274 42 C 254 24 226 16 184 16 C 142 16 108 21 82 28 C 68 32 59 42 52 57 L 44 69 C 34 73 27 80 28 89 C 29 94 38 96 52 96"
+        stroke="url(#cmax-thread-grad)"
+        stroke-width="3.6"
+        stroke-linecap="round"
+        stroke-linejoin="round"
+      />
+      {/* Subtle wheel inner hubs & daylight greenhouse crease */}
+      <path
+        d="M 110 47 C 135 28 165 25 204 25 C 234 25 254 31 268 44 L 110 47"
+        stroke="url(#cmax-thread-grad)"
+        stroke-width="1.6"
+        stroke-linecap="round"
+        stroke-linejoin="round"
+        opacity="0.45"
+      />
+      <circle cx="84" cy="96" r="10.5" stroke="url(#cmax-thread-grad)" stroke-width="2" opacity="0.65" />
+      <circle cx="282" cy="96" r="10.5" stroke="url(#cmax-thread-grad)" stroke-width="2" opacity="0.65" />
+    </svg>
+  )
+}
+
+function VehicleHero({ asset, specs, latestMiles, annualSpend, logCount, onEdit }: {
+  asset: Asset
+  specs: VehicleSpecs
+  latestMiles: number | null
+  annualSpend: number
+  logCount: number
+  onEdit: () => void
+}) {
+  const [imgErr, setImgErr] = useState(false)
+  const photo = !imgErr ? resolveDriveImageUrl(specs.photo_url) : null
+
+  return (
+    <section class="veh-hero card">
+      <div class="veh-hero-visual">
+        {photo ? (
+          <img
+            src={photo}
+            alt={asset.name}
+            class="veh-photo"
+            loading="lazy"
+            onError={() => setImgErr(true)}
+          />
+        ) : (
+          <VehicleSilhouetteSvg />
+        )}
+      </div>
+      <div class="veh-hero-meta">
+        <div class="veh-stat-strip">
+          <div class="veh-stat">
+            <span class="veh-stat-k">Odometer</span>
+            <b class="veh-stat-v">{latestMiles != null ? `${latestMiles.toLocaleString()} mi` : '—'}</b>
+          </div>
+          <div class="veh-stat">
+            <span class="veh-stat-k">{detroitYear()} spend</span>
+            <b class="veh-stat-v">{annualSpend > 0 ? money(annualSpend) : '$0'}</b>
+          </div>
+          <div class="veh-stat">
+            <span class="veh-stat-k">Records</span>
+            <b class="veh-stat-v">{logCount}</b>
+          </div>
+        </div>
+        <button type="button" class="btn ghost sm veh-hero-photo-btn" onClick={onEdit}>
+          <Icon name={photo ? 'edit' : 'plus'} size={14} /> {photo ? 'Specs / Photo' : 'Add photo / specs'}
+        </button>
+      </div>
+    </section>
+  )
+}
+
+type MaintPlanItem = {
+  label: string
+  match: RegExp
+  intervalMiles?: number
+  intervalMonths?: number
+  logWhat: string
+}
+
+const MAINTENANCE_PLAN: MaintPlanItem[] = [
+  { label: 'Oil & filter', match: /oil/i, intervalMiles: 10000, intervalMonths: 12, logWhat: 'Oil change + filter' },
+  { label: 'Tire rotation', match: /rotat|new tires/i, intervalMiles: 10000, logWhat: 'Tire rotation' },
+  { label: 'Cabin air filter', match: /cabin\s*air|cabin\s*filter/i, intervalMiles: 20000, intervalMonths: 12, logWhat: 'Cabin air filter' },
+  { label: 'Engine air filter', match: /engine\s*air|air\s*filter/i, intervalMiles: 30000, logWhat: 'Engine air filter' },
+  { label: 'Brake fluid flush', match: /brake\s*fluid/i, intervalMonths: 36, logWhat: 'Brake fluid flush' },
+  { label: 'Coolant flush', match: /coolant|cooling\s*system|thermostat/i, intervalMonths: 36, logWhat: 'Coolant flush' },
+  { label: 'Spark plugs', match: /spark\s*plug/i, intervalMiles: 100000, logWhat: 'Spark plugs' },
+  { label: '12V battery', match: /battery/i, intervalMonths: 60, logWhat: '12V battery replacement' },
+]
+
+type MaintStatus = {
+  item: MaintPlanItem
+  state: 'due' | 'soon' | 'ok' | 'unknown'
+  detail: string
+  lastDate: string | null
+}
+
+function evaluateMaintenancePlan(logs: Log[], latestMiles: number | null): MaintStatus[] {
+  const sorted = [...logs].sort((a, b) => b.done_on.localeCompare(a.done_on))
+  const t0 = today()
+  return MAINTENANCE_PLAN.map((item) => {
+    const hit = sorted.find((l) => item.match.test(l.what))
+    if (!hit) return { item, state: 'unknown', detail: 'Not logged yet', lastDate: null }
+    const ageDays = daysBetween(hit.done_on, t0)
+    const months = ageDays / 30.4375
+    const milesSince = latestMiles != null && hit.miles != null ? latestMiles - hit.miles : null
+
+    let state: MaintStatus['state'] = 'ok'
+    const bits: string[] = []
+    if (hit.miles != null && item.intervalMiles && milesSince != null) {
+      const left = item.intervalMiles - milesSince
+      if (left <= 0) state = 'due'
+      else if (left <= Math.max(1500, item.intervalMiles * 0.15)) state = 'soon'
+      bits.push(left <= 0 ? `${Math.abs(left).toLocaleString()} mi over` : `${left.toLocaleString()} mi left`)
+    }
+    if (item.intervalMonths) {
+      const monthsLeft = item.intervalMonths - months
+      if (monthsLeft <= 0) state = 'due'
+      else if (monthsLeft <= 2 && state !== 'due') state = 'soon'
+      if (!bits.length) {
+        const dueLabel = monthsLeft <= 0
+          ? `${Math.round(Math.abs(monthsLeft))}mo overdue`
+          : monthsLeft < 2
+            ? `${Math.max(1, Math.round(monthsLeft * 30))}d left`
+            : `${Math.round(monthsLeft)}mo left`
+        bits.push(dueLabel)
+      }
+    }
+    const lastStr = fmtShort(hit.done_on) + (fromKey(hit.done_on).getFullYear() !== detroitYear() ? ` '${String(fromKey(hit.done_on).getFullYear()).slice(-2)}` : '')
+    return {
+      item,
+      state,
+      detail: [`Last ${lastStr}`, ...bits].join(' · '),
+      lastDate: hit.done_on,
+    }
+  })
+}
+
+/** One asset's page: vehicle hero/silhouette, quick reference, records, maintenance timeline, tasks, inventory. */
 export function AssetPage({ ref_ }: { ref_: string }) {
   const assets = useRows<Asset>('assets')
   const recs = useRows<Rec>('records')
@@ -326,7 +517,8 @@ export function AssetPage({ ref_ }: { ref_: string }) {
   const a = findAsset(assets, ref_)
   if (!a) return <><PageHead title="Not found" back="#/records/things" /><div class="card"><p class="muted">That isn’t one of your things anymore.</p></div></>
   const k = KIND[a.kind] ?? KIND.other
-  const mine = (recs ?? []).filter((r) => r.asset_id === a.id).sort((x, y) => ({ expired: 0, soon: 1, ok: 2, none: 3 })[expState(x)] - ({ expired: 0, soon: 1, ok: 2, none: 3 })[expState(y)])
+  const rank = (r: Rec) => ({ expired: 0, soon: 1, auto_recent: 2, auto_soon: 3, ok: 4, none: 5 })[expState(r)]
+  const mine = (recs ?? []).filter((r) => r.asset_id === a.id).sort((x, y) => rank(x) - rank(y))
   const missing = k.starters.filter(([n]) => !mine.some((r) => r.name.toLowerCase().includes(n.toLowerCase().replace(/^car /, ''))))
   const open = a.tag ? tasks.filter((t) => openTask(t) && t.tags?.includes(a.tag!)).sort((x, y) => (x.due_date ?? '9').localeCompare(y.due_date ?? '9')) : []
   const log = (logs ?? []).filter((l) => l.asset_id === a.id)
@@ -334,23 +526,37 @@ export function AssetPage({ ref_ }: { ref_: string }) {
   const items = a.inventory_list ? (inv ?? []).filter((i) => i.list === a.inventory_list) : []
   const home = areaByKey('home')
   const sortedLogs = [...log].sort((x, y) => y.done_on.localeCompare(x.done_on))
+  const latestMiles = log.reduce<number | null>((max, l) => (l.miles != null && (max == null || l.miles > max) ? l.miles : max), null)
   const latestSvc = sortedLogs.find((l) => /oil|service|maint/i.test(l.what)) ?? sortedLogs[0]
   const staleSvc = a.kind === 'vehicle' && (!latestSvc || daysBetween(latestSvc.done_on, today()) >= 180)
   const specs = a.kind === 'vehicle' ? deriveVehicleSpecs(a, recs) : null
   const regSoon = specs?.registration_expires && daysBetween(today(), specs.registration_expires) <= 30
+  const reminders = a.kind === 'vehicle' ? evaluateMaintenancePlan(log, latestMiles) : []
   return (
     <>
       <PageHead title={a.name} sub={a.kind === 'vehicle' && specs?.plate ? `${k.label} · Plate ${specs.plate}` : k.label} back="#/records/things" icon={k.icon} color={k.c}
         action={<button class="btn ghost sm" onClick={() => setEditAsset(a)}><Icon name="edit" size={16} />Edit</button>} />
+
+      {a.kind === 'vehicle' && specs && (
+        <VehicleHero
+          asset={a}
+          specs={specs}
+          latestMiles={latestMiles}
+          annualSpend={spent}
+          logCount={log.length}
+          onEdit={() => setEditSpecs(true)}
+        />
+      )}
+
       {staleSvc && (
         <div class="alert-banner">
           <Icon name="car" size={16} />
           <span class="grow">
             {latestSvc
-              ? `Last ${latestSvc.what.toLowerCase()} was ${daysBetween(latestSvc.done_on, today())} days ago — due for service.`
-              : 'No maintenance recorded yet — log your last oil change and mileage.'}
+              ? `Last ${latestSvc.what.toLowerCase()} was ${daysBetween(latestSvc.done_on, today())} days ago.`
+              : 'No service logged yet.'}
           </span>
-          <button type="button" class="btn sm primary" onClick={() => setEditLog({ asset_id: a.id, done_on: today(), what: 'Oil change' })}>
+          <button type="button" class="btn sm primary" onClick={() => setEditLog({ asset_id: a.id, done_on: today(), what: 'Oil change + filter' })}>
             Log oil change
           </button>
         </div>
@@ -371,29 +577,81 @@ export function AssetPage({ ref_ }: { ref_: string }) {
       <Card title="Records" icon="layers" accent={k.c}>
         {mine.length ? <div class="rec-grid rec-grid-2">{mine.map((r) => <RecCard r={r} onOpen={() => setViewRec(r)} />)}</div> : <p class="faint small">Nothing linked yet.</p>}
         <div class="chips" style="margin-top:10px">
-          {missing.map(([n, c, renews]) => <button class="chip small" onClick={() => setEditRec({ name: n, category: c, renews, asset_id: a.id, issuer: '', details: '', location: '', link: '', login_hint: '', expires_on: null, notes: '', pinned: false })}>+ {n}</button>)}
-          <button class="chip small" onClick={() => setEditRec({ name: '', category: a.kind === 'home' ? 'housing' : a.kind === 'vehicle' ? 'vehicle' : 'other', asset_id: a.id, issuer: '', details: '', location: '', link: '', login_hint: '', expires_on: null, renews: false, notes: '', pinned: false })}>+ Other</button>
+          {missing.map(([n, c, renews]) => <button class="chip small" onClick={() => setEditRec({ name: n, category: c, renews, asset_id: a.id, issuer: '', details: '', location: '', link: '', copy_link: '', login_hint: '', expires_on: null, notes: '', pinned: false })}>+ {n}</button>)}
+          <button class="chip small" onClick={() => setEditRec({ name: '', category: a.kind === 'home' ? 'housing' : a.kind === 'vehicle' ? 'vehicle' : 'other', asset_id: a.id, issuer: '', details: '', location: '', link: '', copy_link: '', login_hint: '', expires_on: null, renews: false, notes: '', pinned: false })}>+ Other</button>
         </div>
-        {a.kind === 'vehicle' && missing.some(([n]) => n === 'Registration') && <p class="faint small" style="margin-top:10px">Add your registration with its expiry date (and your driver’s license under Documents) so the app warns you before they run out.</p>}
       </Card>
+
+      {a.kind === 'vehicle' && reminders.length > 0 && (
+        <Card title="Maintenance schedule" icon="clock" accent={k.c}>
+          <div class="maint-plan">
+            {reminders.map((m) => (
+              <div class={`maint-row ${m.state}`} key={m.item.label}>
+                <div class="grow" style="min-width:0">
+                  <div class="row" style="gap:6px">
+                    <b class="small">{m.item.label}</b>
+                    <span class={`maint-pill ${m.state}`}>
+                      {m.state === 'due' ? 'Due' : m.state === 'soon' ? 'Soon' : m.state === 'ok' ? 'Good' : 'Unlogged'}
+                    </span>
+                  </div>
+                  <div class="faint tiny">{m.detail}</div>
+                </div>
+                <button
+                  type="button"
+                  class="btn ghost sm"
+                  onClick={() => setEditLog({ asset_id: a.id, done_on: today(), what: m.item.logWhat, miles: latestMiles, cost: null, where_done: null, notes: null })}
+                >
+                  Log
+                </button>
+              </div>
+            ))}
+          </div>
+        </Card>
+      )}
 
       <Card title="To do" icon="tasks" accent={k.c}>
         <AddTask defaults={{ tags: a.tag ? [a.tag] : [], area_id: home?.id ?? null }} placeholder={`Add a ${a.kind === 'vehicle' ? 'car' : a.kind === 'home' ? 'home' : ''} task…`.replace('  ', ' ')} />
         {open.length ? open.map((t) => <TaskRow t={t} onOpen={setEditTask} />) : <p class="empty" style="padding:8px">Nothing open.</p>}
       </Card>
 
-      <Card title={a.kind === 'home' ? 'Repairs and upkeep' : 'Maintenance'} icon="wrench" accent={k.c}
-        action={<button class="btn ghost sm" onClick={() => setEditLog({ asset_id: a.id, done_on: today(), what: '', miles: null, cost: null, where_done: null, notes: null })}><Icon name="plus" size={16} />Log</button>}>
+      <Card title={a.kind === 'home' ? 'Repairs and upkeep' : 'Service timeline'} icon="wrench" accent={k.c}
+        action={<button class="btn ghost sm" onClick={() => setEditLog({ asset_id: a.id, done_on: today(), what: '', miles: latestMiles, cost: null, where_done: null, notes: null })}><Icon name="plus" size={16} />Log</button>}>
         {!log.length && <p class="faint small">{a.kind === 'vehicle' ? 'Nothing logged yet. Add oil changes, repairs and inspections with the mileage.' : 'Nothing logged yet. Add repairs, maintenance requests and fixes.'}</p>}
-        {sortedLogs.slice(0, allLogs ? 999 : 6).map((l) => (
-          <button class="inv-item" onClick={() => setEditLog(l)}>
-            <span class="grow" style="min-width:0"><div class="ellipsis">{l.what}</div>
-              <div class="faint tiny ellipsis">{[fmtDay(l.done_on).replace(/^\w+, /, ''), l.miles != null ? `${l.miles.toLocaleString()} mi` : '', l.where_done ?? '', l.notes ?? ''].filter(Boolean).join(' · ')}</div></span>
-            {l.cost != null && <span class="faint small">{money(l.cost)}</span>}
+        {a.kind === 'vehicle' ? (
+          <div class="svc-timeline">
+            {sortedLogs.slice(0, allLogs ? 999 : 8).map((l) => (
+              <button type="button" class="svc-tl-item" key={l.id} onClick={() => setEditLog(l)}>
+                <span class={`svc-tl-dot ${/purchase/i.test(l.what) ? 'purchase' : /oil|tire|filter|fluid|spark/i.test(l.what) ? 'routine' : 'repair'}`} aria-hidden="true" />
+                <div class="svc-tl-body">
+                  <div class="svc-tl-top">
+                    <span class="svc-tl-title">{l.what}</span>
+                    {l.cost != null && <span class="svc-tl-cost">{money(l.cost)}</span>}
+                  </div>
+                  <div class="svc-tl-meta">
+                    <span>{fmtDay(l.done_on).replace(/^\w+, /, '')}</span>
+                    {l.miles != null && <span class="svc-tl-pill">{l.miles.toLocaleString()} mi</span>}
+                    {l.where_done && <span class="svc-tl-shop">{l.where_done}</span>}
+                  </div>
+                  {l.notes && <div class="faint tiny svc-tl-notes">{l.notes}</div>}
+                </div>
+              </button>
+            ))}
+          </div>
+        ) : (
+          sortedLogs.slice(0, allLogs ? 999 : 6).map((l) => (
+            <button class="inv-item" onClick={() => setEditLog(l)}>
+              <span class="grow" style="min-width:0"><div class="ellipsis">{l.what}</div>
+                <div class="faint tiny ellipsis">{[fmtDay(l.done_on).replace(/^\w+, /, ''), l.miles != null ? `${l.miles.toLocaleString()} mi` : '', l.where_done ?? '', l.notes ?? ''].filter(Boolean).join(' · ')}</div></span>
+              {l.cost != null && <span class="faint small">{money(l.cost)}</span>}
+            </button>
+          ))
+        )}
+        {log.length > (a.kind === 'vehicle' ? 8 : 6) && (
+          <button class="btn ghost sm block" style="margin-top:10px" onClick={() => setAllLogs(!allLogs)}>
+            {allLogs ? 'Show less' : `Show all ${log.length} entries`}
           </button>
-        ))}
-        {log.length > 6 && <button class="btn ghost sm block" style="margin-top:8px" onClick={() => setAllLogs(!allLogs)}>{allLogs ? 'Show less' : `All ${log.length}`}</button>}
-        {spent > 0 && <p class="faint tiny" style="margin-top:8px">{money(spent)} this year.</p>}
+        )}
+        {a.kind !== 'vehicle' && spent > 0 && <p class="faint tiny" style="margin-top:8px">{money(spent)} this year.</p>}
       </Card>
 
       {(a.kind === 'home' || a.inventory_list) && (

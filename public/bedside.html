@@ -10,7 +10,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@200;300;400;500;600;700&display=swap" rel="stylesheet">
-<link rel="icon" type="image/png" href="/Ariadne/icon-192.png?v=5">
+<link rel="icon" type="image/png" href="./icon-192.png?v=5">
 <title>Bedside · Ariadne</title>
 <style>
 :root {
@@ -1299,11 +1299,41 @@ setInterval(function(){
   if(d.getHours()===ROLLOVER_HOUR&&d.getMinutes()===0&&reloadedToday!==key){reloadedToday=key;location.reload();}
 },15000);
 
+/* ================= one-time URL fragment auto-setup (never sent to server) ================= */
+function applyFragmentSetup(){
+  var rawHash=location.hash||'';
+  if(!rawHash||rawHash.length<2)return false;
+  var frag=rawHash.charAt(0)==='#'?rawHash.slice(1):rawHash;
+  if(frag.indexOf('url=')===-1&&frag.indexOf('token=')===-1)return false;
+  var params=new URLSearchParams(frag);
+  /* Always strip the fragment immediately so credentials never remain in URL bar or history. */
+  try{history.replaceState(null,'',location.pathname+location.search);}catch(e){}
+  var u=(params.get('url')||'').trim();
+  var tok=(params.get('token')||'').trim();
+  if(!u||!tok)return false;
+  var check=validateBedsideUrl(u);
+  if(!check.ok)return false;
+  ls('bedside_url',check.url);
+  ls('bedside_token',tok);
+  var latRaw=(params.get('lat')||'').trim();
+  var lonRaw=(params.get('lon')||'').trim();
+  if(latRaw!==''&&lonRaw!==''){
+    var latN=Number(latRaw),lonN=Number(lonRaw);
+    if(isFinite(latN)&&isFinite(lonN)&&latN>=-90&&latN<=90&&lonN>=-180&&lonN<=180){
+      ls('bedside_lat',String(latN));
+      ls('bedside_lon',String(lonN));
+    }
+  }
+  return true;
+}
+
 /* ================= start ================= */
+var autoPaired=applyFragmentSetup();
 sizeThread();
 tick();
 loadWeather(lastView);
 loadView();
+if(autoPaired)msg('✦','Connected',1800);
 drawThread(performance.now(),true);
 startLoop();
 setInterval(tick,1000);

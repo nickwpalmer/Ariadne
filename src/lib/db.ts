@@ -566,10 +566,31 @@ export const addTask = (t: Partial<Task> & { title: string }) =>
     ...t,
   })
 
-/** Done or not done. A repeating task leaves a done copy and comes back open on its next day. */
+/** Done or not done. Repeating tasks spawn their next day; renewal check tasks verify updated policy dates or spawn a follow-up. */
 export async function setTaskDone(id: string, done: boolean) {
   const t = getState().tasks.find((x) => x.id === id)
   await update('tasks', id, { status: done ? 'done' : 'open', completed_at: done ? now() : null })
+  if (done && t?.external_id?.startsWith('renewal:') && !isDemo()) {
+    try {
+      const [{ peekRows }, { planRenewalCompletionFollowup }, { today }] = await Promise.all([
+        import('./rows'),
+        import('./renewals'),
+        import('./dates'),
+      ])
+      const recs = peekRows<import('./renewals').RenewalRecord>('records')
+      if (recs?.length) {
+        const followup = planRenewalCompletionFollowup(t, recs, getState().tasks, today())
+        if (followup) {
+          await addTask(followup).catch(() => {})
+          toast('Follow-up scheduled for renewal update')
+        } else {
+          toast('Renewal up to date')
+        }
+      }
+    } catch {
+      /* non-fatal */
+    }
+  }
   if (!t?.recurrence) return
   const tag = `repeat-of:${id}`
   const due = nextDue(t.recurrence, t.due_date)

@@ -483,8 +483,10 @@ export function StudySuggestionsCard({
   return (
     <section class="card soft" style="margin-bottom:14px">
       <div class="card-h">
-        <span class="dot" style="background:var(--lilac)" />
-        <h2>Optional focus windows</h2>
+        <span class="row" style="gap:8px;align-items:center">
+          <span class="dot" style="background:var(--lilac)" />
+          <h2>Optional focus windows</h2>
+        </span>
       </div>
       <p class="faint tiny" style="margin:0 0 10px">
         Open hours before upcoming deadlines.
