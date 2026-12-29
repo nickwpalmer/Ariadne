@@ -1156,6 +1156,214 @@ function fileKindFromMime_(mime, name) {
   return 'file';
 }
 
+const DRIVE_FOLDER_MIME = 'application/vnd.google-apps.folder';
+const DRIVE_PARENT_BATCH_SIZE = 35;
+const DRIVE_CACHE_CHUNK_CHARS = 60000;
+const DRIVE_CACHE_MAX_BYTES = 90000;
+const DRIVE_CACHE_MAX_CHUNKS = 10;
+
+function driveEscapeQ_(s) {
+  return String(s == null ? '' : s).replace(/\\/g, '\\\\').replace(/'/g, "\\'");
+}
+
+function driveFolderUrl_(id, webViewLink) {
+  if (webViewLink) return webViewLink;
+  return 'https://drive.google.com/drive/folders/' + encodeURIComponent(String(id || ''));
+}
+
+function driveFileUrl_(item) {
+  if (item && item.webViewLink) return item.webViewLink;
+  const id = encodeURIComponent(String((item && item.id) || ''));
+  const m = String((item && item.mimeType) || '').toLowerCase();
+  if (m === DRIVE_FOLDER_MIME) return 'https://drive.google.com/drive/folders/' + id;
+  if (m === 'application/vnd.google-apps.document') return 'https://docs.google.com/document/d/' + id + '/edit';
+  if (m === 'application/vnd.google-apps.spreadsheet') return 'https://docs.google.com/spreadsheets/d/' + id + '/edit';
+  if (m === 'application/vnd.google-apps.presentation') return 'https://docs.google.com/presentation/d/' + id + '/edit';
+  return 'https://drive.google.com/file/d/' + id + '/view';
+}
+
+function serializeDriveV3File_(item, folderPath) {
+  const mime = item.mimeType || 'application/octet-stream';
+  const name = item.name || 'Untitled';
+  return {
+    id: item.id,
+    name: name,
+    mimeType: mime,
+    kind: fileKindFromMime_(mime, name),
+    url: driveFileUrl_(item),
+    size: Number(item.size) || 0,
+    updated_at: item.modifiedTime || new Date().toISOString(),
+    path: folderPath || null
+  };
+}
+
+function driveListAll_(q, fields, extraOpts) {
+  const opts = extraOpts || {};
+  const pageSize = opts.pageSize || 1000;
+  const maxPages = opts.maxPages || 20;
+  const out = [];
+  let pageToken = null;
+  for (let page = 0; page < maxPages; page++) {
+    const req = {
+      q: q,
+      fields: fields,
+      pageSize: pageSize,
+      spaces: 'drive',
+      includeItemsFromAllDrives: false,
+      supportsAllDrives: false
+    };
+    if (pageToken) req.pageToken = pageToken;
+    const res = Drive.Files.list(req);
+    const files = (res && res.files) || [];
+    for (let i = 0; i < files.length; i++) out.push(files[i]);
+    pageToken = res && res.nextPageToken ? res.nextPageToken : null;
+    if (!pageToken) break;
+  }
+  return out;
+}
+
+function driveListByParents_(parentIds, fields, extraOpts) {
+  if (!parentIds || !parentIds.length) return [];
+  const opts = extraOpts || {};
+  const filter = opts.filter ? ' and ' + opts.filter : '';
+  const out = [];
+  for (let i = 0; i < parentIds.length; i += DRIVE_PARENT_BATCH_SIZE) {
+    const batch = parentIds.slice(i, i + DRIVE_PARENT_BATCH_SIZE);
+    const clauses = [];
+    for (let j = 0; j < batch.length; j++) {
+      clauses.push("'" + driveEscapeQ_(batch[j]) + "' in parents");
+    }
+    const q = '(' + clauses.join(' or ') + ') and trashed = false' + filter;
+    const chunk = driveListAll_(q, fields, opts);
+    for (let k = 0; k < chunk.length; k++) out.push(chunk[k]);
+  }
+  return out;
+}
+
+function utf8ByteLen_(str) {
+  let bytes = 0;
+  const s = String(str || '');
+  for (let i = 0; i < s.length; i++) {
+    const code = s.charCodeAt(i);
+    if (code < 0x80) bytes += 1;
+    else if (code < 0x800) bytes += 2;
+    else if (code >= 0xd800 && code <= 0xdbff) {
+      i++;
+      bytes += 4;
+    } else bytes += 3;
+  }
+  return bytes;
+}
+
+function compactTreeNode_(node) {
+  const out = {
+    i: node.id,
+    n: node.name,
+    df: node.direct_files || 0,
+    tf: node.total_files || 0,
+    td: node.total_folders || 0
+  };
+  const defaultUrl = driveFolderUrl_(node.id, null);
+  if (node.url && node.url !== defaultUrl) out.u = node.url;
+  if (node.children && node.children.length) {
+    out.c = node.children.map(compactTreeNode_);
+  }
+  return out;
+}
+
+function hydrateTreeNode_(c, parentPath, depth) {
+  const name = c.n || '';
+  const path = parentPath ? parentPath + ' / ' + name : name;
+  const children = c.c && c.c.length
+    ? c.c.map(function(ch) { return hydrateTreeNode_(ch, path, depth + 1); })
+    : [];
+  return {
+    id: c.i,
+    name: name,
+    path: path,
+    url: driveFolderUrl_(c.i, c.u || null),
+    depth: depth,
+    direct_files: c.df || 0,
+    total_files: c.tf || 0,
+    total_folders: c.td || 0,
+    children: children
+  };
+}
+
+function writeChunkedCache_(key, valueStr, ttlSec) {
+  try {
+    const cache = CacheService.getScriptCache();
+    const s = String(valueStr || '');
+    if (s.length <= DRIVE_CACHE_CHUNK_CHARS && utf8ByteLen_(s) <= DRIVE_CACHE_MAX_BYTES) {
+      cache.put(key, s, ttlSec);
+      return true;
+    }
+    const chunks = [];
+    let pos = 0;
+    while (pos < s.length) {
+      let step = Math.min(DRIVE_CACHE_CHUNK_CHARS, s.length - pos);
+      let piece = s.slice(pos, pos + step);
+      while (step > 1000 && utf8ByteLen_(piece) > DRIVE_CACHE_MAX_BYTES) {
+        step = Math.floor(step * 0.5);
+        piece = s.slice(pos, pos + step);
+      }
+      if (utf8ByteLen_(piece) > DRIVE_CACHE_MAX_BYTES) return false;
+      chunks.push(piece);
+      if (chunks.length > DRIVE_CACHE_MAX_CHUNKS) return false;
+      pos += step;
+    }
+    const entries = {};
+    for (let i = 0; i < chunks.length; i++) {
+      entries[key + '_' + i] = chunks[i];
+    }
+    entries[key] = JSON.stringify({ __chunks: chunks.length });
+    if (typeof cache.putAll === 'function') {
+      cache.putAll(entries, ttlSec);
+    } else {
+      const keys = Object.keys(entries);
+      for (let i = 0; i < keys.length; i++) {
+        cache.put(keys[i], entries[keys[i]], ttlSec);
+      }
+    }
+    return true;
+  } catch (_) {
+    return false;
+  }
+}
+
+function readChunkedCache_(key) {
+  try {
+    const cache = CacheService.getScriptCache();
+    const raw = cache.get(key);
+    if (!raw) return null;
+    if (raw.charAt(0) === '{' && raw.indexOf('"__chunks"') >= 0) {
+      const meta = JSON.parse(raw);
+      const count = meta && typeof meta.__chunks === 'number' ? meta.__chunks : 0;
+      if (count > 0 && count <= DRIVE_CACHE_MAX_CHUNKS) {
+        const keys = [];
+        for (let i = 0; i < count; i++) keys.push(key + '_' + i);
+        let map = null;
+        if (typeof cache.getAll === 'function') {
+          map = cache.getAll(keys);
+        } else {
+          map = {};
+          for (let i = 0; i < keys.length; i++) map[keys[i]] = cache.get(keys[i]);
+        }
+        const parts = [];
+        for (let i = 0; i < keys.length; i++) {
+          const v = map ? map[keys[i]] : null;
+          if (v == null) return null;
+          parts.push(v);
+        }
+        return parts.join('');
+      }
+    }
+    return raw;
+  } catch (_) {
+    return null;
+  }
+}
+
 function serializeDriveFile_(file, folderPath) {
   const mime = file.getMimeType();
   const name = file.getName();
@@ -1183,7 +1391,16 @@ function countDirectFiles_(folder) {
 
 function invalidateDriveCaches_() {
   try {
-    CacheService.getScriptCache().removeAll([DRIVE_SUMMARY_CACHE_KEY, DRIVE_TREE_CACHE_KEY]);
+    const cache = CacheService.getScriptCache();
+    const keys = [DRIVE_SUMMARY_CACHE_KEY, DRIVE_TREE_CACHE_KEY];
+    for (let i = 0; i < DRIVE_CACHE_MAX_CHUNKS; i++) {
+      keys.push(DRIVE_TREE_CACHE_KEY + '_' + i);
+    }
+    if (typeof cache.removeAll === 'function') {
+      cache.removeAll(keys);
+    } else {
+      for (let i = 0; i < keys.length; i++) cache.remove(keys[i]);
+    }
   } catch (_) {}
 }
 
@@ -1255,134 +1472,282 @@ function getDriveSummaryCached_(force) {
   return summary;
 }
 
-function walkFolderGraph_(folder, pathPrefix, depth, maxDepth) {
-  const directFiles = countDirectFiles_(folder);
-  const children = [];
-  let totalFiles = directFiles;
-  let totalFolders = 0;
-
-  if (depth < maxDepth) {
-    const subs = [];
-    const it = folder.getFolders();
-    while (it.hasNext()) {
-      const sf = it.next();
-      if (!sf.isTrashed()) subs.push(sf);
-    }
-    subs.sort((a, b) => a.getName().localeCompare(b.getName()));
-    for (let i = 0; i < subs.length; i++) {
-      const sf = subs[i];
-      const nextPath = pathPrefix ? `${pathPrefix} / ${sf.getName()}` : sf.getName();
-      const childNode = walkFolderGraph_(sf, nextPath, depth + 1, maxDepth);
-      children.push(childNode);
-      totalFiles += childNode.total_files;
-      totalFolders += 1 + childNode.total_folders;
-    }
-  } else {
-    const it = folder.getFolders();
-    while (it.hasNext()) {
-      if (!it.next().isTrashed()) totalFolders++;
-    }
-  }
-
-  return {
-    id: folder.getId(),
-    name: folder.getName(),
-    path: pathPrefix || folder.getName(),
-    url: folder.getUrl(),
-    depth: depth,
-    direct_files: directFiles,
-    total_files: totalFiles,
-    total_folders: totalFolders,
-    children: children
-  };
-}
-
 function buildDriveTree_(force) {
   if (!force) {
     try {
-      const cached = CacheService.getScriptCache().get(DRIVE_TREE_CACHE_KEY);
-      if (cached) return JSON.parse(cached);
+      const cached = readChunkedCache_(DRIVE_TREE_CACHE_KEY);
+      if (cached) {
+        const parsed = JSON.parse(cached);
+        if (parsed && parsed._compact && parsed.tree) {
+          return {
+            ok: true,
+            tree: hydrateTreeNode_(parsed.tree, '', 0),
+            root_files: parsed.root_files || [],
+            inbox_files: parsed.inbox_files || [],
+            total_inbox_count: typeof parsed.total_inbox_count === 'number'
+              ? parsed.total_inbox_count
+              : (parsed.inbox_files ? parsed.inbox_files.length : 0),
+            index: parsed.index || null,
+            built_at: parsed.built_at || new Date().toISOString()
+          };
+        }
+        return parsed;
+      }
     } catch (_) {}
   }
 
   const root = resolveAriadneRoot_();
+  const rootId = root.getId();
+  const rootUrl = root.getUrl();
+  const ORDER = { Inbox: 0, Records: 1, Libraries: 2, 'System & Admin': 3 };
+  const MAX_TREE_FOLDERS = 500;
+  const LEVEL0_FIELDS = 'nextPageToken,files(id,name,mimeType,parents,size,modifiedTime,webViewLink)';
+  const EXPAND_FIELDS = 'nextPageToken,files(id,name,mimeType,parents)';
+  const LEAF_FIELDS = 'nextPageToken,files(id,mimeType,parents)';
+
   const rootFiles = [];
-  const rfIt = root.getFiles();
-  while (rfIt.hasNext()) {
-    const f = rfIt.next();
-    if (!f.isTrashed()) rootFiles.push(serializeDriveFile_(f, ARIADNE_ROOT_NAME));
+  const topNodes = [];
+  const seenFolderIds = new Set([rootId]);
+  let inboxId = null;
+  let sysAdminId = null;
+
+  // Level 0: single batched Drive v3 listing for Ariadne root
+  const level0Items = driveListByParents_([rootId], LEVEL0_FIELDS, { pageSize: 1000 });
+  for (let i = 0; i < level0Items.length; i++) {
+    const item = level0Items[i];
+    if (!item || !item.id) continue;
+    if (item.mimeType === DRIVE_FOLDER_MIME) {
+      if (seenFolderIds.has(item.id)) continue;
+      seenFolderIds.add(item.id);
+      const name = item.name || 'Untitled';
+      const node = {
+        id: item.id,
+        name: name,
+        path: ARIADNE_ROOT_NAME + ' / ' + name,
+        url: driveFolderUrl_(item.id, item.webViewLink),
+        depth: 1,
+        direct_files: 0,
+        total_files: 0,
+        total_folders: 0,
+        children: [],
+        _maxDepth: name === 'Records' ? 5 : 2,
+        _leafSubfolders: 0
+      };
+      if (name === 'Inbox') inboxId = item.id;
+      if (name === 'System & Admin') sysAdminId = item.id;
+      topNodes.push(node);
+    } else {
+      rootFiles.push(serializeDriveV3File_(item, ARIADNE_ROOT_NAME));
+    }
   }
   rootFiles.sort((a, b) => a.name.localeCompare(b.name));
-
-  // Preferred ordering for Ariadne's 4 top-level pillars
-  const ORDER = { Inbox: 0, Records: 1, Libraries: 2, 'System & Admin': 3 };
-  const topFolders = [];
-  const tfIt = root.getFolders();
-  while (tfIt.hasNext()) {
-    const sf = tfIt.next();
-    if (!sf.isTrashed()) topFolders.push(sf);
-  }
-  topFolders.sort((a, b) => {
-    const oa = a.getName() in ORDER ? ORDER[a.getName()] : 99;
-    const ob = b.getName() in ORDER ? ORDER[b.getName()] : 99;
-    return oa - ob || a.getName().localeCompare(b.getName());
+  topNodes.sort((a, b) => {
+    const oa = a.name in ORDER ? ORDER[a.name] : 99;
+    const ob = b.name in ORDER ? ORDER[b.name] : 99;
+    return oa - ob || a.name.localeCompare(b.name);
   });
 
-  const children = topFolders.map(sf => {
-    // Walk Records deeper (depth 3) for Atlas nested mind map; Libraries & System shallower to stay fast
-    const maxD = sf.getName() === 'Records' ? 3 : 2;
-    return walkFolderGraph_(sf, `${ARIADNE_ROOT_NAME} / ${sf.getName()}`, 1, maxD);
-  });
-
-  const inboxFolder = findChildFolder_(root, 'Inbox');
-  const inboxFiles = [];
+  const inboxRaw = [];
   let totalInboxCount = 0;
-  if (inboxFolder) {
-    const ifIt = inboxFolder.getFiles();
-    while (ifIt.hasNext()) {
-      const f = ifIt.next();
-      if (f.isTrashed()) continue;
-      totalInboxCount++;
-      if (inboxFiles.length < 100) {
-        inboxFiles.push(serializeDriveFile_(f, `${ARIADNE_ROOT_NAME} / Inbox`));
+  let idxFile = null;
+
+  // Level 1: single batched call fetches Inbox files, System Index.md, depth-1 direct counts & depth-2 folders
+  let frontier = [];
+  if (topNodes.length > 0) {
+    const level1ById = new Map();
+    const level1Ids = [];
+    for (let i = 0; i < topNodes.length; i++) {
+      level1ById.set(topNodes[i].id, topNodes[i]);
+      level1Ids.push(topNodes[i].id);
+    }
+    const level1Items = driveListByParents_(level1Ids, LEVEL0_FIELDS, { pageSize: 1000 });
+    for (let i = 0; i < level1Items.length; i++) {
+      const item = level1Items[i];
+      if (!item || !item.id) continue;
+      const parents = Array.isArray(item.parents) ? item.parents : [];
+      for (let p = 0; p < parents.length; p++) {
+        const parentNode = level1ById.get(parents[p]);
+        if (!parentNode) continue;
+        if (item.mimeType === DRIVE_FOLDER_MIME) {
+          if (!seenFolderIds.has(item.id) && seenFolderIds.size < MAX_TREE_FOLDERS) {
+            seenFolderIds.add(item.id);
+            const childName = item.name || 'Untitled';
+            const childNode = {
+              id: item.id,
+              name: childName,
+              path: parentNode.path + ' / ' + childName,
+              url: driveFolderUrl_(item.id, item.webViewLink),
+              depth: parentNode.depth + 1,
+              direct_files: 0,
+              total_files: 0,
+              total_folders: 0,
+              children: [],
+              _maxDepth: parentNode._maxDepth,
+              _leafSubfolders: 0
+            };
+            parentNode.children.push(childNode);
+            frontier.push(childNode);
+          } else if (item.id !== parentNode.id) {
+            parentNode._leafSubfolders++;
+          }
+        } else {
+          parentNode.direct_files++;
+          if (inboxId && parentNode.id === inboxId) {
+            totalInboxCount++;
+            inboxRaw.push(item);
+          }
+          if (sysAdminId && parentNode.id === sysAdminId && item.name === SYSTEM_INDEX_NAME && !idxFile) {
+            idxFile = {
+              id: item.id,
+              name: item.name,
+              url: driveFileUrl_(item),
+              updated_at: item.modifiedTime || new Date().toISOString()
+            };
+          }
+        }
       }
     }
-    inboxFiles.sort((a, b) => b.updated_at.localeCompare(a.updated_at));
   }
 
-  const sysAdmin = findChildFolder_(root, 'System & Admin');
-  const idxFile = findSystemIndexFile_(sysAdmin);
+  // Levels 2..5: level-by-level batched BFS with minimal fields
+  while (frontier.length > 0) {
+    const expandNodes = [];
+    const expandById = new Map();
+    const leafNodes = [];
+    const leafById = new Map();
+
+    for (let i = 0; i < frontier.length; i++) {
+      const node = frontier[i];
+      if (node.depth < node._maxDepth) {
+        expandNodes.push(node.id);
+        expandById.set(node.id, node);
+      } else {
+        leafNodes.push(node.id);
+        leafById.set(node.id, node);
+      }
+    }
+
+    const nextFrontier = [];
+
+    if (expandNodes.length > 0) {
+      const items = driveListByParents_(expandNodes, EXPAND_FIELDS, { pageSize: 1000 });
+      for (let i = 0; i < items.length; i++) {
+        const item = items[i];
+        if (!item || !item.id) continue;
+        const parents = Array.isArray(item.parents) ? item.parents : [];
+        for (let p = 0; p < parents.length; p++) {
+          const parentNode = expandById.get(parents[p]);
+          if (!parentNode) continue;
+          if (item.mimeType === DRIVE_FOLDER_MIME) {
+            if (!seenFolderIds.has(item.id) && seenFolderIds.size < MAX_TREE_FOLDERS) {
+              seenFolderIds.add(item.id);
+              const childName = item.name || 'Untitled';
+              const childNode = {
+                id: item.id,
+                name: childName,
+                path: parentNode.path + ' / ' + childName,
+                url: driveFolderUrl_(item.id, null),
+                depth: parentNode.depth + 1,
+                direct_files: 0,
+                total_files: 0,
+                total_folders: 0,
+                children: [],
+                _maxDepth: parentNode._maxDepth,
+                _leafSubfolders: 0
+              };
+              parentNode.children.push(childNode);
+              nextFrontier.push(childNode);
+            } else {
+              parentNode._leafSubfolders++;
+            }
+          } else {
+            parentNode.direct_files++;
+          }
+        }
+      }
+    }
+
+    if (leafNodes.length > 0) {
+      const leafItems = driveListByParents_(leafNodes, LEAF_FIELDS, { pageSize: 1000 });
+      for (let i = 0; i < leafItems.length; i++) {
+        const item = leafItems[i];
+        if (!item || !item.id) continue;
+        const parents = Array.isArray(item.parents) ? item.parents : [];
+        for (let p = 0; p < parents.length; p++) {
+          const parentNode = leafById.get(parents[p]);
+          if (!parentNode) continue;
+          if (item.mimeType === DRIVE_FOLDER_MIME) {
+            parentNode._leafSubfolders++;
+          } else {
+            parentNode.direct_files++;
+          }
+        }
+      }
+    }
+
+    frontier = nextFrontier;
+  }
+
+  // Sort newest first before capping inbox preview list at 100
+  const inboxFiles = inboxRaw
+    .map(item => serializeDriveV3File_(item, ARIADNE_ROOT_NAME + ' / Inbox'))
+    .sort((a, b) => b.updated_at.localeCompare(a.updated_at))
+    .slice(0, 100);
+
+  // O(N) bottom-up rollup for total_files, total_folders, and clean output fields
+  function finalizeNode_(node) {
+    if (node.depth >= 1 && node.children.length > 1) {
+      node.children.sort((a, b) => a.name.localeCompare(b.name));
+    }
+    let totalFiles = node.direct_files;
+    let totalFolders = node._leafSubfolders || 0;
+    for (let i = 0; i < node.children.length; i++) {
+      const ch = finalizeNode_(node.children[i]);
+      totalFiles += ch.total_files;
+      totalFolders += 1 + ch.total_folders;
+    }
+    node.total_files = totalFiles;
+    node.total_folders = totalFolders;
+    delete node._maxDepth;
+    delete node._leafSubfolders;
+    return node;
+  }
+
+  for (let i = 0; i < topNodes.length; i++) finalizeNode_(topNodes[i]);
 
   const tree = {
-    id: root.getId(),
+    id: rootId,
     name: ARIADNE_ROOT_NAME,
     path: ARIADNE_ROOT_NAME,
-    url: root.getUrl(),
+    url: rootUrl,
     depth: 0,
     direct_files: rootFiles.length,
-    total_files: rootFiles.length + children.reduce((s, c) => s + c.total_files, 0),
-    total_folders: children.reduce((s, c) => s + 1 + c.total_folders, 0),
-    children: children
+    total_files: rootFiles.length + topNodes.reduce((s, c) => s + c.total_files, 0),
+    total_folders: topNodes.reduce((s, c) => s + 1 + c.total_folders, 0),
+    children: topNodes
   };
 
+  const builtAt = new Date().toISOString();
   const payload = {
     ok: true,
     tree: tree,
     root_files: rootFiles,
     inbox_files: inboxFiles,
     total_inbox_count: totalInboxCount,
-    index: idxFile
-      ? { id: idxFile.getId(), name: idxFile.getName(), url: idxFile.getUrl(), updated_at: idxFile.getLastUpdated().toISOString() }
-      : null,
-    built_at: new Date().toISOString()
+    index: idxFile,
+    built_at: builtAt
   };
 
-  try {
-    const json = JSON.stringify(payload);
-    if (json.length < 95000) {
-      CacheService.getScriptCache().put(DRIVE_TREE_CACHE_KEY, json, 600);
-    }
-  } catch (_) {}
+  const compactPayload = {
+    _compact: 1,
+    tree: compactTreeNode_(tree),
+    root_files: rootFiles,
+    inbox_files: inboxFiles,
+    total_inbox_count: totalInboxCount,
+    index: idxFile,
+    built_at: builtAt
+  };
+  writeChunkedCache_(DRIVE_TREE_CACHE_KEY, JSON.stringify(compactPayload), 600);
 
   return payload;
 }
@@ -1399,36 +1764,71 @@ function listDriveFolder_(folderId, pathStr) {
     folder = resolveDrivePath_(pathStr || 'Records', false);
   }
 
+  const targetId = folder.getId();
   const fullPath = buildFolderPath_(folder, root.getId());
-  const folders = [];
-  const fIt = folder.getFolders();
-  while (fIt.hasNext() && folders.length < 150) {
-    const sf = fIt.next();
-    if (!sf.isTrashed()) {
-      folders.push({
-        id: sf.getId(),
-        name: sf.getName(),
-        url: sf.getUrl(),
-        path: `${fullPath} / ${sf.getName()}`,
-        direct_files: countDirectFiles_(sf),
-        updated_at: sf.getLastUpdated().toISOString()
-      });
+
+  // Call 1: single batched listing for direct subfolders & files
+  const children = driveListAll_(
+    "'" + driveEscapeQ_(targetId) + "' in parents and trashed = false",
+    'nextPageToken,files(id,name,mimeType,size,modifiedTime,webViewLink)',
+    { pageSize: 1000 }
+  );
+
+  const subFoldersRaw = [];
+  const filesRaw = [];
+  for (let i = 0; i < children.length; i++) {
+    const item = children[i];
+    if (!item || !item.id) continue;
+    if (item.mimeType === DRIVE_FOLDER_MIME) subFoldersRaw.push(item);
+    else filesRaw.push(item);
+  }
+
+  subFoldersRaw.sort((a, b) => String(a.name || '').localeCompare(String(b.name || '')));
+  const cappedSubs = subFoldersRaw.slice(0, 150);
+
+  // Call 2: single batched file count across all direct subfolders (eliminates N+1 countDirectFiles_)
+  const directCountByParent = {};
+  if (cappedSubs.length > 0) {
+    const subIdSet = new Set();
+    const subIds = [];
+    for (let i = 0; i < cappedSubs.length; i++) {
+      subIdSet.add(cappedSubs[i].id);
+      subIds.push(cappedSubs[i].id);
+    }
+    const subFiles = driveListByParents_(subIds, 'nextPageToken,files(id,parents)', {
+      filter: "mimeType != '" + DRIVE_FOLDER_MIME + "'",
+      pageSize: 1000
+    });
+    for (let i = 0; i < subFiles.length; i++) {
+      const parents = Array.isArray(subFiles[i].parents) ? subFiles[i].parents : [];
+      for (let p = 0; p < parents.length; p++) {
+        const pid = parents[p];
+        if (subIdSet.has(pid)) {
+          directCountByParent[pid] = (directCountByParent[pid] || 0) + 1;
+        }
+      }
     }
   }
-  folders.sort((a, b) => a.name.localeCompare(b.name));
 
-  const files = [];
-  const it = folder.getFiles();
-  while (it.hasNext() && files.length < 250) {
-    const f = it.next();
-    if (!f.isTrashed()) files.push(serializeDriveFile_(f, fullPath));
-  }
-  files.sort((a, b) => b.updated_at.localeCompare(a.updated_at));
+  const nowIso = new Date().toISOString();
+  const folders = cappedSubs.map(sf => ({
+    id: sf.id,
+    name: sf.name || 'Untitled',
+    url: driveFolderUrl_(sf.id, sf.webViewLink),
+    path: fullPath + ' / ' + (sf.name || 'Untitled'),
+    direct_files: directCountByParent[sf.id] || 0,
+    updated_at: sf.modifiedTime || nowIso
+  }));
+
+  const files = filesRaw
+    .map(f => serializeDriveV3File_(f, fullPath))
+    .sort((a, b) => b.updated_at.localeCompare(a.updated_at))
+    .slice(0, 250);
 
   return {
     ok: true,
     folder: {
-      id: folder.getId(),
+      id: targetId,
       name: folder.getName(),
       path: fullPath,
       url: folder.getUrl()

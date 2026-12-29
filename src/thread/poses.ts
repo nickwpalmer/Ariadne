@@ -224,10 +224,66 @@ export function makeAtlasPathPose(
       }
     }
   }
+  const width = isMobile ? 20 : 24
+  const key = `atlas:${atlasPath.join('>')}:${isMobile ? 'm' : 'd'}`
+
   if (anchors.length < 2) {
-    const fb = makeHeaderPose(W, H, isMobile, sideW, 'atlas')
-    return { ...fb, role: 'atlas', key: `atlas:${atlasPath.join('>')}:${isMobile ? 'm' : 'd'}`, atlasPath: [...atlasPath] }
+    const span = isMobile ? 116 : 148
+    let x0: number
+    let x1: number
+    let y: number
+
+    if (anchors.length === 1) {
+      const a = anchors[0]!
+      x0 = Math.max(isMobile ? 14 : sideW + 14, a.x - 20)
+      x1 = Math.min(W - 14, x0 + span)
+      y = a.y
+    } else {
+      const col = document.querySelector<HTMLElement>('.atlas-col')
+      const scroller = !col ? document.querySelector<HTMLElement>('.atlas-columns-scroll') : null
+      const view = !col && !scroller ? document.querySelector<HTMLElement>('.atlas-v5') : null
+      const colRect = col?.getBoundingClientRect()
+      const scrollRect = scroller?.getBoundingClientRect()
+      const viewRect = view?.getBoundingClientRect()
+
+      if (colRect && colRect.width > 40 && colRect.height > 20) {
+        x0 = colRect.left + 20
+        x1 = Math.min(W - 14, Math.max(colRect.right - 16, x0 + span))
+        y = colRect.top + Math.min(colRect.height * 0.35, 88)
+      } else if (scrollRect && scrollRect.width > 40) {
+        x0 = scrollRect.left + 20
+        x1 = Math.min(W - 14, x0 + span)
+        y = scrollRect.top + 78
+      } else if (viewRect && viewRect.width > 40) {
+        x0 = viewRect.left + 20
+        x1 = Math.min(W - 14, x0 + span)
+        y = viewRect.top + (isMobile ? 172 : 188)
+      } else {
+        x0 = isMobile ? 24 : Math.max(24, sideW + 36)
+        x1 = Math.min(W - 14, x0 + span)
+        y = isMobile ? 200 : 212
+      }
+      y = Math.max(110, Math.min(H - 80, y))
+    }
+
+    const dx = Math.max(48, x1 - x0)
+    const stemSegs: Seg[] = [
+      [
+        { x: x0, y, l: 0 },
+        { x: x0 + dx * 0.35, y: y + 9, l: 0 },
+        { x: x0 + dx * 0.68, y: y - 9, l: 0 },
+        { x: x0 + dx, y, l: 0 },
+      ],
+    ]
+    return {
+      ...resample(sampleChain(stemSegs, 26), RESAMPLE_COUNT),
+      width,
+      key,
+      role: 'atlas',
+      atlasPath: [...atlasPath],
+    }
   }
+
   const segs: Seg[] = []
   for (let i = 0; i < anchors.length - 1; i++) {
     const a = anchors[i]!
@@ -242,8 +298,8 @@ export function makeAtlasPathPose(
   }
   return {
     ...resample(sampleChain(segs, 26), RESAMPLE_COUNT),
-    width: isMobile ? 20 : 24,
-    key: `atlas:${atlasPath.join('>')}:${isMobile ? 'm' : 'd'}`,
+    width,
+    key,
     role: 'atlas',
     atlasPath: [...atlasPath],
   }

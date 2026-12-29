@@ -158,6 +158,9 @@ function createGasContext(opts = {}) {
   const rootFolder = createFakeFolder('MyDrive')
   const ariadneFolder = rootFolder.createFolder('Ariadne')
   const cache = new Map()
+  const driveCalls = []
+  const driveItems = opts.driveItems ?? []
+  const folderRegistry = opts.folderRegistry ?? new Map()
   let lockShouldAcquire = opts.lockAcquired !== false
   let lockReleases = 0
 
@@ -170,6 +173,33 @@ function createGasContext(opts = {}) {
       getEvents: () => [],
     },
   ]
+
+  function evalDriveList(req = {}) {
+    driveCalls.push(req)
+    const q = String(req.q || '')
+    const parentMatches = [...q.matchAll(/'((?:\\'|[^'])+)'\s+in\s+parents/g)].map((m) => m[1].replace(/\\'/g, "'").replace(/\\\\/g, '\\'))
+    const excludeFolder = /mimeType\s*!=\s*'application\/vnd\.google-apps\.folder'/.test(q)
+    const requireNotTrashed = /trashed\s*=\s*false/.test(q)
+
+    const matched = driveItems.filter((item) => {
+      if (requireNotTrashed && item.trashed) return false
+      if (excludeFolder && item.mimeType === 'application/vnd.google-apps.folder') return false
+      if (parentMatches.length > 0) {
+        const parents = Array.isArray(item.parents) ? item.parents : []
+        if (!parents.some((p) => parentMatches.includes(p))) return false
+      }
+      return true
+    })
+
+    const pageSize = req.pageSize || 100
+    const start = req.pageToken ? Number(req.pageToken) : 0
+    const slice = matched.slice(start, start + pageSize)
+    const nextIdx = start + pageSize
+    return {
+      files: slice.map((it) => ({ ...it })),
+      ...(nextIdx < matched.length ? { nextPageToken: String(nextIdx) } : {}),
+    }
+  }
 
   const sandbox = {
     console,
@@ -206,8 +236,21 @@ function createGasContext(opts = {}) {
     CacheService: {
       getScriptCache: () => ({
         get: (k) => cache.get(k) ?? null,
-        put: (k, v) => { cache.set(k, v) },
+        getAll: (keys) => {
+          const out = {}
+          for (const k of keys) {
+            if (cache.has(k)) out[k] = cache.get(k)
+          }
+          return out
+        },
+        put: (k, v) => { cache.set(k, String(v)) },
+        putAll: (map) => {
+          for (const [k, v] of Object.entries(map)) cache.set(k, String(v))
+        },
         remove: (k) => { cache.delete(k) },
+        removeAll: (keys) => {
+          for (const k of keys) cache.delete(k)
+        },
       }),
     },
     ContentService: {
@@ -246,7 +289,12 @@ function createGasContext(opts = {}) {
           next: () => { done = true; return hit },
         }
       },
-      getFolderById: () => ariadneFolder,
+      getFolderById: (id) => folderRegistry.get(id) ?? ariadneFolder,
+    },
+    Drive: {
+      Files: {
+        list: evalDriveList,
+      },
     },
     CalendarApp: {
       getAllCalendars: () => calendars,
@@ -266,6 +314,8 @@ function createGasContext(opts = {}) {
     ctx: sandbox,
     sheets,
     ariadneFolder,
+    cache,
+    driveCalls,
     setLockAcquired: (v) => { lockShouldAcquire = v },
     getLockReleases: () => lockReleases,
     run(expr) {
@@ -744,4 +794,120 @@ test('bedside.html: rpcWith URL validation, sleep rounding, and #ckBody null tar
     assert.doesNotThrow(() => fn({ target: null }))
     assert.doesNotThrow(() => fn({ target: {} }))
   }
+})
+
+test('GAS: buildDriveTree_ batches Drive v3 calls, rolls up counts, and round-trips compact + chunked CacheService', () => {
+  const F = 'application/vnd.google-apps.folder'
+  const PDF = 'application/pdf'
+  const DOC = 'application/vnd.google-apps.document'
+  const rootId = 'folder-Ariadne'
+  const driveItems = [
+    // Level 0 children under Ariadne
+    { id: 'f-root-db', name: 'Ariadne DB', mimeType: 'application/vnd.google-apps.spreadsheet', parents: [rootId], modifiedTime: '2026-12-20T10:00:00Z' },
+    { id: 'd-inbox', name: 'Inbox', mimeType: F, parents: [rootId] },
+    { id: 'd-records', name: 'Records', mimeType: F, parents: [rootId] },
+    { id: 'd-sys', name: 'System & Admin', mimeType: F, parents: [rootId] },
+    // Level 1 children
+    { id: 'f-in-1', name: 'Older.pdf', mimeType: PDF, parents: ['d-inbox'], size: '1200', modifiedTime: '2026-12-18T10:00:00Z' },
+    { id: 'f-in-2', name: 'Newer.pdf', mimeType: PDF, parents: ['d-inbox'], size: '2400', modifiedTime: '2026-12-22T10:00:00Z' },
+    { id: 'f-idx', name: 'System Index.md', mimeType: 'text/plain', parents: ['d-sys'], size: '512', modifiedTime: '2026-12-23T08:00:00Z' },
+    { id: 'd-edu', name: 'Education', mimeType: F, parents: ['d-records'] },
+    // Level 2..4 nested under Records -> Education -> University -> Fall -> Course 101
+    { id: 'd-uni', name: 'University', mimeType: F, parents: ['d-edu'] },
+    { id: 'd-fall', name: 'Fall', mimeType: F, parents: ['d-uni'] },
+    { id: 'd-c101', name: 'Course 101', mimeType: F, parents: ['d-fall'] },
+    { id: 'f-syl', name: 'Syllabus.pdf', mimeType: PDF, parents: ['d-c101'], size: '9000', modifiedTime: '2026-12-15T12:00:00Z' },
+    { id: 'f-notes', name: 'Notes', mimeType: DOC, parents: ['d-c101'], modifiedTime: '2026-12-16T12:00:00Z' },
+    { id: 'f-trashed', name: 'Ignored.pdf', mimeType: PDF, parents: ['d-c101'], trashed: true },
+  ]
+
+  const env = createGasContext({ driveItems })
+  const built = env.ctx.buildDriveTree_(true)
+
+  assert.equal(built.ok, true)
+  assert.equal(built.tree.name, 'Ariadne')
+  assert.equal(built.root_files.length, 1)
+  assert.equal(built.total_inbox_count, 2)
+  assert.equal(built.inbox_files[0].name, 'Newer.pdf')
+  assert.equal(built.index.name, 'System Index.md')
+  assert.equal(built.tree.total_files, 6) // 1 root + 2 inbox + 1 index + 2 course
+  assert.equal(built.tree.total_folders, 7) // Inbox, Records, System & Admin, Education, University, Fall, Course 101
+
+  // All 5 levels fetched via batched Drive.Files.list (pageSize=1000) — never N+1 per folder
+  assert.ok(env.driveCalls.length <= 6, `expected batched Drive v3 calls, got ${env.driveCalls.length}`)
+  for (const call of env.driveCalls) {
+    assert.equal(call.pageSize, 1000)
+  }
+
+  // Subsequent non-force call hits CacheService with zero Drive.Files.list calls and rehydrates paths/urls
+  const callsBeforeCacheHit = env.driveCalls.length
+  const cached = env.ctx.buildDriveTree_(false)
+  assert.equal(env.driveCalls.length, callsBeforeCacheHit)
+  assert.equal(cached.tree.children[1].children[0].path, 'Ariadne / Records / Education')
+  assert.equal(cached.tree.children[1].children[0].depth, 2)
+  assert.equal(cached.tree.children[1].total_files, 2)
+
+  // Chunked cache round-trip for payloads exceeding 60 KB + invalidateDriveCaches_ cleanup
+  const bigStr = JSON.stringify({ ok: true, blob: 'x'.repeat(130000) })
+  assert.equal(env.ctx.writeChunkedCache_('ariadne_drive_tree_v5', bigStr, 600), true)
+  const manifest = JSON.parse(env.cache.get('ariadne_drive_tree_v5'))
+  assert.equal(manifest.__chunks, 3)
+  assert.equal(env.ctx.readChunkedCache_('ariadne_drive_tree_v5'), bigStr)
+
+  env.ctx.invalidateDriveCaches_()
+  assert.equal(env.cache.has('ariadne_drive_tree_v5'), false)
+  assert.equal(env.cache.has('ariadne_drive_tree_v5_0'), false)
+  assert.equal(env.cache.has('ariadne_drive_tree_v5_2'), false)
+})
+
+test('GAS: listDriveFolder_ uses 2 batched Drive.Files.list calls without N+1 countDirectFiles_ loops', () => {
+  const F = 'application/vnd.google-apps.folder'
+  const PDF = 'application/pdf'
+  const rootId = 'folder-Ariadne'
+  const recFolder = {
+    getId: () => 'd-records',
+    getName: () => 'Records',
+    getUrl: () => 'https://drive.google.com/drive/folders/d-records',
+    getParents: () => {
+      let done = false
+      return { hasNext: () => !done, next: () => { done = true; return { getId: () => rootId, getName: () => 'Ariadne', getParents: () => ({ hasNext: () => false }) } } }
+    },
+    getFolders: () => { throw new Error('must not walk subfolders with DriveApp') },
+    getFiles: () => { throw new Error('must not count files with DriveApp countDirectFiles_') },
+  }
+  const driveItems = [
+    { id: 'd-edu', name: 'Education', mimeType: F, parents: ['d-records'], modifiedTime: '2026-12-20T00:00:00Z' },
+    { id: 'd-health', name: 'Health', mimeType: F, parents: ['d-records'], modifiedTime: '2026-12-21T00:00:00Z' },
+    { id: 'f-top', name: 'Overview.pdf', mimeType: PDF, parents: ['d-records'], size: '100', modifiedTime: '2026-12-22T00:00:00Z' },
+    { id: 'f-e1', name: 'Edu1.pdf', mimeType: PDF, parents: ['d-edu'] },
+    { id: 'f-e2', name: 'Edu2.pdf', mimeType: PDF, parents: ['d-edu'] },
+    { id: 'd-e-sub', name: 'Nested', mimeType: F, parents: ['d-edu'] },
+    { id: 'f-h1', name: 'Med1.pdf', mimeType: PDF, parents: ['d-health'] },
+  ]
+  const folderRegistry = new Map([['d-records', recFolder]])
+  const env = createGasContext({ driveItems, folderRegistry })
+
+  const listing = env.ctx.listDriveFolder_('d-records', null)
+  assert.equal(listing.ok, true)
+  assert.equal(env.driveCalls.length, 2)
+  assert.equal(listing.folder.path, 'Ariadne / Records')
+  assert.equal(listing.files.length, 1)
+  assert.equal(listing.files[0].name, 'Overview.pdf')
+  assert.deepEqual(
+    Array.from(listing.folders, (f) => ({ id: f.id, direct_files: f.direct_files })),
+    [
+      { id: 'd-edu', direct_files: 2 }, // nested folder excluded from direct_files
+      { id: 'd-health', direct_files: 1 },
+    ],
+  )
+
+  // Security boundary: folder outside Ariadne is still rejected
+  const outsideFolder = {
+    getId: () => 'd-outside',
+    getName: () => 'Other',
+    getUrl: () => 'https://drive.google.com/drive/folders/d-outside',
+    getParents: () => ({ hasNext: () => false }),
+  }
+  folderRegistry.set('d-outside', outsideFolder)
+  assert.throws(() => env.ctx.listDriveFolder_('d-outside', null), /outside the Ariadne archive/i)
 })

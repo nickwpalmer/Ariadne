@@ -5,6 +5,14 @@
  * Guardrail: Zero destructive / delete endpoints. All mutations either create, upload, or move
  * inside Ariadne/ and trigger System Index.md regeneration on the backend.
  */
+import {
+  cacheDriveFolder,
+  cacheDriveTree,
+  clearDriveStorageCaches,
+  readCachedDriveFolder,
+  readCachedDriveTree,
+  removeCachedDriveFolder,
+} from './cache'
 import { gasCall } from './gas'
 import { detroitYear } from './dates'
 import { getState, setState } from './store'
@@ -126,52 +134,102 @@ export function demoDriveSummary(): DriveSummary {
   }
 }
 
-const DRIVE_TREE_CACHE_KEY = 'life_v3_drive_tree'
 let cachedTree: DriveTreePayload | null = null
+let treeFreshInSession = false
+let inflightTree: Promise<DriveTreePayload> | null = null
+const cachedFolders = new Map<string, DriveFolderListing>()
+const freshFoldersInSession = new Set<string>()
+const inflightFolders = new Map<string, Promise<DriveFolderListing>>()
+
+function invalidateFolderCaches(folderId?: string): void {
+  if (folderId) {
+    cachedFolders.delete(folderId)
+    freshFoldersInSession.delete(folderId)
+    removeCachedDriveFolder(folderId)
+  } else {
+    cachedFolders.clear()
+    freshFoldersInSession.clear()
+  }
+}
 
 export function clearDriveCache(): void {
   cachedTree = null
-  try {
-    localStorage.removeItem(DRIVE_TREE_CACHE_KEY)
-  } catch {
-    /* private mode */
-  }
+  treeFreshInSession = false
+  inflightTree = null
+  cachedFolders.clear()
+  freshFoldersInSession.clear()
+  inflightFolders.clear()
+  clearDriveStorageCaches()
 }
 
 export function peekDriveTree(): DriveTreePayload | null {
-  return cachedTree
-}
-
-export async function fetchDriveTree(force = false): Promise<DriveTreePayload> {
-  if (getState().demo) {
-    cachedTree = demoTreePayload()
+  if (getState().demo) return cachedTree
+  if (cachedTree) return cachedTree
+  const stored = readCachedDriveTree<DriveTreePayload>()
+  if (stored && stored.tree && stored.tree.id) {
+    cachedTree = stored
     return cachedTree
   }
-  if (!force && cachedTree) return cachedTree
-  const res = await gasCall<DriveTreePayload & { ok?: boolean }>('drive_tree', { force })
-  const inboxFiles = res.inbox_files ?? []
-  const totalInboxCount = typeof res.total_inbox_count === 'number' ? res.total_inbox_count : inboxFiles.length
-  cachedTree = {
-    tree: res.tree,
-    root_files: res.root_files ?? [],
-    inbox_files: inboxFiles,
-    total_inbox_count: totalInboxCount,
-    index: res.index ?? null,
-    built_at: res.built_at ?? new Date().toISOString(),
+  return null
+}
+
+export function peekDriveFolder(folderId: string): DriveFolderListing | null {
+  if (!folderId) return null
+  if (getState().demo) return cachedFolders.get(folderId) ?? null
+  const mem = cachedFolders.get(folderId)
+  if (mem) return mem
+  const stored = readCachedDriveFolder<DriveFolderListing>(folderId)
+  if (stored && stored.folder && stored.folder.id) {
+    cachedFolders.set(folderId, stored)
+    return stored
   }
-  // Keep global Drive summary count in sync with latest Atlas tree
-  const cur = getState().drive
-  if (cur) {
-    setState({
-      drive: {
-        ...cur,
-        inbox_count: totalInboxCount,
-        index_url: cachedTree.index?.url ?? cur.index_url,
-        index_updated_at: cachedTree.index?.updated_at ?? cur.index_updated_at,
-      },
+  return null
+}
+
+export async function fetchDriveTree(force = false, opts?: { revalidate?: boolean }): Promise<DriveTreePayload> {
+  if (getState().demo) {
+    cachedTree = demoTreePayload()
+    treeFreshInSession = true
+    return cachedTree
+  }
+  if (!force && !opts?.revalidate && cachedTree && treeFreshInSession) return cachedTree
+  if (!force && inflightTree) return inflightTree
+
+  const req = gasCall<DriveTreePayload & { ok?: boolean }>('drive_tree', { force })
+    .then((res) => {
+      const inboxFiles = res.inbox_files ?? []
+      const totalInboxCount = typeof res.total_inbox_count === 'number' ? res.total_inbox_count : inboxFiles.length
+      const next: DriveTreePayload = {
+        tree: res.tree,
+        root_files: res.root_files ?? [],
+        inbox_files: inboxFiles,
+        total_inbox_count: totalInboxCount,
+        index: res.index ?? null,
+        built_at: res.built_at ?? new Date().toISOString(),
+      }
+      cachedTree = next
+      treeFreshInSession = true
+      cacheDriveTree(next)
+      // Keep global Drive summary count in sync with latest Atlas tree
+      const cur = getState().drive
+      if (cur) {
+        setState({
+          drive: {
+            ...cur,
+            inbox_count: totalInboxCount,
+            index_url: next.index?.url ?? cur.index_url,
+            index_updated_at: next.index?.updated_at ?? cur.index_updated_at,
+          },
+        })
+      }
+      return next
     })
-  }
-  return cachedTree
+    .finally(() => {
+      if (inflightTree === req) inflightTree = null
+    })
+
+  if (!force) inflightTree = req
+  return req
 }
 
 function findDemoNode(node: DriveFolderNode, id: string): DriveFolderNode | null {
@@ -183,7 +241,11 @@ function findDemoNode(node: DriveFolderNode, id: string): DriveFolderNode | null
   return null
 }
 
-export async function fetchDriveFolder(folderId?: string, path?: string): Promise<DriveFolderListing> {
+export async function fetchDriveFolder(
+  folderId?: string,
+  path?: string,
+  opts?: { force?: boolean; revalidate?: boolean },
+): Promise<DriveFolderListing> {
   if (getState().demo) {
     const now = new Date().toISOString()
     const payload = demoTreePayload()
@@ -208,7 +270,7 @@ export async function fetchDriveFolder(folderId?: string, path?: string): Promis
                 { id: 'demo-f1', name: '2026-12-19 - Sample Summary.pdf', mimeType: 'application/pdf', kind: 'pdf', url: 'https://drive.google.com/file/d/demo-f1/view', size: 318000, updated_at: now, path: label },
                 { id: 'demo-f2', name: 'Reference Notes', mimeType: 'application/vnd.google-apps.document', kind: 'doc', url: 'https://docs.google.com/document/d/demo-f2/edit', size: 0, updated_at: now, path: label },
               ]
-    return {
+    const listing: DriveFolderListing = {
       folder: { id: node?.id || folderId || 'demo-records', name, path: label, url: node?.url || `https://drive.google.com/drive/folders/${folderId || 'demo-records'}` },
       folders: (node?.children ?? []).map((c) => ({
         id: c.id,
@@ -220,12 +282,49 @@ export async function fetchDriveFolder(folderId?: string, path?: string): Promis
       })),
       files,
     }
+    if (folderId) {
+      cachedFolders.set(folderId, listing)
+      freshFoldersInSession.add(folderId)
+    }
+    return listing
   }
-  const res = await gasCall<DriveFolderListing & { ok?: boolean }>('drive_folder', {
+
+  const key = folderId || (path ? `path:${path}` : '')
+  if (!opts?.force && !opts?.revalidate && folderId && cachedFolders.has(folderId) && freshFoldersInSession.has(folderId)) {
+    return cachedFolders.get(folderId)!
+  }
+  if (!opts?.force && key && inflightFolders.has(key)) {
+    return inflightFolders.get(key)!
+  }
+
+  const req = gasCall<DriveFolderListing & { ok?: boolean }>('drive_folder', {
     ...(folderId ? { folder_id: folderId } : {}),
     ...(path ? { path } : {}),
   })
-  return { folder: res.folder, folders: res.folders ?? [], files: res.files ?? [] }
+    .then((res) => {
+      const listing: DriveFolderListing = {
+        folder: res.folder,
+        folders: res.folders ?? [],
+        files: res.files ?? [],
+      }
+      if (listing.folder?.id) {
+        cachedFolders.set(listing.folder.id, listing)
+        freshFoldersInSession.add(listing.folder.id)
+        cacheDriveFolder(listing.folder.id, listing)
+      }
+      if (folderId && folderId !== listing.folder?.id) {
+        cachedFolders.set(folderId, listing)
+        freshFoldersInSession.add(folderId)
+        cacheDriveFolder(folderId, listing)
+      }
+      return listing
+    })
+    .finally(() => {
+      if (key && inflightFolders.get(key) === req) inflightFolders.delete(key)
+    })
+
+  if (!opts?.force && key) inflightFolders.set(key, req)
+  return req
 }
 
 export async function searchDrive(query: string): Promise<DriveFileItem[]> {
@@ -243,7 +342,7 @@ export async function rebuildDriveIndex(): Promise<{ url: string; updated_at: st
     const now = new Date().toISOString()
     return { url: 'https://drive.google.com/file/d/demo-idx/view', updated_at: now, inbox_count: 2 }
   }
-  cachedTree = null
+  clearDriveCache()
   const res = await gasCall<{ url: string; updated_at: string; inbox_count: number }>('drive_rebuild_index')
   const cur = getState().drive
   if (cur) {
@@ -273,6 +372,9 @@ export async function createDriveDoc(folderId: string, title: string, body: stri
     }
   }
   cachedTree = null
+  treeFreshInSession = false
+  freshFoldersInSession.clear()
+  invalidateFolderCaches(folderId)
   return gasCall<{ file: DriveFileItem; index_updated: boolean }>('drive_create_doc', {
     folder_id: folderId,
     title,
@@ -305,6 +407,9 @@ export async function uploadDriveFile(folderId: string, file: File): Promise<{ f
   }
   const data_base64 = await fileToBase64(file)
   cachedTree = null
+  treeFreshInSession = false
+  freshFoldersInSession.clear()
+  invalidateFolderCaches(folderId)
   return gasCall<{ file: DriveFileItem; index_updated: boolean }>('drive_upload', {
     folder_id: folderId,
     filename: file.name,
@@ -320,7 +425,7 @@ export async function moveDriveFile(fileId: string, targetFolderId: string): Pro
       index_updated: true,
     }
   }
-  cachedTree = null
+  clearDriveCache()
   return gasCall<{ file: DriveFileItem; index_updated: boolean }>('drive_move_file', {
     file_id: fileId,
     target_folder_id: targetFolderId,

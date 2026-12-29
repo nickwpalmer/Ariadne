@@ -75,3 +75,16 @@ export function bumpThreadLayout() {
   state = { ...state, rev: state.rev + 1 }
   emit()
 }
+
+const anchorListeners = new Set<() => void>()
+
+export function subscribeThreadAnchors(fn: () => void): () => void {
+  anchorListeners.add(fn)
+  return () => {
+    anchorListeners.delete(fn)
+  }
+}
+
+export function refreshThreadAnchors(): void {
+  for (const fn of anchorListeners) fn()
+}

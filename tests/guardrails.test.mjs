@@ -138,3 +138,17 @@ test('guardrail: package.json test and gas:push scripts align with scripts/gas-s
   assert.match(pkg.scripts['gas:push'], /\s-P\s+gas\b/)
   assert.match(setup, /GAS_DIR\/\.clasp\.json/)
 })
+
+test('guardrail: gas/appsscript.json declares Drive v3 and Tasks v1 enabledAdvancedServices', () => {
+  const manifest = JSON.parse(fs.readFileSync(path.join(REPO_ROOT, 'gas', 'appsscript.json'), 'utf8'))
+  const svcs = manifest?.dependencies?.enabledAdvancedServices
+  assert.ok(Array.isArray(svcs), 'enabledAdvancedServices must be an array')
+  assert.ok(
+    svcs.some((s) => s.userSymbol === 'Tasks' && s.version === 'v1' && s.serviceId === 'tasks'),
+    'expected Tasks v1 advanced service in gas/appsscript.json',
+  )
+  assert.ok(
+    svcs.some((s) => s.userSymbol === 'Drive' && s.version === 'v3' && s.serviceId === 'drive'),
+    'expected Drive v3 advanced service in gas/appsscript.json',
+  )
+})

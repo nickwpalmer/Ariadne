@@ -7,6 +7,7 @@ import {
   flattenFolders,
   fmtBytes,
   moveDriveFile,
+  peekDriveFolder,
   peekDriveTree,
   readDriveIndex,
   rebuildDriveIndex,
@@ -20,7 +21,7 @@ import type { DriveFileItem, DriveFolderNode, DriveTreePayload } from '../lib/ty
 import { Icon } from '../ui/icons'
 import { PageHead, Sheet, Spinner, haptic, type Hub } from '../ui/kit'
 import { RecordEditor, type Rec } from './Records'
-import { bumpThreadLayout, setThreadBase } from '../thread/store'
+import { refreshThreadAnchors, setThreadBase } from '../thread/store'
 
 function kindBadge(kind: DriveFileItem['kind']): { label: string; color: string; icon: string } {
   switch (kind) {
@@ -87,12 +88,20 @@ function FolderInspectorSheet({
   const [moveTargetId, setMoveTargetId] = useState('')
   const fileInputRef = useRef<HTMLInputElement>(null)
 
-  const reload = (id: string) => {
-    setLoading(true)
+  const reload = (id: string, force = false) => {
+    const cached = force ? null : peekDriveFolder(id)
+    if (cached) {
+      setListing(cached)
+      setLoading(false)
+    } else {
+      setLoading(true)
+    }
     setErr('')
-    fetchDriveFolder(id)
+    fetchDriveFolder(id, undefined, { force, revalidate: true })
       .then(setListing)
-      .catch((e) => setErr((e as Error).message || 'Could not load folder'))
+      .catch((e) => {
+        if (!cached) setErr((e as Error).message || 'Could not load folder')
+      })
       .finally(() => setLoading(false))
   }
 
@@ -124,7 +133,7 @@ function FolderInspectorSheet({
       const res = await uploadDriveFile(folderRef.id, file)
       haptic('success')
       toast(`Uploaded “${res.file.name}”`)
-      reload(folderRef.id)
+      reload(folderRef.id, true)
       onMutated()
     } catch (er) {
       toast((er as Error).message || 'Upload failed', 'error')
@@ -144,7 +153,7 @@ function FolderInspectorSheet({
       setDocTitle('')
       setDocBody('')
       setCreatingDoc(false)
-      reload(folderRef.id)
+      reload(folderRef.id, true)
       onMutated()
     } catch (er) {
       toast((er as Error).message || 'Could not create Doc', 'error')
@@ -161,7 +170,7 @@ function FolderInspectorSheet({
       haptic('success')
       toast(`Moved to ${res.file.path || 'folder'}`)
       setMovingFile(null)
-      reload(folderRef.id)
+      reload(folderRef.id, true)
       onMutated()
     } catch (er) {
       toast((er as Error).message || 'Could not move file', 'error')
@@ -383,18 +392,22 @@ export function DriveFilePickerSheet({
   const [activeFolder, setActiveFolder] = useState<DriveFolderListing | null>(null)
   const [busy, setBusy] = useState(false)
 
-  const loadPickerTree = () => {
-    setBusy(true)
+  const loadPickerTree = (silent = false) => {
+    if (!silent) setBusy(true)
     setTreeErr('')
-    fetchDriveTree()
+    fetchDriveTree(false, { revalidate: true })
       .then(setTree)
-      .catch((e) => setTreeErr((e as Error).message || 'Could not load Drive folders.'))
+      .catch((e) => {
+        if (!silent) setTreeErr((e as Error).message || 'Could not load Drive folders.')
+      })
       .finally(() => setBusy(false))
   }
 
   useEffect(() => {
     if (!open) return
-    if (!tree) loadPickerTree()
+    const cached = peekDriveTree()
+    if (cached && !tree) setTree(cached)
+    loadPickerTree(!!(cached || tree))
   }, [open])
 
   const recordFolders = useMemo(() => {
@@ -421,12 +434,18 @@ export function DriveFilePickerSheet({
   }
 
   async function openFolder(id: string) {
-    setBusy(true)
+    const cached = peekDriveFolder(id)
     setResults(null)
+    if (cached) {
+      setActiveFolder(cached)
+      setBusy(false)
+    } else {
+      setBusy(true)
+    }
     try {
-      setActiveFolder(await fetchDriveFolder(id))
+      setActiveFolder(await fetchDriveFolder(id, undefined, { revalidate: true }))
     } catch (er) {
-      toast((er as Error).message || 'Could not open folder', 'error')
+      if (!cached) toast((er as Error).message || 'Could not open folder', 'error')
     } finally {
       setBusy(false)
     }
@@ -451,7 +470,7 @@ export function DriveFilePickerSheet({
       {treeErr && !tree && !busy && (
         <div class="alert-banner" style="flex-direction:column;align-items:flex-start;gap:8px">
           <p class="err small" style="margin:0">{treeErr}</p>
-          <button type="button" class="btn primary sm" onClick={loadPickerTree}>Retry</button>
+          <button type="button" class="btn primary sm" onClick={() => loadPickerTree(false)}>Retry</button>
         </div>
       )}
 
@@ -638,13 +657,29 @@ function buildColumnData(
   return { trail, columns }
 }
 
+function defaultSelectedIds(payload: DriveTreePayload | null): string[] {
+  if (!payload) return []
+  const recs = payload.tree.children.find((c) => c.name === 'Records')
+  const edu = recs?.children.find((c) => c.name === 'Education')
+  if (recs && edu) return [payload.tree.id, recs.id, edu.id]
+  if (recs) return [payload.tree.id, recs.id]
+  return [payload.tree.id]
+}
+
 export function Atlas({ hub }: { hub?: Hub }) {
   const drive = useStore((s) => s.drive)
-  const [data, setData] = useState<DriveTreePayload | null>(() => peekDriveTree())
-  const [loading, setLoading] = useState(!peekDriveTree())
+  const initialTree = useMemo(() => peekDriveTree(), [])
+  const [data, setData] = useState<DriveTreePayload | null>(initialTree)
+  const [loading, setLoading] = useState(!initialTree)
   const [err, setErr] = useState('')
-  const [selectedIds, setSelectedIds] = useState<string[]>([])
-  const [folderCache, setFolderCache] = useState<Record<string, DriveFolderListing>>({})
+  const [selectedIds, setSelectedIds] = useState<string[]>(() => defaultSelectedIds(initialTree))
+  const [folderCache, setFolderCache] = useState<Record<string, DriveFolderListing>>(() => {
+    const ids = defaultSelectedIds(initialTree)
+    const leafId = ids[ids.length - 1]
+    if (!leafId) return {}
+    const cached = peekDriveFolder(leafId)
+    return cached ? { [leafId]: cached } : {}
+  })
   const [cacheEpoch, setCacheEpoch] = useState(0)
   const [leafBusy, setLeafBusy] = useState(false)
   const [leafErr, setLeafErr] = useState('')
@@ -662,13 +697,29 @@ export function Atlas({ hub }: { hub?: Hub }) {
   const [triageBusy, setTriageBusy] = useState<string | null>(null)
   const [recordDraft, setRecordDraft] = useState<Partial<Rec> | null>(null)
   const scrollerRef = useRef<HTMLDivElement>(null)
+  const scrollRafRef = useRef<number | null>(null)
+
+  useEffect(() => {
+    return () => {
+      if (scrollRafRef.current != null) cancelAnimationFrame(scrollRafRef.current)
+    }
+  }, [])
+
+  const handleColumnsScroll = () => {
+    if (scrollRafRef.current != null) return
+    scrollRafRef.current = requestAnimationFrame(() => {
+      scrollRafRef.current = null
+      refreshThreadAnchors()
+    })
+  }
 
   const miniRoot = useMemo(() => (data ? toMiniTree(data.tree) : null), [data])
 
   const loadTree = (force = false) => {
-    setLoading(true)
+    const hasData = !!data
+    if (!hasData) setLoading(true)
     setErr('')
-    fetchDriveTree(force)
+    fetchDriveTree(force, { revalidate: true })
       .then((payload) => {
         setData(payload)
         if (force) {
@@ -677,14 +728,14 @@ export function Atlas({ hub }: { hub?: Hub }) {
         }
         setSelectedIds((prev) => {
           if (prev.length > 0 && !force) return prev
-          const recs = payload.tree.children.find((c) => c.name === 'Records')
-          const edu = recs?.children.find((c) => c.name === 'Education')
-          if (recs && edu) return [payload.tree.id, recs.id, edu.id]
-          if (recs) return [payload.tree.id, recs.id]
-          return [payload.tree.id]
+          return defaultSelectedIds(payload)
         })
       })
-      .catch((e) => setErr((e as Error).message || 'Could not load Drive tree.'))
+      .catch((e) => {
+        const msg = (e as Error).message || 'Could not load Drive tree.'
+        if (!hasData) setErr(msg)
+        else if (force) toast(msg, 'error')
+      })
       .finally(() => setLoading(false))
   }
 
@@ -700,24 +751,25 @@ export function Atlas({ hub }: { hub?: Hub }) {
   const activeLeaf = trail[trail.length - 1] ?? null
   const activeLeafListing = activeLeaf ? folderCache[activeLeaf.id] ?? null : null
 
-  // Fetch files & deeper subfolders whenever selected leaf changes or cache invalidates
+  // SWR: hydrate files immediately from localStorage cache, then refresh in background
   useEffect(() => {
     if (!activeLeaf) return
-    if (folderCache[activeLeaf.id]) {
-      setLeafErr('')
-      return
+    const mem = folderCache[activeLeaf.id]
+    const stored = cacheEpoch === 0 ? (mem ?? peekDriveFolder(activeLeaf.id)) : mem
+    if (stored && !mem) {
+      setFolderCache((prev) => (prev[activeLeaf.id] ? prev : { ...prev, [activeLeaf.id]: stored }))
     }
     let alive = true
-    setLeafBusy(true)
+    setLeafBusy(!stored)
     setLeafErr('')
-    fetchDriveFolder(activeLeaf.id, activeLeaf.path)
+    fetchDriveFolder(activeLeaf.id, activeLeaf.path, { revalidate: true, force: cacheEpoch > 0 })
       .then((res) => {
         if (!alive) return
         setFolderCache((prev) => ({ ...prev, [activeLeaf.id]: res }))
       })
       .catch((e) => {
         if (!alive) return
-        setLeafErr((e as Error).message || 'Could not load folder contents.')
+        if (!stored) setLeafErr((e as Error).message || 'Could not load folder contents.')
       })
       .finally(() => {
         if (alive) setLeafBusy(false)
@@ -736,7 +788,7 @@ export function Atlas({ hub }: { hub?: Hub }) {
       key,
       atlasPath: visiblePathIds.length > 0 ? visiblePathIds : ['root'],
     })
-    requestAnimationFrame(() => bumpThreadLayout())
+    requestAnimationFrame(() => refreshThreadAnchors())
   }, [visiblePathIds.join('>')])
 
   // Auto-scroll rightmost column gently into view when drilling deeper
@@ -952,7 +1004,7 @@ export function Atlas({ hub }: { hub?: Hub }) {
         <div
           ref={scrollerRef}
           class="atlas-columns-scroll"
-          onScroll={() => bumpThreadLayout()}
+          onScroll={handleColumnsScroll}
         >
           {columns.map((col) => (
             <div key={`${col.depth}-${col.label}`} class="atlas-col">

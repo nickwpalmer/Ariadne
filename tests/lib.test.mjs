@@ -587,3 +587,194 @@ test('commute and demo: zero PII defaults and safe null handling without address
   assert.ok(!/script\.google\.com\/macros\/s\//.test(raw))
   assert.ok(!/@(wayne\.edu|gmail\.com)/i.test(raw))
 })
+
+// ==================== Wave 2: Drive SWR caching + Atlas Thread pose + zero-render anchors ====================
+
+test('cache + drive: localStorage SWR caching, LRU cap, and clearDriveCache', async () => {
+  const stubs = installBrowserStubs({
+    fetch: async (_url, init) => {
+      const body = JSON.parse(init.body)
+      if (body.action === 'drive_tree') {
+        return {
+          ok: true,
+          status: 200,
+          text: async () =>
+            JSON.stringify({
+              ok: true,
+              tree: {
+                id: 'root-1',
+                name: 'Ariadne',
+                path: 'Ariadne',
+                url: 'https://drive.google.com/drive/folders/root-1',
+                depth: 0,
+                direct_files: 0,
+                total_files: 2,
+                total_folders: 1,
+                children: [
+                  {
+                    id: 'rec-1',
+                    name: 'Records',
+                    path: 'Ariadne / Records',
+                    url: 'https://drive.google.com/drive/folders/rec-1',
+                    depth: 1,
+                    direct_files: 2,
+                    total_files: 2,
+                    total_folders: 0,
+                    children: [],
+                  },
+                ],
+              },
+              root_files: [],
+              inbox_files: [],
+              total_inbox_count: 0,
+              index: null,
+              built_at: '2026-12-28T00:00:00.000Z',
+            }),
+        }
+      }
+      if (body.action === 'drive_folder') {
+        return {
+          ok: true,
+          status: 200,
+          text: async () =>
+            JSON.stringify({
+              ok: true,
+              folder: { id: body.folder_id, name: 'Records', path: 'Ariadne / Records', url: `https://drive.google.com/drive/folders/${body.folder_id}` },
+              folders: [],
+              files: [{ id: 'f-1', name: 'Doc.pdf', mimeType: 'application/pdf', kind: 'pdf', url: 'https://drive.google.com/file/d/f-1/view', size: 1200, updated_at: '2026-12-28T00:00:00.000Z', path: 'Ariadne / Records' }],
+            }),
+        }
+      }
+      return { ok: true, status: 200, text: async () => JSON.stringify({ ok: true }) }
+    },
+  })
+
+  try {
+    stubs.localStorage.setItem('life.gas_url', 'https://script.google.com/macros/s/test/exec')
+    stubs.localStorage.setItem('life.gas_token', 'tok')
+
+    const cacheMod = await loadTs('src/lib/cache.ts', { cacheBust: 'w2-cache-1' })
+    const driveMod = await loadTs('src/lib/drive.ts', { cacheBust: 'w2-drive-1' })
+
+    // Pre-populate localStorage to simulate cold boot with warm SWR cache
+    const seededTree = {
+      tree: { id: 'root-seed', name: 'Ariadne', path: 'Ariadne', url: 'https://drive.google.com/drive/folders/root-seed', depth: 0, direct_files: 0, total_files: 1, total_folders: 0, children: [] },
+      root_files: [],
+      inbox_files: [],
+      total_inbox_count: 0,
+      index: null,
+      built_at: '2026-12-27T00:00:00.000Z',
+    }
+    const seededFolder = {
+      folder: { id: 'rec-seed', name: 'Records', path: 'Ariadne / Records', url: 'https://drive.google.com/drive/folders/rec-seed' },
+      folders: [],
+      files: [],
+    }
+    cacheMod.cacheDriveTree(seededTree)
+    cacheMod.cacheDriveFolder('rec-seed', seededFolder)
+
+    // peek hydrates synchronously from localStorage
+    assert.equal(driveMod.peekDriveTree().tree.id, 'root-seed')
+    assert.equal(driveMod.peekDriveFolder('rec-seed').folder.id, 'rec-seed')
+
+    // fetchDriveTree still refreshes because hydrated localStorage data is stale until fetched this session
+    const liveTree = await driveMod.fetchDriveTree(false)
+    assert.equal(liveTree.tree.id, 'root-1')
+    assert.equal(cacheMod.readCachedDriveTree().tree.id, 'root-1')
+
+    const liveFolder = await driveMod.fetchDriveFolder('rec-1')
+    assert.equal(liveFolder.folder.id, 'rec-1')
+    assert.equal(liveFolder.files.length, 1)
+    assert.equal(cacheMod.readCachedDriveFolder('rec-1').files.length, 1)
+
+    // LRU cap keeps at most 40 cached folder entries
+    for (let i = 0; i < 45; i++) {
+      cacheMod.cacheDriveFolder(`lru-${i}`, { folder: { id: `lru-${i}` }, folders: [], files: [] })
+    }
+    let folderKeyCount = 0
+    for (let i = 0; i < stubs.localStorage.length; i++) {
+      if (stubs.localStorage.key(i)?.startsWith('life_v3_drive_folder_')) folderKeyCount++
+    }
+    assert.equal(folderKeyCount, 40)
+
+    driveMod.clearDriveCache()
+    assert.equal(driveMod.peekDriveTree(), null)
+    assert.equal(driveMod.peekDriveFolder('rec-1'), null)
+  } finally {
+    stubs.restore()
+  }
+})
+
+test('thread poses: makeAtlasPathPose uses sleek 24px/20px stem anchored to first column instead of 72px header fallback', async () => {
+  const mkRect = (left, top, width, height) => ({ left, top, width, height, right: left + width, bottom: top + height })
+  let mockEls = {}
+  const stubs = installBrowserStubs({
+    document: {
+      visibilityState: 'visible',
+      addEventListener: () => {},
+      removeEventListener: () => {},
+      getElementById: () => null,
+      querySelector: (sel) => mockEls[sel] ?? null,
+    },
+  })
+
+  try {
+    const posesMod = await loadTs('src/thread/poses.ts', { cacheBust: 'w2-poses-1' })
+
+    // 0 anchors, first .atlas-col present
+    mockEls = { '.atlas-col': { getBoundingClientRect: () => mkRect(272, 160, 210, 280) } }
+    const stem0Desktop = posesMod.makeAtlasPathPose(1280, 800, false, 248, ['root'])
+    assert.equal(stem0Desktop.role, 'atlas')
+    assert.equal(stem0Desktop.width, 24)
+    assert.ok(stem0Desktop.pts[0].x >= 272 && stem0Desktop.pts[0].y >= 160, '0-anchor stem must anchor to first .atlas-col')
+
+    // 0 anchors on mobile
+    mockEls = { '.atlas-col': { getBoundingClientRect: () => mkRect(16, 170, 170, 220) } }
+    const stem0Mobile = posesMod.makeAtlasPathPose(390, 844, true, 0, ['root'])
+    assert.equal(stem0Mobile.role, 'atlas')
+    assert.equal(stem0Mobile.width, 20)
+
+    // 1 anchor present
+    mockEls = { '[data-atlas-node="rec-1"]': { getBoundingClientRect: () => mkRect(280, 210, 180, 44) } }
+    const stem1 = posesMod.makeAtlasPathPose(1280, 800, false, 248, ['rec-1'])
+    assert.equal(stem1.role, 'atlas')
+    assert.equal(stem1.width, 24)
+    assert.ok(Math.abs(stem1.pts[0].y - 232) < 1, '1-anchor stem must start at active node center y')
+
+    // 2+ anchors present
+    mockEls = {
+      '[data-atlas-node="rec-1"]': { getBoundingClientRect: () => mkRect(280, 210, 180, 44) },
+      '[data-atlas-node="edu-1"]': { getBoundingClientRect: () => mkRect(510, 260, 180, 44) },
+    }
+    const multi = posesMod.makeAtlasPathPose(1280, 800, false, 248, ['rec-1', 'edu-1'])
+    assert.equal(multi.role, 'atlas')
+    assert.equal(multi.width, 24)
+    assert.ok(multi.pts[multi.pts.length - 1].x > multi.pts[0].x)
+  } finally {
+    stubs.restore()
+  }
+})
+
+test('thread store: refreshThreadAnchors notifies anchor subscribers without bumping rev or re-rendering ThreadCanvas', async () => {
+  const stubs = installBrowserStubs()
+  try {
+    const storeMod = await loadTs('src/thread/store.ts', { cacheBust: 'w2-tstore-1' })
+    const revBefore = storeMod.getThreadSnapshot().rev
+    let stateCalls = 0
+    let anchorCalls = 0
+    const unsubState = storeMod.subscribeThread(() => { stateCalls++ })
+    const unsubAnchor = storeMod.subscribeThreadAnchors(() => { anchorCalls++ })
+
+    storeMod.refreshThreadAnchors()
+    storeMod.refreshThreadAnchors()
+
+    assert.equal(anchorCalls, 2)
+    assert.equal(stateCalls, 0)
+    assert.equal(storeMod.getThreadSnapshot().rev, revBefore)
+
+    unsubState()
+    unsubAnchor()
+  } finally {
+    stubs.restore()
+  }
+})

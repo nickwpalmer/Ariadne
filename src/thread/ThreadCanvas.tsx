@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'preact/hooks'
 import { CalligraphicEngine } from './engine'
-import { getThreadSnapshot, setThreadBase, subscribeThread } from './store'
+import { getThreadSnapshot, setThreadBase, subscribeThread, subscribeThreadAnchors } from './store'
 import type { ThreadRole } from './types'
 
 /** Mounted once in the app shell. Draws the persistent living calligraphic gold stroke across all rooms. */
@@ -18,13 +18,22 @@ export function ThreadCanvas() {
       requestAnimationFrame(() => engine.handleStateChange())
     })
 
+    let lastAnchorRefreshAt = -1
+    const runAnchorRefresh = () => {
+      const now = performance.now()
+      if (now - lastAnchorRefreshAt < 4) return
+      lastAnchorRefreshAt = now
+      engine.refreshAnchors()
+    }
+    const unsubAnchors = subscribeThreadAnchors(runAnchorRefresh)
+
     const onResize = () => engine.resize()
     let scrollRaf: number | null = null
     const onScroll = () => {
       if (scrollRaf != null) return
       scrollRaf = requestAnimationFrame(() => {
         scrollRaf = null
-        engine.refreshAnchors()
+        runAnchorRefresh()
       })
     }
     const onMove = (e: PointerEvent) => engine.setPointer(e.clientX, e.clientY)
@@ -47,6 +56,7 @@ export function ThreadCanvas() {
     return () => {
       if (scrollRaf != null) cancelAnimationFrame(scrollRaf)
       unsub()
+      unsubAnchors()
       themeObs.disconnect()
       mql.removeEventListener?.('change', onMotion)
       window.removeEventListener('resize', onResize)
