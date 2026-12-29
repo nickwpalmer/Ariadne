@@ -24,7 +24,7 @@ export function More() {
         <h2>{title}</h2>
       </div>
       <div class="menu">
-        {NAV.filter((n) => n.group === g && n.r !== 'today').map((n) => row(`#/${n.r}`, n.icon, n.label, n.sub, n.c))}
+        {NAV.filter((n) => n.group === g && n.r !== 'home').map((n) => row(`#/${n.r}`, n.icon, n.label, n.sub, n.c))}
       </div>
     </section>
   )

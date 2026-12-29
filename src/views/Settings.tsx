@@ -431,7 +431,7 @@ function AboutYou() {
 function TabPicker() {
   const p = usePrefs()
   const [slot, setSlot] = useState(0)
-  const opts = NAV.filter((n) => !['today', 'settings', 'help', 'more'].includes(n.r))
+  const opts = NAV.filter((n) => !['home', 'today', 'settings', 'help', 'more'].includes(n.r))
   const put = (r: string) => {
     const tabs = [...p.tabs]
     const at = tabs.indexOf(r)
@@ -451,7 +451,7 @@ function TabPicker() {
       </p>
       <div class="tabbar-preview pick">
         <span class="fixed">
-          <Icon name="home" size={18} />
+          <Icon name="ariadneA" size={18} />
           Home
         </span>
         {p.tabs.map((r, i) => {

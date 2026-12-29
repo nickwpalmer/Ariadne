@@ -12,8 +12,8 @@ registerDemo('feedback', () => [
     id: 'fb-demo-open',
     status: 'open',
     kind: 'polish',
-    route: '#/today',
-    context: { page: 'Today', device: 'iPhone', pwa: true, theme: 'dark' },
+    route: '#/home',
+    context: { page: 'Home', device: 'iPhone', pwa: true, theme: 'dark' },
     message: 'Tighten card spacing slightly on compact phone screens.',
     resolution: null,
     created_at: new Date(Date.now() - 86400e3).toISOString(),
@@ -125,7 +125,7 @@ export function FeedbackSheet() {
   const [msg, setMsg] = useState('')
   const [busy, setBusy] = useState(false)
 
-  const route = typeof location !== 'undefined' ? location.hash || '#/today' : '#/today'
+  const route = typeof location !== 'undefined' ? location.hash || '#/home' : '#/home'
   const pageTitle = typeof document !== 'undefined' ? document.querySelector('h1')?.textContent?.trim() || '' : ''
 
   useEffect(() => {

@@ -48,8 +48,9 @@ export const recordsHub = (on: string): Hub => ({
 
 /** Old page addresses and the view each one is now. */
 export const MOVED: Record<string, string> = {
+  today: 'home',
   substances: 'health',
-  money: 'today',
+  money: 'home',
   changes: 'settings',
   insights: 'review/patterns',
   things: 'records/things',

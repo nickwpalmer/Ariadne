@@ -13,7 +13,7 @@ import { today, relTime } from './lib/dates'
 import { Icon } from './ui/icons'
 import { Toast, Spinner, haptic } from './ui/kit'
 import { AuthScreen } from './views/Auth'
-import { Today } from './views/Today'
+import { Home } from './views/Home'
 import { Tasks } from './views/Tasks'
 import { DailyLog } from './views/DailyLog'
 import { Journal } from './views/Journal'
@@ -42,7 +42,7 @@ import { MOVED, reviewHub, recordsHub } from './lib/hubs'
 import { track, setTabs, tabTap, onTabReset, installEdgeSwipe } from './lib/nav'
 import { installHaptics } from './lib/haptics'
 import { ThreadCanvas } from './thread/ThreadCanvas'
-import { setThreadBase, setThreadPaused } from './thread/store'
+import { getThreadSnapshot, roleForRoute, setThreadBase, setThreadPaused } from './thread/store'
 
 class ErrorBoundary extends Component<{ children: ComponentChildren }, { error: Error | null }> {
   state: { error: Error | null } = { error: null }
@@ -194,7 +194,7 @@ function Fab() {
 
 function useRoute() {
   const get = () => {
-    const r = location.hash.replace(/^#\/?/, '') || 'today'
+    const r = location.hash.replace(/^#\/?/, '') || 'home'
     const [p, q] = r.split('?')
     const to = MOVED[p!] ?? (p!.startsWith('substances') ? 'health' : null)
     if (to) {
@@ -218,11 +218,11 @@ function useRoute() {
 }
 
 const isDemo = /[?&]demo\b/.test(location.search)
-if (!isDemo && !location.hash) history.replaceState(null, '', location.pathname + location.search + '#/today')
+if (!isDemo && !location.hash) history.replaceState(null, '', location.pathname + location.search + '#/home')
 
 export type NavItem = { r: string; icon: string; label: string; c: string; group: 'main' | 'life' | 'plan' | 'ref' | 'system'; sub?: string }
 export const NAV: NavItem[] = [
-  { r: 'today', icon: 'home', label: 'Today', c: 'var(--gold)', group: 'main' },
+  { r: 'home', icon: 'ariadneA', label: 'Home', c: 'var(--gold)', group: 'main' },
   { r: 'tasks', icon: 'tasks', label: 'Tasks', c: 'var(--gold)', group: 'main', sub: 'Capture, sort, do' },
   { r: 'atlas', icon: 'branch', label: 'Atlas', c: 'var(--gold)', group: 'main', sub: 'Drive archive mind map' },
   { r: 'calendar', icon: 'cal', label: 'Calendar', c: 'var(--sky)', group: 'main', sub: 'Month, week, free time' },
@@ -241,7 +241,7 @@ export const NAV: NavItem[] = [
 ]
 export const navItem = (r: string) => NAV.find((n) => n.r === (MOVED[r]?.split('/')[0] ?? r))
 export const tabPicks = (t: string[]) => {
-  const valid = [...new Set(t.map((r) => MOVED[r]?.split('/')[0] ?? r))].filter((r) => !!navItem(r) && !['today', 'more', 'settings', 'help'].includes(r))
+  const valid = [...new Set(t.map((r) => MOVED[r]?.split('/')[0] ?? r))].filter((r) => !!navItem(r) && !['home', 'today', 'more', 'settings', 'help'].includes(r))
   return valid.length === 3 ? valid : ['tasks', 'atlas', 'journal']
 }
 
@@ -302,17 +302,27 @@ function Sidebar({ base, route }: { base: string; route: string }) {
           <span class="s-txt">{label}</span>
         </div>
       )}
-      {NAV.filter((n) => n.group === g).map(a)}
+      {NAV.filter((n) => n.group === g && n.r !== 'home').map(a)}
     </>
   )
   return (
     <aside class={`side ${tasksThread ? 'thread-active' : ''}`} aria-label="Main">
-      <div class="brand-row" style="gap:8px;padding:0 0 12px">
-        <button class="btn primary new grow" style="margin:0" onClick={() => setState({ capture: true })} title="Capture (N)">
-          <Icon name="plus" size={18} />
-          <span class="s-txt">Capture</span>
-          <span class="s-txt kbd">N</span>
-        </button>
+      <div class="brand-row" style="gap:8px;padding:0 0 10px">
+        <a
+          href="#/home"
+          class={`home-medallion ${base === 'home' ? 'on' : ''}`}
+          aria-label={base === 'home' ? 'Home' : 'Return home'}
+          aria-current={base === 'home' ? 'page' : undefined}
+          title={mini ? (base === 'home' ? 'Home' : 'Return home') : undefined}
+        >
+          <span class="hm-ring">
+            <Icon name="ariadneA" size={18} stroke={2.4} />
+          </span>
+          <span class="s-txt hm-copy">
+            <b>Home</b>
+            {base !== 'home' && <span class="hm-sub">Return thread</span>}
+          </span>
+        </a>
         <button
           class="icon-btn sm side-toggle"
           onClick={() => setMini(!mini)}
@@ -320,6 +330,13 @@ function Sidebar({ base, route }: { base: string; route: string }) {
           title={mini ? 'Show the sidebar' : 'Hide the sidebar'}
         >
           <Icon name="sidebar" size={17} />
+        </button>
+      </div>
+      <div class="brand-row" style="gap:8px;padding:0 0 10px">
+        <button class="btn primary new grow" style="margin:0" onClick={() => setState({ capture: true })} title="Capture (N)">
+          <Icon name="plus" size={18} />
+          <span class="s-txt">Capture</span>
+          <span class="s-txt kbd">N</span>
         </button>
       </div>
       <button type="button" class="s-item" onClick={() => setState({ searchOpen: true })} title="Search (⌘K)" style="margin-bottom:6px">
@@ -376,19 +393,25 @@ function TabBar({ base }: { base: string }) {
   useEffect(() => {
     setTabs(picksKey.split(',').filter(Boolean))
   }, [picksKey])
-  const tabs = [navItem('today')!, ...picks.map(navItem).filter((n): n is NavItem => !!n)]
+  const tabs = [navItem('home')!, ...picks.map(navItem).filter((n): n is NavItem => !!n)]
   const onTab = tabs.some((t) => t.r === base || (base === 'inbox' && t.r === 'tasks'))
   return (
     <nav class="nav" aria-label="Main">
       {tabs.map((n) => (
         <a
           href={`#/${n.r}`}
-          class={base === n.r || (base === 'inbox' && n.r === 'tasks') ? 'on' : ''}
-          aria-label={n.label}
+          class={`${n.r === 'home' ? 'nav-medallion' : ''} ${base === n.r || (base === 'inbox' && n.r === 'tasks') ? 'on' : ''}`}
+          aria-label={n.r === 'home' && base !== 'home' ? 'Return home' : n.label}
           aria-current={base === n.r ? 'page' : undefined}
           onClick={(e) => tabTap(n.r, e)}
         >
-          <Icon name={n.icon} size={20} />
+          {n.r === 'home' ? (
+            <span class="nm-ring">
+              <Icon name="ariadneA" size={17} stroke={2.4} />
+            </span>
+          ) : (
+            <Icon name={n.icon} size={20} />
+          )}
           <span>{n.label}</span>
           {((n.r === 'tasks' && inbox) || (n.r === 'atlas' && driveInbox > 0)) && <i class="nb" />}
         </a>
@@ -412,7 +435,7 @@ function useShortcuts() {
         setState({ capture: true })
       }
       const map: Record<string, string> = {
-        '1': 'today',
+        '1': 'home',
         '2': 'tasks',
         '3': 'atlas',
         '4': 'calendar',
@@ -460,10 +483,9 @@ export function App() {
 
   useEffect(() => {
     if (!connected || !loaded) return
-    if (base === 'today' || !base) setThreadBase({ role: 'home', key: 'home' })
-    else if (base === 'tasks' || base === 'inbox') setThreadBase({ role: 'tasks', key: 'tasks' })
-    else if (base === 'atlas' || (base === 'records' && sub === 'atlas')) setThreadBase({ role: 'atlas', key: 'atlas:root', atlasPath: ['root'] })
-    else setThreadBase({ role: 'header', key: `hdr:${base}` })
+    const next = roleForRoute(base, sub)
+    if (next.role === 'atlas' && getThreadSnapshot().base.role === 'atlas') return
+    setThreadBase(next)
   }, [connected, loaded, base, sub])
 
   useEffect(() => {
@@ -596,9 +618,10 @@ export function App() {
         view = <CheckinView kind={sub === 'night' ? 'night' : 'morning'} />
         break
       default:
-        view = <Today />
+        view = <Home />
     }
 
+  const isHome = !base || base === 'home'
   return (
     <>
       <a class="skip-link" href="#main-content">Skip to main content</a>
@@ -608,7 +631,7 @@ export function App() {
       <FloatingStudyTimer />
       <div class="shell">
         <Sidebar base={base} route={route} />
-        <main id="main-content" class="app" tabIndex={-1}>
+        <main id="main-content" class={`app ${isHome ? 'is-home' : ''}`} tabIndex={-1}>
           <ErrorBoundary key={`${path}#${resetN}`}>
             <div class="view">
               {view}
@@ -616,8 +639,8 @@ export function App() {
           </ErrorBoundary>
         </main>
       </div>
-      {base !== 'checkin' && <Fab />}
-      <FeedbackBubble hidden={base === 'checkin'} />
+      {base !== 'checkin' && !isHome && <Fab />}
+      <FeedbackBubble hidden={base === 'checkin' || isHome} />
       <TabBar base={base} />
       <Capture />
       <FeelSheet />

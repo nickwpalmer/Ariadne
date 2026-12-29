@@ -365,7 +365,7 @@ export function CheckinView({ kind }: { kind: 'morning' | 'night' }) {
         restore('checkins', row as never)
         if (j) restore('journal_entries', j as never)
       })
-      location.hash = '#/today'
+      location.hash = '#/home'
     } catch {
       /* error toast already shown by remove() */
     }
@@ -377,7 +377,7 @@ export function CheckinView({ kind }: { kind: 'morning' | 'night' }) {
       burst(btn, 26)
       toast(kind === 'morning' ? 'Have a good one.' : 'Rest well.')
       setTimeout(() => {
-        location.hash = '#/today'
+        location.hash = '#/home'
       }, 600)
     } catch {
       /* toast shown */
@@ -393,7 +393,7 @@ export function CheckinView({ kind }: { kind: 'morning' | 'night' }) {
         /* shown */
       }
     }
-    location.hash = '#/today'
+    location.hash = '#/home'
   }
 
   const scale = (key: keyof Checkin, q: string, lo = 'Low', hi = 'High', tone: 'warm' | 'cool' | 'rev' = 'warm'): Step => ({

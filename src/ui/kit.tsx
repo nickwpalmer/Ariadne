@@ -5,7 +5,7 @@ import { useStore, setState } from '../lib/store'
 import { Icon } from './icons'
 import { goBack, isTabRoot, parentOf, replaceRoute } from '../lib/nav'
 import { haptic } from '../lib/haptics'
-import { setThreadModal } from '../thread/store'
+import { refreshThreadAnchors, roleForRoute, setThreadModal } from '../thread/store'
 
 const FOCUSABLE = 'a[href], button:not([disabled]), textarea:not([disabled]), input:not([disabled]), select:not([disabled]), [tabindex]:not([tabindex="-1"])'
 
@@ -40,7 +40,15 @@ export function Sheet({ open, onClose, children, title, wide, drawer, threadFlou
     const el = sheetRef.current
     if (!el) return
     setThreadModal({ key: modalKey, el })
-    return () => setThreadModal(null)
+    const onSync = () => refreshThreadAnchors()
+    el.addEventListener('animationend', onSync)
+    const ro = typeof ResizeObserver !== 'undefined' ? new ResizeObserver(onSync) : null
+    ro?.observe(el)
+    return () => {
+      el.removeEventListener('animationend', onSync)
+      ro?.disconnect()
+      setThreadModal(null)
+    }
   }, [open, threadFlourish, shown, modalKey])
   useEffect(() => {
     if (!open || !shown) return
@@ -270,14 +278,16 @@ export function HubTabs({ hub }: { hub: Hub }) {
   return <nav ref={ref} class="seg hub-seg" aria-label={hub.title}>{hub.items.map(([k, l, h]) => <a class={hub.on === k ? 'on' : ''} href={h} aria-current={hub.on === k ? 'page' : undefined} onClick={(e) => { e.preventDefault(); if (hub.on !== k) { haptic(); replaceRoute(h) } }}>{l}</a>)}</nav>
 }
 
-export function PageHead({ title, sub, back, action, icon, color, hub, threadHeader = true }: { title: ComponentChildren; sub?: ComponentChildren; back?: string; action?: ComponentChildren; icon?: string; color?: string; hub?: Hub; threadHeader?: boolean }) {
-  const p = location.hash.replace(/^#\/?/, '').split('?')[0] || 'today'
+export function PageHead({ title, sub, back, action, icon, color, hub, threadHeader }: { title: ComponentChildren; sub?: ComponentChildren; back?: string; action?: ComponentChildren; icon?: string; color?: string; hub?: Hub; threadHeader?: boolean }) {
+  const p = location.hash.replace(/^#\/?/, '').split('?')[0] || 'home'
+  const [routeBase, routeSub] = p.split('/')
+  const useThreadHeader = threadHeader ?? roleForRoute(routeBase || 'home', routeSub).role === 'header'
   // A merged page is one place: its views are siblings, so Back leaves the page rather than stepping through them.
   if (hub) { title = hub.title; icon = hub.icon; color = hub.color; back = '#/more' }
   const showBack = hub ? !isTabRoot(p.split('/')[0]) : back || !isTabRoot()
   // With a sidebar, top-level pages need no back arrow; pages a level down (a car, a day) keep one.
   const deep = !hub && p.includes('/') && !/^(health|review|records\/things|school|calendar|help)/.test(p)
-  if (threadHeader) {
+  if (useThreadHeader) {
     return (
       <>
         <div class="thread-hdr" data-thread-header="1">

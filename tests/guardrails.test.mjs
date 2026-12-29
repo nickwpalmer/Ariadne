@@ -152,3 +152,14 @@ test('guardrail: gas/appsscript.json declares Drive v3 and Tasks v1 enabledAdvan
     'expected Drive v3 advanced service in gas/appsscript.json',
   )
 })
+
+test('guardrail: no "Play with Thread" chip copy in src/', () => {
+  const files = walkFiles(path.join(REPO_ROOT, 'src'), ['.ts', '.tsx'])
+  const hits = []
+  for (const f of files) {
+    const text = fs.readFileSync(f, 'utf8')
+    if (/play\s+with\s+thread/i.test(text)) hits.push(path.relative(REPO_ROOT, f))
+  }
+  assert.deepEqual(hits, [], `must not include "Play with Thread" chip in: ${hits.join(', ')}`)
+})
+

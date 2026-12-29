@@ -81,7 +81,7 @@ export function CommandPalette() {
     const match = (hay: string) => !query || query.split(/\s+/).every((tok) => hay.includes(tok))
 
     const nav: CmdItem[] = [
-      { id: 'n-today', group: 'Navigate', title: 'Home', sub: 'Today overview, commute & readiness', icon: 'sun', color: 'var(--gold-text)', go: () => (location.hash = '#/today') },
+      { id: 'n-home', group: 'Navigate', title: 'Home', sub: 'Dashboard, Quick Hub, commute & readiness', icon: 'ariadneA', color: 'var(--gold-text)', go: () => (location.hash = '#/home') },
       { id: 'n-tasks', group: 'Navigate', title: 'Tasks', sub: 'Lists, Inbox & Waiting', icon: 'tasks', color: 'var(--gold-text)', go: () => (location.hash = '#/tasks') },
       { id: 'n-cal', group: 'Navigate', title: 'Calendar', sub: 'Timeline, events & study suggestions', icon: 'cal', color: 'var(--sky)', go: () => (location.hash = '#/calendar') },
       { id: 'n-school', group: 'Navigate', title: 'Education', sub: 'Courses, degree plan, aid', icon: 'school', color: 'var(--lilac)', go: () => (location.hash = '#/school') },

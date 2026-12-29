@@ -352,7 +352,7 @@ export function WeeklyReview({ hub }: { hub?: Hub }) {
         finishLabel={existing ? 'Update review' : 'Finish review'}
         onExit={() => {
           if (existing) setEditing(false)
-          else location.hash = '#/today'
+          else location.hash = '#/home'
         }}
         onFinish={(b) => save(b)}
       />

@@ -778,3 +778,117 @@ test('thread store: refreshThreadAnchors notifies anchor subscribers without bum
     stubs.restore()
   }
 })
+
+// ==================== Wave 3 (v5.2) ====================
+
+test('hubs: #/today and #/money redirect to #/home', async () => {
+  const hubsMod = await loadTs('src/lib/hubs.ts', { cacheBust: 'w3-hubs-1' })
+  assert.equal(hubsMod.MOVED.today, 'home')
+  assert.equal(hubsMod.MOVED.money, 'home')
+})
+
+test('thread store: roleForRoute assigns distinct spatial pose families across all rooms', async () => {
+  const stubs = installBrowserStubs()
+  try {
+    const storeMod = await loadTs('src/thread/store.ts', { cacheBust: 'w3-rolemap-1' })
+    assert.equal(storeMod.roleForRoute('').role, 'home')
+    assert.equal(storeMod.roleForRoute('home').role, 'home')
+    assert.equal(storeMod.roleForRoute('today').role, 'home')
+    assert.equal(storeMod.roleForRoute('tasks').role, 'sidebar')
+    assert.equal(storeMod.roleForRoute('inbox').role, 'sidebar')
+    assert.equal(storeMod.roleForRoute('atlas').role, 'atlas')
+    assert.equal(storeMod.roleForRoute('records', 'atlas').role, 'atlas')
+
+    for (const r of ['log', 'journal', 'review', 'checkin']) {
+      assert.equal(storeMod.roleForRoute(r).role, 'spine', `${r} should map to spine`)
+    }
+    for (const r of ['calendar', 'school', 'goals', 'area']) {
+      assert.equal(storeMod.roleForRoute(r).role, 'horizon', `${r} should map to horizon`)
+    }
+    for (const r of ['reading', 'people', 'notes', 'more', 'help']) {
+      assert.equal(storeMod.roleForRoute(r).role, 'ambient', `${r} should map to ambient`)
+    }
+    for (const r of ['health', 'records', 'settings']) {
+      assert.equal(storeMod.roleForRoute(r).role, 'header', `${r} should map to header`)
+    }
+  } finally {
+    stubs.restore()
+  }
+})
+
+test('thread poses: all 8 spatial poses return 112 finite points within viewport bounds', async () => {
+  const stubs = installBrowserStubs({
+    document: {
+      documentElement: { dataset: {} },
+      getElementById: () => null,
+      querySelector: () => null,
+      querySelectorAll: () => [],
+    },
+  })
+  try {
+    const posesMod = await loadTs('src/thread/poses.ts', { cacheBust: 'w3-poses-1' })
+    const assertValid = (pose, W, H, checkBounds = false) => {
+      assert.equal(pose.pts.length, posesMod.RESAMPLE_COUNT)
+      for (const p of pose.pts) {
+        assert.ok(Number.isFinite(p.x) && Number.isFinite(p.y) && Number.isFinite(p.layer))
+        if (checkBounds) {
+          assert.ok(p.x >= 0 && p.x <= W, `${pose.key} x out of bounds: ${p.x}`)
+          assert.ok(p.y >= 0 && p.y <= H, `${pose.key} y out of bounds: ${p.y}`)
+        }
+      }
+    }
+
+    for (const [W, H, mob, sideW] of [
+      [1280, 800, false, 248],
+      [390, 844, true, 0],
+    ]) {
+      const mw = mob ? 330 : 420
+      const mh = 360
+      const mLeft = (W - mw) * 0.5
+      const mTop = (H - mh) * 0.5
+      const fakeModal = {
+        offsetWidth: mw,
+        offsetHeight: mh,
+        getBoundingClientRect: () => ({ left: mLeft, top: mTop, right: mLeft + mw, bottom: mTop + mh, width: mw, height: mh }),
+      }
+
+      const home = posesMod.makeHomeAPose(W, H, mob, sideW)
+      assert.equal(home.role, 'home')
+      assertValid(home, W, H, true)
+      assert.ok(home.pts.some((p) => p.layer < 0.1) && home.pts.some((p) => p.layer > 0.9))
+
+      const frame = posesMod.makeFramePose(W, H, mob, sideW, fakeModal, 'Quick Hub')
+      assert.equal(frame.role, 'frame')
+      assertValid(frame, W, H, true)
+      assert.ok(frame.pts.some((p) => p.layer < 0.1) && frame.pts.some((p) => p.layer > 0.9))
+
+      const sidebar = posesMod.makeSidebarPose(W, H, mob, sideW)
+      assert.equal(sidebar.role, 'sidebar')
+      assertValid(sidebar, W, H)
+
+      const spine = posesMod.makeSpinePose(W, H, mob, sideW, 'journal')
+      assert.equal(spine.role, 'spine')
+      assertValid(spine, W, H, true)
+
+      const atlas = posesMod.makeAtlasPathPose(W, H, mob, sideW, ['root'])
+      assert.equal(atlas.role, 'atlas')
+      assertValid(atlas, W, H, true)
+
+      const horizon = posesMod.makeHorizonPose(W, H, mob, sideW, 'calendar')
+      assert.equal(horizon.role, 'horizon')
+      assertValid(horizon, W, H)
+
+      const ambient = posesMod.makeAmbientPose(W, H, mob, sideW, 'reading')
+      assert.equal(ambient.role, 'ambient')
+      assertValid(ambient, W, H, true)
+      assert.ok(ambient.pts.some((p) => p.layer < 0.1) && ambient.pts.some((p) => p.layer > 0.9))
+
+      const header = posesMod.makeHeaderPose(W, H, mob, sideW, 'health')
+      assert.equal(header.role, 'header')
+      assertValid(header, W, H)
+    }
+  } finally {
+    stubs.restore()
+  }
+})
+

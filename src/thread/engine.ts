@@ -1,26 +1,34 @@
 import {
   RESAMPLE_COUNT,
   buildArc,
+  makeAmbientPose,
   makeAtlasPathPose,
+  makeFramePose,
   makeHeaderPose,
   makeHomeAPose,
-  makeModalFlourishPose,
+  makeHorizonPose,
   makeSidebarPose,
+  makeSpinePose,
+  resample,
   sampleArc,
   sampleChain,
   smoothEase,
   type ArcTable,
 } from './poses'
-import { getThreadSnapshot } from './store'
+import { getThreadSnapshot, subscribePlaygroundTap, subscribePlaygroundTarget } from './store'
 import type { PoseResult, ThreadPoint } from './types'
 
 type Crossing = { fi: number; bj: number; sinT: number }
+type PgNode = { x: number; y: number; vx: number; vy: number }
+
+const PG_NODES = 48
 
 /**
- * Ariadne v5.1 framework-free 2D Calligraphic Gold renderer.
- * Preserves both approved v5.1 fixes:
- *  1) Single continuous path inked once + masked crossing patches (no broken "A" seam).
- *  2) Tip-first flight stays sleek when moving to a much wider role, unfurling AFTER arrival.
+ * Ariadne v5.2 framework-free 2D Luminous Calligraphic Gold renderer.
+ * - Single continuous path inked once + masked crossing patches (no broken seams).
+ * - Tip-first flight stays sleek when moving to a much wider role, unfurling AFTER arrival.
+ * - Traveling satin-champagne sheen + breathing warm aureole (zero ctx.filter blur).
+ * - Full-screen spring-verlet Playground / pet mode with tap ripples and graceful return home.
  */
 export class CalligraphicEngine {
   private canvas: HTMLCanvasElement
@@ -38,7 +46,8 @@ export class CalligraphicEngine {
   private reducedMotion = matchMedia('(prefers-reduced-motion: reduce)')
   private isDark = true
 
-  private pointer = { x: 0.45, y: 0.35, inSidebar: false, sideY: 0.35 }
+  private pointer = { x: 0.45, y: 0.35, px: 576, py: 280, inSidebar: false, sideY: 0.35, active: false }
+  private smoothPtr = { x: 0.45, y: 0.35, px: 576, py: 280, influence: 0 }
   private prevAtlasPath: string[] = []
 
   private pose: ThreadPoint[] = []
@@ -72,6 +81,16 @@ export class CalligraphicEngine {
   private hoverRipple = 0
   private hoverY = 0.35
 
+  // Playground / pet mode state
+  private inPlayground = false
+  private pgNodes: PgNode[] = []
+  private pgTarget = { x: 640, y: 400 }
+  private pgRestClock = 0
+  private pgTapPulse = 0
+  private pgTapOrigin = 0
+  private unsubPgTarget: () => void
+  private unsubPgTap: () => void
+
   private cachedCrossingsKey = ''
   private cachedCrossings: Crossing[] = []
   private crossingsDirty = true
@@ -85,6 +104,21 @@ export class CalligraphicEngine {
     const octx = this.occ.getContext('2d')
     if (!octx) throw new Error('Offscreen 2D canvas unavailable')
     this.octx = octx
+
+    this.unsubPgTarget = subscribePlaygroundTarget((t) => {
+      if (t) {
+        this.pgTarget.x = t.x
+        this.pgTarget.y = t.y
+        this.pgRestClock = 0
+      }
+    })
+    this.unsubPgTap = subscribePlaygroundTap((x, y) => {
+      this.pgTarget.x = x
+      this.pgTarget.y = y
+      this.pgTapPulse = 1
+      this.pgTapOrigin = this.clock
+      this.pgRestClock = 0
+    })
 
     this.syncTheme()
     this.resize()
@@ -111,8 +145,11 @@ export class CalligraphicEngine {
   }
 
   public setPointer(clientX: number, clientY: number) {
+    this.pointer.px = clientX
+    this.pointer.py = clientY
     this.pointer.x = Math.max(0, Math.min(1, clientX / Math.max(1, this.W)))
     this.pointer.y = Math.max(0, Math.min(1, clientY / Math.max(1, this.H)))
+    this.pointer.active = true
     const sideW = this.getSidebarWidth()
     this.pointer.inSidebar = !this.isMobile() && clientX < sideW + 12
     if (this.pointer.inSidebar) this.pointer.sideY = this.pointer.y
@@ -121,6 +158,7 @@ export class CalligraphicEngine {
 
   public clearPointer() {
     this.pointer.inSidebar = false
+    this.pointer.active = false
   }
 
   public handleVisibilityChange() {
@@ -137,8 +175,9 @@ export class CalligraphicEngine {
     this.startOrRenderSingle()
   }
 
-  /** Updates anchor geometry (e.g., during Home scroll or Atlas horizontal pan) without re-triggering flight. */
+  /** Updates anchor geometry (e.g., during scroll, resize, or Atlas pan) without re-triggering flight. */
   public refreshAnchors() {
+    if (this.inPlayground) return
     const next = this.computeDesiredPose()
     if (!next) {
       this.pose = []
@@ -153,7 +192,6 @@ export class CalligraphicEngine {
       this.pose = next.pts
       this.targetWidth = next.width
     } else if (next.key !== this.poseKey) {
-      // Never launch a tip-first flight animation mid-scroll/pan; snap anchor geometry cleanly.
       this.syncPose(true)
     }
     this.renderSingleIfStopped()
@@ -168,6 +206,8 @@ export class CalligraphicEngine {
 
   public destroy() {
     this.destroyed = true
+    this.unsubPgTarget()
+    this.unsubPgTap()
     this.stopLoop()
   }
 
@@ -195,16 +235,72 @@ export class CalligraphicEngine {
     const sideW = this.getSidebarWidth()
 
     if (snap.modal) {
-      return makeModalFlourishPose(this.W, this.H, isMob, snap.modal.el, snap.modal.key)
+      return makeFramePose(this.W, this.H, isMob, sideW, snap.modal.el, snap.modal.key)
     }
     if (snap.base.role === 'hidden') return null
     if (snap.base.role === 'home') return makeHomeAPose(this.W, this.H, isMob, sideW)
-    if (snap.base.role === 'tasks') return makeSidebarPose(this.W, this.H, isMob, sideW)
+    if (snap.base.role === 'sidebar') return makeSidebarPose(this.W, this.H, isMob, sideW)
+    if (snap.base.role === 'spine') return makeSpinePose(this.W, this.H, isMob, sideW, snap.base.key)
+    if (snap.base.role === 'horizon') return makeHorizonPose(this.W, this.H, isMob, sideW, snap.base.key)
+    if (snap.base.role === 'ambient') return makeAmbientPose(this.W, this.H, isMob, sideW, snap.base.key)
     if (snap.base.role === 'atlas') return makeAtlasPathPose(this.W, this.H, isMob, sideW, snap.base.atlasPath)
     return makeHeaderPose(this.W, this.H, isMob, sideW, snap.base.key)
   }
 
+  private enterPlayground(target: { x: number; y: number }) {
+    const seedPts = this.pose.length >= 4 ? this.getCurrentPoints() : makeHomeAPose(this.W, this.H, this.isMobile(), this.getSidebarWidth()).pts
+    const sampled = resample(seedPts, PG_NODES).pts
+    this.pgNodes = sampled.map((p) => ({ x: p.x, y: p.y, vx: 0, vy: 0 }))
+    this.pgTarget.x = target.x
+    this.pgTarget.y = target.y
+    this.pgRestClock = 0
+    this.pgTapPulse = 0.65
+    this.pgTapOrigin = this.clock
+    this.inPlayground = true
+    this.flying = false
+    this.morphing = false
+    this.unfurling = false
+    this.unfurlPending = false
+    this.poseRole = 'playground'
+    this.poseKey = 'playground'
+    this.targetWidth = 26
+    this.crossingsDirty = true
+  }
+
+  private exitPlaygroundToCurrentPose() {
+    const curPts = this.buildPlaygroundPoints()
+    this.inPlayground = false
+    const next = this.computeDesiredPose()
+    if (!next) {
+      this.pose = []
+      this.poseKey = 'hidden'
+      this.poseRole = 'hidden'
+      return
+    }
+    this.poseKey = next.key
+    this.poseRole = next.role
+    this.pose = next.pts
+    this.targetWidth = next.width
+    this.crossingsDirty = true
+    if (!this.isStaticMode() && curPts.length >= 4) {
+      this.launchTipFirstFlight(curPts, next.pts, 0.72)
+    } else {
+      this.width = next.width
+    }
+  }
+
   private syncPose(instant: boolean) {
+    const snap = getThreadSnapshot()
+
+    if (snap.playground && !snap.modal) {
+      if (!this.inPlayground) this.enterPlayground(snap.playground)
+      return
+    }
+    if (this.inPlayground && (!snap.playground || snap.modal)) {
+      this.exitPlaygroundToCurrentPose()
+      if (!snap.modal) return
+    }
+
     const next = this.computeDesiredPose()
     if (!next) {
       this.pose = []
@@ -238,11 +334,17 @@ export class CalligraphicEngine {
       return
     }
 
+    const prevKey = this.poseKey
+    const prevRole = this.poseRole
     const curPts = this.getCurrentPoints()
-    const wasHdr = this.poseKey.startsWith('hdr:')
-    const isHdr = next.key.startsWith('hdr:')
-    const wasAtlas = this.poseKey.startsWith('atlas:')
+    const wasAtlas = prevKey.startsWith('atlas:')
     const isAtlas = next.key.startsWith('atlas:')
+    const sameMorphFamily =
+      (prevKey.startsWith('hdr:') && next.key.startsWith('hdr:')) ||
+      (prevKey.startsWith('spine:') && next.key.startsWith('spine:')) ||
+      (prevKey.startsWith('hor:') && next.key.startsWith('hor:')) ||
+      (prevKey.startsWith('frame:') && next.key.startsWith('frame:')) ||
+      (prevKey.startsWith('amb:') && next.key.startsWith('amb:'))
 
     this.poseKey = next.key
     this.poseRole = next.role
@@ -250,7 +352,7 @@ export class CalligraphicEngine {
     this.targetWidth = next.width
     this.crossingsDirty = true
 
-    if (wasHdr && isHdr) {
+    if (sameMorphFamily) {
       this.flying = false
       this.unfurling = false
       this.unfurlPending = false
@@ -284,10 +386,12 @@ export class CalligraphicEngine {
     }
 
     if (next.atlasPath) this.prevAtlasPath = next.atlasPath
-    this.launchTipFirstFlight(curPts, next.pts)
+    const isFramePair =
+      (prevRole === 'home' && next.role === 'frame') || (prevRole === 'frame' && next.role === 'home')
+    this.launchTipFirstFlight(curPts, next.pts, isFramePair ? 0.56 : undefined)
   }
 
-  private launchTipFirstFlight(oldPts: ThreadPoint[], newPts: ThreadPoint[]) {
+  private launchTipFirstFlight(oldPts: ThreadPoint[], newPts: ThreadPoint[], durationOverride?: number) {
     const oldEnd = oldPts[oldPts.length - 1]!
     const oldPrev = oldPts[Math.max(0, oldPts.length - 3)]!
     const newStart = newPts[0]!
@@ -331,15 +435,77 @@ export class CalligraphicEngine {
     this.flying = true
     this.morphing = false
     this.flightT = 0
-    // v5.1: travel sleek when transitioning to a much wider band, then unfurl AFTER landing.
+    // Keep stroke sleek when transitioning to a much wider band, then unfurl AFTER landing.
     this.flightFromW = this.width
     this.unfurling = false
     this.unfurlPending = this.targetWidth > this.width * 1.6
     this.travelW = Math.min(this.width, this.targetWidth) * 1.1
-    this.flightDur = this.unfurlPending ? 0.98 : 0.84
+    this.flightDur = durationOverride ?? (this.unfurlPending ? 0.98 : 0.84)
+  }
+
+  private stepPlayground(dt: number) {
+    if (!this.pgNodes.length) return
+    this.pgRestClock += dt
+    this.pgTapPulse = Math.max(0, this.pgTapPulse - dt * 1.4)
+
+    // Gentle living figure-8 drift when finger/cursor pauses so the ribbon feels alive and playful.
+    const restFade = Math.min(1, Math.max(0, (this.pgRestClock - 0.65) / 1.4))
+    const driftX = Math.sin(this.clock * 1.65) * 44 * restFade
+    const driftY = Math.sin(this.clock * 3.3) * 20 * restFade
+    const tx = Math.max(36, Math.min(this.W - 36, this.pgTarget.x + driftX))
+    const ty = Math.max(36, Math.min(this.H - 72, this.pgTarget.y + driftY))
+
+    const head = this.pgNodes[this.pgNodes.length - 1]!
+    const stiffness = 140
+    const damping = 16.5
+    head.vx += (tx - head.x) * stiffness * dt
+    head.vy += (ty - head.y) * stiffness * dt
+    const damp = Math.exp(-damping * dt)
+    head.vx *= damp
+    head.vy *= damp
+    head.x += head.vx * dt
+    head.y += head.vy * dt
+
+    // Smooth spring-follow distance constraint down the ribbon tail
+    const targetSeg = Math.max(9, Math.min(16, Math.min(this.W, this.H) * 0.022))
+    for (let i = this.pgNodes.length - 2; i >= 0; i--) {
+      const prev = this.pgNodes[i + 1]!
+      const cur = this.pgNodes[i]!
+      const dx = prev.x - cur.x
+      const dy = prev.y - cur.y
+      const dist = Math.hypot(dx, dy) || 0.001
+      const stretch = dist - targetSeg
+      const nx = dx / dist
+      const ny = dy / dist
+      if (stretch > 0) {
+        const pull = stretch * 0.72
+        cur.x += nx * pull
+        cur.y += ny * pull
+      }
+      // Subtle sinusoidal silk wave propagating back toward the tail
+      const u = i / (this.pgNodes.length - 1)
+      const waveAmp = (1 - u) * (1.2 + this.pgTapPulse * 5.2)
+      const wavePhase = (1 - u) * 7.5 - (this.clock - this.pgTapOrigin) * 6.0
+      const w = Math.sin(wavePhase) * waveAmp * Math.min(1, dt * 16)
+      cur.x += -ny * w
+      cur.y += nx * w
+    }
+  }
+
+  private buildPlaygroundPoints(): ThreadPoint[] {
+    if (this.pgNodes.length < 4) return []
+    const raw: ThreadPoint[] = this.pgNodes.map((n, i) => ({
+      x: n.x,
+      y: n.y,
+      layer: i / (this.pgNodes.length - 1),
+    }))
+    return resample(raw, RESAMPLE_COUNT).pts
   }
 
   private getCurrentPoints(): ThreadPoint[] {
+    if (this.inPlayground) {
+      return this.buildPlaygroundPoints()
+    }
     if (this.flying && this.track) {
       const p = smoothEase(this.flightT / this.flightDur)
       const len = this.oldLen + (this.newLen - this.oldLen) * p
@@ -369,15 +535,62 @@ export class CalligraphicEngine {
       return out
     }
 
-    const isSide = this.poseKey.startsWith('side:')
+    if (this.isStaticMode()) {
+      return this.pose
+    }
+
+    const role = this.poseRole
+    const isSide = role === 'sidebar'
+    const isSpine = role === 'spine'
+    const isFrame = role === 'frame'
+    const isHome = role === 'home'
+    const isAmbient = role === 'ambient'
+    const isAtlas = role === 'atlas'
     const isMob = this.isMobile()
-    const amp = this.isStaticMode() ? 0 : isSide ? 4.2 : 1.7
+
+    // Dual-harmonic fluid undulation amplitudes tuned per role (mesmerizing without distracting)
+    const primaryAmp = isSide ? 4.8 : isSpine ? 3.2 : isAmbient ? 3.4 : isFrame ? 1.15 : isHome ? 2.1 : isAtlas ? 1.2 : 2.3
+    const secondaryAmp = primaryAmp * 0.42
+    const ptrStrength = isFrame ? 2.5 : isAtlas ? 3.5 : isHome ? 10 : isAmbient ? 12 : isSpine ? 9 : 7
+    const ptrRadiusSq = 185 * 185
+
     return this.pose.map((pt, i) => {
       const u = i / Math.max(1, this.pose.length - 1)
-      const distFromMouse = isSide && !isMob ? Math.exp(-Math.pow((u - this.hoverY) / 0.18, 2)) : 0
-      const hoverPushX = distFromMouse * this.hoverRipple * 22
-      const bx = isSide ? Math.sin(u * 4.4 - this.clock * 1.1) * amp + hoverPushX : Math.cos(u * 3.0 - this.clock * 0.7) * (amp * 0.45)
-      const by = isSide ? 0 : Math.sin(u * 4.0 - this.clock * 0.95) * amp
+      const wave1 = Math.sin(u * 4.6 - this.clock * 1.18) * primaryAmp
+      const wave2 = Math.sin(u * 9.2 + this.clock * 0.82) * secondaryAmp
+      const floatY = Math.sin(this.clock * 0.74 + u * 1.6) * (isFrame ? 0.6 : isAtlas ? 0.4 : 1.35)
+
+      let bx = 0
+      let by = 0
+      if (isSide && !isMob) {
+        const distFromMouse = Math.exp(-Math.pow((u - this.hoverY) / 0.18, 2))
+        bx = wave1 + wave2 * 0.65 + distFromMouse * this.hoverRipple * 22
+        by = floatY * 0.5
+      } else if (isSpine) {
+        bx = wave1 + wave2 * 0.6
+        by = Math.cos(u * 3.4 - this.clock * 0.72) * 1.1
+      } else if (isFrame) {
+        bx = Math.cos(u * Math.PI * 2 - this.clock * 0.8) * (wave1 * 0.55)
+        by = Math.sin(u * Math.PI * 2 - this.clock * 0.8) * (wave1 * 0.55)
+      } else {
+        bx = Math.cos(u * 3.2 - this.clock * 0.78) * (primaryAmp * 0.48) + wave2 * 0.5
+        by = wave1 + wave2 * 0.4 + floatY
+      }
+
+      // Soft lag-smoothed magnetic pointer breeze (subtle, fluid repulsion/sway)
+      if (this.smoothPtr.influence > 0.01 && !isMob) {
+        const dx = pt.x - this.smoothPtr.px
+        const dy = pt.y - this.smoothPtr.py
+        const d2 = dx * dx + dy * dy
+        if (d2 < ptrRadiusSq * 2.2) {
+          const falloff = Math.exp(-d2 / ptrRadiusSq) * this.smoothPtr.influence
+          const d = Math.sqrt(d2) || 1
+          const nudge = falloff * ptrStrength
+          bx += (dx / d) * nudge
+          by += (dy / d) * nudge
+        }
+      }
+
       return { x: pt.x + bx, y: pt.y + by, layer: pt.layer }
     })
   }
@@ -403,22 +616,44 @@ export class CalligraphicEngine {
 
   private makeInks() {
     const isDark = this.isDark
-    const gx0 = this.W * (0.12 + this.pointer.x * 0.24)
-    const gy0 = this.H * (0.08 + this.pointer.y * 0.22)
-    const gx1 = this.W * (0.88 - this.pointer.x * 0.16)
-    const gy1 = this.H * (0.92 - this.pointer.y * 0.16)
+    const staticMode = this.isStaticMode()
+    const orbitX = staticMode ? 0 : Math.sin(this.clock * 0.31) * 0.11
+    const orbitY = staticMode ? 0 : Math.cos(this.clock * 0.24) * 0.09
+    const px = this.smoothPtr.x
+    const py = this.smoothPtr.y
 
+    const gx0 = this.W * (0.1 + px * 0.22 + orbitX)
+    const gy0 = this.H * (0.06 + py * 0.2 + orbitY)
+    const gx1 = this.W * (0.9 - px * 0.16 - orbitX)
+    const gy1 = this.H * (0.94 - py * 0.16 - orbitY)
+
+    // 5-stop luminous liquid-gold body gradient (v5.2 DESIGN.md tokens)
     const g = this.ctx.createLinearGradient(gx0, gy0, gx1, gy1)
-    g.addColorStop(0.0, isDark ? '#fff3c4' : '#f7dc84')
-    g.addColorStop(0.28, isDark ? '#f2c85b' : '#e0aa32')
-    g.addColorStop(0.62, isDark ? '#d99e28' : '#c68618')
-    g.addColorStop(1.0, isDark ? '#a86c10' : '#9c620b')
+    if (isDark) {
+      g.addColorStop(0.0, '#fff8dc')
+      g.addColorStop(0.22, '#f9df8b')
+      g.addColorStop(0.5, '#e8b647')
+      g.addColorStop(0.78, '#c28218')
+      g.addColorStop(1.0, '#8f580a')
+    } else {
+      g.addColorStop(0.0, '#fae596')
+      g.addColorStop(0.24, '#e8b642')
+      g.addColorStop(0.52, '#ca8b1a')
+      g.addColorStop(0.8, '#a86b0e')
+      g.addColorStop(1.0, '#824f06')
+    }
 
+    // Traveling satin-champagne sheen band sweeping smoothly along the stroke
+    const sheenCenter = staticMode ? 0.45 : 0.5 + 0.36 * Math.sin(this.clock * 0.68)
+    const sLo = Math.max(0.04, sheenCenter - 0.18)
+    const sHi = Math.min(0.96, sheenCenter + 0.18)
     const shine = this.ctx.createLinearGradient(gx0, gy0, gx1, gy1)
-    shine.addColorStop(0.0, 'rgba(255, 252, 234, 0.88)')
-    shine.addColorStop(0.45, 'rgba(255, 244, 200, 0.52)')
-    shine.addColorStop(0.75, 'rgba(255, 250, 224, 0.82)')
-    shine.addColorStop(1.0, 'rgba(255, 236, 174, 0.36)')
+    shine.addColorStop(0.0, 'rgba(255, 250, 224, 0.28)')
+    shine.addColorStop(sLo, 'rgba(255, 244, 198, 0.44)')
+    shine.addColorStop(sheenCenter, isDark ? 'rgba(255, 253, 240, 0.96)' : 'rgba(255, 252, 232, 0.92)')
+    shine.addColorStop(sHi, 'rgba(255, 244, 198, 0.46)')
+    shine.addColorStop(1.0, 'rgba(255, 236, 174, 0.26)')
+
     return { isDark, g, shine }
   }
 
@@ -436,16 +671,16 @@ export class CalligraphicEngine {
     ctx.save()
     ctx.lineCap = cap
     ctx.lineJoin = 'round'
-    ctx.globalAlpha = 0.52 * opacity
+    ctx.globalAlpha = 0.62 * opacity
     ctx.strokeStyle = shine
-    ctx.lineWidth = Math.max(3, lw * 0.26)
+    ctx.lineWidth = Math.max(3, lw * 0.28)
     if (windowed) this.traceWindow(ctx, pts, s, e)
     else this.traceSmoothPath(ctx, pts, s, e)
     ctx.stroke()
 
-    ctx.globalAlpha = 0.42 * opacity
-    ctx.strokeStyle = '#fffdf0'
-    ctx.lineWidth = Math.max(1.5, lw * 0.085)
+    ctx.globalAlpha = 0.5 * opacity
+    ctx.strokeStyle = '#fffef4'
+    ctx.lineWidth = Math.max(1.5, lw * 0.088)
     if (windowed) this.traceWindow(ctx, pts, s, e)
     else this.traceSmoothPath(ctx, pts, s, e)
     ctx.stroke()
@@ -502,9 +737,9 @@ export class CalligraphicEngine {
   private drawCrossingPatches(pts: ThreadPoint[], lw: number, inks: { isDark: boolean; g: CanvasGradient; shine: CanvasGradient }) {
     const cacheKey = `${this.poseKey}:${this.W}x${this.H}:${pts.length}`
     let hits: Crossing[]
-    if (this.flying || this.morphing || this.crossingsDirty || this.cachedCrossingsKey !== cacheKey) {
+    if (this.inPlayground || this.flying || this.morphing || this.crossingsDirty || this.cachedCrossingsKey !== cacheKey) {
       hits = this.findCrossings(pts)
-      if (!this.flying && !this.morphing) {
+      if (!this.inPlayground && !this.flying && !this.morphing) {
         this.cachedCrossings = hits
         this.cachedCrossingsKey = cacheKey
         this.crossingsDirty = false
@@ -602,23 +837,36 @@ export class CalligraphicEngine {
     if (this.destroyed || document.hidden) return
     const ctx = this.ctx
     ctx.clearRect(0, 0, this.W, this.H)
-    if (!this.pose.length) return
 
-    if (this.flying) {
-      this.flightT += dt
-      if (this.flightT >= this.flightDur) {
-        this.flying = false
-        if (this.unfurlPending) {
-          this.unfurlPending = false
-          this.unfurling = true
-          this.unfurlT = 0
-          this.unfurlFrom = this.width
+    // Smooth pointer parallax & magnetic influence
+    const ptrFollow = Math.min(1, dt * 6.5)
+    this.smoothPtr.x += (this.pointer.x - this.smoothPtr.x) * ptrFollow
+    this.smoothPtr.y += (this.pointer.y - this.smoothPtr.y) * ptrFollow
+    this.smoothPtr.px += (this.pointer.px - this.smoothPtr.px) * ptrFollow
+    this.smoothPtr.py += (this.pointer.py - this.smoothPtr.py) * ptrFollow
+    const targetInf = this.pointer.active && !this.isStaticMode() ? 1 : 0
+    this.smoothPtr.influence += (targetInf - this.smoothPtr.influence) * Math.min(1, dt * 4.5)
+
+    if (this.inPlayground) {
+      this.stepPlayground(dt)
+    } else {
+      if (!this.pose.length) return
+      if (this.flying) {
+        this.flightT += dt
+        if (this.flightT >= this.flightDur) {
+          this.flying = false
+          if (this.unfurlPending) {
+            this.unfurlPending = false
+            this.unfurling = true
+            this.unfurlT = 0
+            this.unfurlFrom = this.width
+          }
         }
       }
-    }
-    if (this.morphing) {
-      this.morphT += dt
-      if (this.morphT >= this.morphDur) this.morphing = false
+      if (this.morphing) {
+        this.morphT += dt
+        if (this.morphT >= this.morphDur) this.morphing = false
+      }
     }
 
     if (this.flying && this.unfurlPending) {
@@ -634,7 +882,7 @@ export class CalligraphicEngine {
       this.width += (this.targetWidth - this.width) * Math.min(1, dt * 6.5)
     }
 
-    const targetRipple = this.pointer.inSidebar && this.poseRole === 'tasks' && !getThreadSnapshot().modal ? 1 : 0
+    const targetRipple = this.pointer.inSidebar && this.poseRole === 'sidebar' && !getThreadSnapshot().modal ? 1 : 0
     this.hoverRipple += (targetRipple - this.hoverRipple) * Math.min(1, dt * 6.0)
     this.hoverY += (this.pointer.sideY - this.hoverY) * Math.min(1, dt * 8.0)
 
@@ -642,28 +890,33 @@ export class CalligraphicEngine {
     if (pts.length < 4) return
 
     const inks = this.makeInks()
-    const isBackdrop = this.poseKey.startsWith('side:') || this.poseKey.startsWith('hdr:')
+    const isBackdrop =
+      this.poseRole === 'sidebar' ||
+      this.poseRole === 'header' ||
+      this.poseRole === 'spine' ||
+      this.poseRole === 'horizon'
     const alpha = isBackdrop ? (inks.isDark ? 0.84 : 0.86) : 1.0
     const last = pts.length - 1
 
-    // Pass 1: Soft warm ambient glow via concentric semi-transparent strokes (universal Safari/WKWebView/Silk replacement for ctx.filter blur)
+    // Pass 1: Breathing warm ambient aureole via concentric semi-transparent strokes (no ctx.filter blur)
     ctx.save()
-    const glowBase = inks.isDark ? 0.25 : 0.16
+    const breathe = this.isStaticMode() ? 1 : 1 + 0.14 * Math.sin(this.clock * 1.1)
+    const glowBase = (inks.isDark ? 0.32 : 0.19) * breathe
     ctx.lineCap = 'round'
     ctx.lineJoin = 'round'
-    ctx.strokeStyle = '#ebc052'
+    ctx.strokeStyle = this.isDark ? '#f2cb64' : '#e5b23e'
     this.traceSmoothPath(ctx, pts, 0, last)
-    ctx.globalAlpha = glowBase * 0.18
-    ctx.lineWidth = this.width * 2.08
+    ctx.globalAlpha = glowBase * 0.14
+    ctx.lineWidth = this.width * 2.45
     ctx.stroke()
-    ctx.globalAlpha = glowBase * 0.28
-    ctx.lineWidth = this.width * 1.76
+    ctx.globalAlpha = glowBase * 0.22
+    ctx.lineWidth = this.width * 1.98
     ctx.stroke()
-    ctx.globalAlpha = glowBase * 0.36
-    ctx.lineWidth = this.width * 1.5
+    ctx.globalAlpha = glowBase * 0.34
+    ctx.lineWidth = this.width * 1.62
     ctx.stroke()
-    ctx.globalAlpha = glowBase * 0.42
-    ctx.lineWidth = this.width * 1.28
+    ctx.globalAlpha = glowBase * 0.44
+    ctx.lineWidth = this.width * 1.32
     ctx.stroke()
     ctx.restore()
 
@@ -672,7 +925,7 @@ export class CalligraphicEngine {
     ctx.globalAlpha = alpha
     ctx.lineCap = 'round'
     ctx.lineJoin = 'round'
-    ctx.shadowColor = inks.isDark ? 'rgba(2, 6, 16, 0.58)' : 'rgba(98, 64, 12, 0.26)'
+    ctx.shadowColor = inks.isDark ? 'rgba(2, 6, 16, 0.56)' : 'rgba(98, 64, 12, 0.24)'
     ctx.shadowBlur = 18
     ctx.shadowOffsetY = 8
     ctx.strokeStyle = inks.g
@@ -681,10 +934,10 @@ export class CalligraphicEngine {
     ctx.stroke()
     ctx.restore()
 
-    // Passes 3 & 4: Champagne satin inner band + crisp specular crest (scaled by backdrop alpha)
+    // Passes 3 & 4: Traveling satin-champagne sheen band + crisp specular crest
     this.inkHighlights(pts, 0, last, this.width, inks.shine, 'round', false, alpha)
 
-    // Seamless depth at self-crossings (opaque foreground poses like Home "A" and modal flourish)
+    // Seamless depth at self-crossings (opaque foreground poses: Home "A", Frame, Ambient, Atlas, Playground)
     if (alpha >= 0.995) this.drawCrossingPatches(pts, this.width, inks)
   }
 

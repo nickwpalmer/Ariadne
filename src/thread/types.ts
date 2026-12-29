@@ -4,7 +4,17 @@ export type ThreadPoint = {
   layer: number
 }
 
-export type ThreadRole = 'home' | 'tasks' | 'header' | 'atlas' | 'modal' | 'hidden'
+export type ThreadRole =
+  | 'home'
+  | 'frame'
+  | 'sidebar'
+  | 'spine'
+  | 'atlas'
+  | 'horizon'
+  | 'ambient'
+  | 'header'
+  | 'playground'
+  | 'hidden'
 
 export type ThreadDescriptor = {
   role: ThreadRole

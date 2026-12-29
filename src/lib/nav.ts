@@ -1,10 +1,10 @@
 // Getting back out of pages: an in-app back stack, an edge swipe, and tab taps that return to the top.
 
-const path = () => location.hash.replace(/^#\/?/, '') || 'today'
+const path = () => location.hash.replace(/^#\/?/, '') || 'home'
 const stack: string[] = [path()]
-let tabs = ['today', 'more']
+let tabs = ['home', 'more']
 
-export const setTabs = (t: string[]) => { tabs = ['today', ...t, 'more'] }
+export const setTabs = (t: string[]) => { tabs = ['home', ...t, 'more'] }
 export const isTabRoot = (p = path()) => tabs.includes(p)
 
 /** Called on every route change. */
@@ -19,7 +19,7 @@ export function parentOf(p = path(), fallback?: string) {
   if (p === 'inbox') return '#/tasks'
   const [base, sub] = p.split('/')
   if (sub) return `#/${base}`
-  return isTabRoot(p) ? '#/today' : '#/more'
+  return isTabRoot(p) ? '#/home' : '#/more'
 }
 
 /** Switch views inside one page (a segmented control) without adding a step to Back. */
@@ -61,6 +61,6 @@ export function installEdgeSwipe() {
     const t = e.changedTouches[0]
     const dx = t.clientX - x0, dy = Math.abs(t.clientY - y0)
     x0 = -1
-    if (dx > 70 && dy < 60 && Date.now() - t0 < 700 && path() !== 'today') goBack()
+    if (dx > 70 && dy < 60 && Date.now() - t0 < 700 && path() !== 'home') goBack()
   }, { passive: true })
 }

@@ -69,9 +69,16 @@ export function ThreadCanvas() {
   }, [])
 
   const isModal = !!snap.modal
-  const activeRole = isModal ? 'modal' : snap.base.role
+  const isPlayground = !!snap.playground && !isModal
+  const activeRole = isModal ? 'frame' : isPlayground ? 'playground' : snap.base.role
 
-  return <canvas ref={ref} class={`thread-canvas role-${activeRole} ${isModal ? 'is-modal' : ''}`} aria-hidden="true" />
+  return (
+    <canvas
+      ref={ref}
+      class={`thread-canvas role-${activeRole} ${isModal ? 'is-modal' : ''} ${isPlayground ? 'is-playground' : ''}`}
+      aria-hidden="true"
+    />
+  )
 }
 
 /** Views call this to declare what role the Thread plays while the view is active. */
