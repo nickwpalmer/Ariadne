@@ -128,21 +128,24 @@ button { background: none; border: 0; cursor: pointer; }
   margin-top: 2vh;
 }
 #date {
-  font-size: 8.6vh;
+  font-size: clamp(24px, min(8.2vh, 3.9vw), 56px);
   font-weight: 400;
   color: var(--ink);
   letter-spacing: -0.015em;
   white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 .toolBtn {
   min-width: 44px;
   min-height: 44px;
-  width: 8.2vh;
-  height: 8.2vh;
+  width: clamp(44px, min(8.2vh, 4.4vw), 60px);
+  height: clamp(44px, min(8.2vh, 4.4vw), 60px);
   border-radius: 50%;
   display: inline-flex;
   align-items: center;
   justify-content: center;
+  flex-shrink: 0;
   color: var(--mute);
   border: 1px solid var(--line);
   background: var(--card);
@@ -150,8 +153,8 @@ button { background: none; border: 0; cursor: pointer; }
   transition: color 0.2s, border-color 0.2s;
 }
 .toolBtn svg {
-  width: 4.1vh;
-  height: 4.1vh;
+  width: clamp(20px, min(4vh, 2.2vw), 26px);
+  height: clamp(20px, min(4vh, 2.2vw), 26px);
   min-width: 20px;
   min-height: 20px;
   display: block;
@@ -167,30 +170,29 @@ button { background: none; border: 0; cursor: pointer; }
   display: flex;
   align-items: center;
   gap: 1.4vw;
-  padding: 2vh 1.8vw;
-  border-radius: 3vh;
+  padding: clamp(10px, 2vh, 20px) clamp(12px, 1.8vw, 24px);
+  border-radius: clamp(14px, 3vh, 24px);
   background: var(--card);
   border: 1px solid var(--line);
-  backdrop-filter: blur(12px);
-  -webkit-backdrop-filter: blur(12px);
   width: fit-content;
   max-width: 100%;
+  overflow: hidden;
 }
-#wxIcon { font-size: 9vh; line-height: 1; }
-#wxTemp { font-size: 10.5vh; font-weight: 400; line-height: 1; color: var(--ink); }
-#wxMeta { font-size: 4vh; color: var(--mute); line-height: 1.25; white-space: nowrap; }
+#wxIcon { font-size: clamp(28px, min(8.6vh, 4.6vw), 56px); line-height: 1; flex-shrink: 0; }
+#wxTemp { font-size: clamp(32px, min(10vh, 5.2vw), 64px); font-weight: 400; line-height: 1; color: var(--ink); flex-shrink: 0; }
+#wxMeta { font-size: clamp(14px, min(3.9vh, 2.0vw), 26px); color: var(--mute); line-height: 1.25; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 #wxMeta b { color: var(--ink); font-weight: 500; }
 
 #ready {
   display: none;
   align-items: center;
   gap: 0.8vw;
-  padding: 1.4vh 1.6vw;
+  padding: clamp(6px, 1.3vh, 12px) clamp(12px, 1.5vw, 20px);
   border-radius: 999px;
   background: var(--card);
   border: 1px solid var(--line-gold);
   color: var(--gold);
-  font-size: 3.7vh;
+  font-size: clamp(14px, min(3.6vh, 1.9vw), 24px);
   font-weight: 500;
   width: fit-content;
   max-width: 100%;
@@ -213,12 +215,10 @@ button { background: none; border: 0; cursor: pointer; }
   overflow: hidden;
   display: flex;
   flex-direction: column;
-  padding: 3.4vh 2.2vw;
-  border-radius: 4vh;
+  padding: clamp(16px, 3.2vh, 28px) clamp(16px, 2.2vw, 28px);
+  border-radius: clamp(18px, 3.8vh, 28px);
   background: var(--card);
   border: 1px solid var(--line);
-  backdrop-filter: blur(14px);
-  -webkit-backdrop-filter: blur(14px);
 }
 #nTop {
   display: flex;
@@ -227,7 +227,7 @@ button { background: none; border: 0; cursor: pointer; }
   gap: 1vw;
 }
 #nLabel {
-  font-size: 3.6vh;
+  font-size: clamp(12px, min(3.4vh, 1.7vw), 20px);
   letter-spacing: 0.14em;
   text-transform: uppercase;
   color: var(--gold);
@@ -240,12 +240,12 @@ button { background: none; border: 0; cursor: pointer; }
   background: var(--gold-soft);
   border: 1px solid var(--line-gold);
   color: var(--gold);
-  font-size: 3.3vh;
+  font-size: clamp(12px, min(3.2vh, 1.6vw), 20px);
   font-weight: 600;
   white-space: nowrap;
 }
 #nTitle {
-  font-size: 7.4vh;
+  font-size: clamp(22px, min(7vh, 3.6vw), 48px);
   font-weight: 600;
   line-height: 1.1;
   margin-top: 1.8vh;
@@ -255,14 +255,14 @@ button { background: none; border: 0; cursor: pointer; }
   overflow: hidden;
 }
 #nWhen {
-  font-size: 4.8vh;
+  font-size: clamp(16px, min(4.6vh, 2.4vw), 32px);
   font-weight: 400;
   color: var(--mute);
   margin-top: 0.8vh;
   white-space: nowrap;
 }
 #nWhen small {
-  font-size: 3.8vh;
+  font-size: clamp(13px, min(3.6vh, 1.9vw), 24px);
   color: var(--gold);
   margin-left: 0.9vw;
 }
@@ -275,14 +275,14 @@ button { background: none; border: 0; cursor: pointer; }
   align-items: baseline;
   justify-content: space-between;
   gap: 1.2vw;
-  font-size: 4.2vh;
+  font-size: clamp(15px, min(4vh, 2.1vw), 26px);
   padding: 1.1vh 0;
   border-top: 1px solid var(--line);
 }
 .row .n { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; color: var(--ink); }
-.row .t { color: var(--mute); white-space: nowrap; flex-shrink: 0; font-size: 3.8vh; }
+.row .t { color: var(--mute); white-space: nowrap; flex-shrink: 0; font-size: clamp(13px, min(3.6vh, 1.8vw), 24px); }
 .row.due .t { color: var(--gold); font-weight: 500; }
-#note { font-size: 3.3vh; color: var(--dim); padding-top: 0.8vh; }
+#note { font-size: clamp(12px, min(3.1vh, 1.6vw), 20px); color: var(--dim); padding-top: 0.8vh; }
 
 #ci {
   display: grid;
@@ -294,14 +294,12 @@ button { background: none; border: 0; cursor: pointer; }
   border: 1px solid var(--line);
   background: var(--card);
   color: var(--ink);
-  border-radius: 2.8vh;
-  font-size: 3.8vh;
+  border-radius: clamp(14px, 2.8vh, 22px);
+  font-size: clamp(15px, min(3.7vh, 1.9vw), 24px);
   font-weight: 600;
-  padding: 2.6vh 0.8vw;
+  padding: clamp(12px, 2.4vh, 20px) 0.8vw;
   text-align: center;
   white-space: nowrap;
-  backdrop-filter: blur(12px);
-  -webkit-backdrop-filter: blur(12px);
 }
 .btn.due {
   background: var(--gold-grad);
@@ -329,7 +327,7 @@ body.night #left {
 }
 body.night #clockRow { justify-content: center; }
 body.night #clock {
-  font-size: 46vh;
+  font-size: clamp(96px, 44vh, 260px);
   font-weight: 500;
   letter-spacing: -0.025em;
   background: none;
@@ -338,8 +336,8 @@ body.night #clock {
   color: var(--gold-dim);
 }
 body.night #ampm {
-  font-size: 7vh;
-  color: #70582e;
+  font-size: clamp(22px, 6.8vh, 48px);
+  color: #8f723d;
   margin-left: 1.2vw;
 }
 body.peek #shift { filter: brightness(0.76); }
@@ -359,25 +357,32 @@ body.peek #shift { filter: brightness(0.76); }
   display: grid;
   grid-template-columns: auto 1fr auto;
   align-items: center;
-  gap: 1.8vw;
+  gap: 1.6vw;
   height: 14vh;
 }
+#ckActions { display: flex; align-items: center; gap: 1vw; }
 .ico {
   min-width: 48px;
   min-height: 48px;
-  font-size: 5.8vh;
+  font-size: clamp(22px, 5.4vh, 36px);
   color: var(--mute);
   border: 1px solid var(--line);
   background: var(--card);
   border-radius: 2.2vh;
-  width: 11.5vh;
-  height: 10.5vh;
+  width: clamp(50px, 11vh, 76px);
+  height: clamp(48px, 10.5vh, 68px);
   display: flex;
   align-items: center;
   justify-content: center;
 }
+.ico.save {
+  background: var(--gold-grad);
+  color: var(--gold-ink);
+  border-color: transparent;
+  font-weight: 700;
+}
 #ckQ {
-  font-size: 7.4vh;
+  font-size: clamp(22px, min(7vh, 3.6vw), 48px);
   font-weight: 500;
   white-space: nowrap;
   overflow: hidden;
@@ -552,7 +557,10 @@ body.peek #shift { filter: brightness(0.76); }
   <div id="ckTop">
     <button type="button" class="ico" id="ckBack" aria-label="Back" onclick="back()">‹</button>
     <div id="ckQ"></div>
-    <button type="button" class="ico" id="ckClose" aria-label="Close" onclick="closeCk()">✕</button>
+    <div id="ckActions">
+      <button type="button" class="ico save" id="ckSave" aria-label="Save" style="display:none" onclick="save()">✓</button>
+      <button type="button" class="ico" id="ckClose" aria-label="Cancel" onclick="closeCk()">✕</button>
+    </div>
   </div>
   <div id="ckDots"></div>
   <div id="ckBody"></div>
@@ -653,13 +661,18 @@ function localDayKey(d){
   }catch(e){}
   return d.getFullYear()+'-'+pad(d.getMonth()+1)+'-'+pad(d.getDate());
 }
-function detroitHour(d){
+function detroitParts(d){
   try{
-    var h=new Intl.DateTimeFormat('en-US',{timeZone:'America/Detroit',hour:'2-digit',hourCycle:'h23'}).format(d);
-    var n=parseInt(h,10);
-    if(isFinite(n))return n%24;
+    var parts=new Intl.DateTimeFormat('en-US',{timeZone:'America/Detroit',year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',second:'2-digit',hourCycle:'h23'}).formatToParts(d);
+    var m={};
+    for(var i=0;i<parts.length;i++)m[parts[i].type]=parts[i].value;
+    var h=parseInt(m.hour,10)%24,min=parseInt(m.minute,10),sec=parseInt(m.second,10);
+    if(isFinite(h)&&isFinite(min)&&isFinite(sec))return {year:m.year,month:m.month,day:m.day,key:m.year+'-'+m.month+'-'+m.day,hour:h,minute:min,second:sec};
   }catch(e){}
-  return d.getHours();
+  return {year:String(d.getFullYear()),month:pad(d.getMonth()+1),day:pad(d.getDate()),key:d.getFullYear()+'-'+pad(d.getMonth()+1)+'-'+pad(d.getDate()),hour:d.getHours(),minute:d.getMinutes(),second:d.getSeconds()};
+}
+function detroitHour(d){
+  return detroitParts(d).hour;
 }
 function checkinDayKey(now){
   var d=now||new Date();
@@ -729,6 +742,7 @@ function rpc(action,payload){return rpcWith(getUrl(),getToken(),action,payload);
 
 /* ================= Calligraphic Gold Thread Canvas (lightweight for Silk browser) ================= */
 var cv=$('thread'),ctx=cv.getContext('2d'),CW=960,CH=480,CDPR=1,tClock=0,lastDraw=0,isNightDraw=true,blendNight=1,rafId=null;
+var nightPts=[],awakePts=[],workPts=[],threadGrad=null;
 var reduced=window.matchMedia&&window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 function sizeThread(){
   CW=Math.max(320,window.innerWidth||960);
@@ -737,6 +751,15 @@ function sizeThread(){
   cv.width=Math.round(CW*CDPR);
   cv.height=Math.round(CH*CDPR);
   ctx.setTransform(CDPR,0,0,CDPR,0,0);
+  nightPts=nightPose();
+  awakePts=awakePose();
+  workPts=nightPts.map(function(p){return {x:p.x,y:p.y};});
+  var g=ctx.createLinearGradient(CW*0.12,CH*0.1,CW*0.88,CH*0.9);
+  g.addColorStop(0,'#fff3c4');
+  g.addColorStop(0.28,'#f2c85b');
+  g.addColorStop(0.62,'#d99e28');
+  g.addColorStop(1,'#a86c10');
+  threadGrad=g;
 }
 window.addEventListener('resize',function(){sizeThread();fitClock();drawThread(performance.now(),true);});
 function cubic(p0,p1,p2,p3,t){
@@ -773,59 +796,57 @@ function trace(pts){
   ctx.lineTo(pts[pts.length-1].x,pts[pts.length-1].y);
 }
 function drawThread(now,force){
-  if(document.hidden)return;
-  if(!force&&now-lastDraw<33&&!reduced)return; // cap ~30fps for Silk CPU comfort
-  var dt=Math.min(0.08,lastDraw?(now-lastDraw)/1000:0.033);
+  if(document.hidden||!nightPts.length)return;
+  var target=isNightDraw?1:0;
+  var settled=Math.abs(blendNight-target)<0.005;
+  var minInterval=(isNightDraw&&settled)?83:33; // ~12fps in settled Night Dim, ~30fps otherwise
+  if(!force&&now-lastDraw<minInterval&&!reduced)return;
+  var dt=Math.min(0.1,lastDraw?(now-lastDraw)/1000:0.033);
   if(dt<0)dt=0.033;
   lastDraw=now;
   if(!reduced)tClock+=dt;
-  var target=isNightDraw?1:0;
   blendNight=reduced?target:(blendNight+(target-blendNight)*Math.min(1,dt*4.5));
 
-  var np=nightPose(),ap=awakePose(),pts=[];
-  var amp=reduced?0:(isNightDraw?4.2:2.0);
-  for(var i=0;i<np.length;i++){
-    var u=i/(np.length-1);
-    var bx=np[i].x*blendNight+ap[i].x*(1-blendNight);
-    var by=np[i].y*blendNight+ap[i].y*(1-blendNight)+Math.sin(u*5.4-tClock*0.95)*amp;
-    pts.push({x:bx,y:by});
+  var amp=reduced?0:(isNightDraw?3.6:2.0);
+  var inv=1-blendNight;
+  var last=nightPts.length-1;
+  for(var i=0;i<=last;i++){
+    var u=i/last;
+    workPts[i].x=nightPts[i].x*blendNight+awakePts[i].x*inv;
+    workPts[i].y=nightPts[i].y*blendNight+awakePts[i].y*inv+Math.sin(u*5.4-tClock*0.95)*amp;
   }
-  var lw=32*blendNight+42*(1-blendNight);
-  var dim=0.58*blendNight+0.88*(1-blendNight);
+  var lw=32*blendNight+42*inv;
+  var dim=0.46*blendNight+0.88*inv;
 
   ctx.clearRect(0,0,CW,CH);
-  var g=ctx.createLinearGradient(CW*0.12,CH*0.1,CW*0.88,CH*0.9);
-  g.addColorStop(0,'#fff3c4');
-  g.addColorStop(0.28,'#f2c85b');
-  g.addColorStop(0.62,'#d99e28');
-  g.addColorStop(1,'#a86c10');
+  var g=threadGrad;
 
   /* Layered semi-transparent wide strokes for crisp universal glow without ctx.filter blur */
   ctx.save();
   ctx.lineCap='round';ctx.lineJoin='round';
   ctx.strokeStyle='#ebc052';
-  trace(pts);
-  ctx.globalAlpha=0.05*dim;ctx.lineWidth=lw*1.92;ctx.stroke();
-  ctx.globalAlpha=0.08*dim;ctx.lineWidth=lw*1.62;ctx.stroke();
-  ctx.globalAlpha=0.11*dim;ctx.lineWidth=lw*1.38;ctx.stroke();
-  ctx.globalAlpha=0.13*dim;ctx.lineWidth=lw*1.18;ctx.stroke();
+  trace(workPts);
+  ctx.globalAlpha=0.045*dim;ctx.lineWidth=lw*1.92;ctx.stroke();
+  ctx.globalAlpha=0.075*dim;ctx.lineWidth=lw*1.62;ctx.stroke();
+  ctx.globalAlpha=0.10*dim;ctx.lineWidth=lw*1.38;ctx.stroke();
+  ctx.globalAlpha=0.12*dim;ctx.lineWidth=lw*1.18;ctx.stroke();
   ctx.restore();
 
   ctx.save();
   ctx.lineCap='round';ctx.lineJoin='round';
   ctx.globalAlpha=dim;
   ctx.strokeStyle=g;ctx.lineWidth=lw;
-  trace(pts);ctx.stroke();
+  trace(workPts);ctx.stroke();
   ctx.restore();
 
   ctx.save();
   ctx.lineCap='round';ctx.lineJoin='round';
-  ctx.globalAlpha=0.45*dim;
+  ctx.globalAlpha=0.34*dim;
   ctx.strokeStyle='rgba(255,250,224,0.85)';ctx.lineWidth=Math.max(3,lw*0.24);
-  trace(pts);ctx.stroke();
-  ctx.globalAlpha=0.38*dim;
+  trace(workPts);ctx.stroke();
+  ctx.globalAlpha=0.26*dim;
   ctx.strokeStyle='#fffdf0';ctx.lineWidth=Math.max(1.5,lw*0.08);
-  trace(pts);ctx.stroke();
+  trace(workPts);ctx.stroke();
   ctx.restore();
 }
 function stopLoop(){
@@ -978,10 +999,10 @@ function sleepNow(){
   tick();
 }
 function tick(){
-  var now=new Date(),h=now.getHours(),p=period(h);
-  $('clock').textContent=(h%12||12)+':'+pad(now.getMinutes());
+  var now=new Date(),dp=detroitParts(now),h=dp.hour,p=period(h);
+  $('clock').textContent=(h%12||12)+':'+pad(dp.minute);
   $('ampm').textContent=h>=12?'PM':'AM';
-  $('date').textContent=now.toLocaleDateString('en-US',{weekday:'long',month:'short',day:'numeric'});
+  $('date').textContent=now.toLocaleDateString('en-US',{timeZone:'America/Detroit',weekday:'long',month:'short',day:'numeric'});
   var ckOpen=$('ck').classList.contains('open');
   var setupOpen=$('setup').classList.contains('open');
   var peek=(p==='night'||forcedNight)&&Date.now()<peekUntil;
@@ -992,7 +1013,7 @@ function tick(){
   setBright(night?BRIGHT.night:BRIGHT.day);
   var fk=$('clock').textContent+document.body.className;if(fk!==lastFit){lastFit=fk;fitClock();}
   if(reduced)drawThread(performance.now(),true);
-  if(now.getSeconds()===0){
+  if(dp.second===0){
     $('shift').style.transform='translate('+(Math.round(Math.random()*10)-5)+'px,'+(Math.round(Math.random()*6)-3)+'px)';
     if(lastView)render(lastView);
   }
@@ -1047,7 +1068,7 @@ function loadWeather(view){
     if(!r.ok)throw new Error('HTTP '+r.status);
     return r.json();
   }).then(function(w){
-    var c=w.current,d=w.daily,i=new Date().getHours()>=EVENING_START?1:0;
+    var c=w.current,d=w.daily,i=detroitHour(new Date())>=EVENING_START?1:0;
     var wc=WMO[c.weather_code]||['·',''],pp=d.precipitation_probability_max[i];
     $('wxIcon').textContent=wc[0];
     $('wxTemp').textContent=Math.round(c.temperature_2m)+'°';
@@ -1058,15 +1079,15 @@ function loadWeather(view){
 
 /* ================= agenda ================= */
 function parseView(v){
-  var now=new Date(),base=new Date(now);
-  if(now.getHours()<ROLLOVER_HOUR) base=new Date(now.getTime()-864e5);
-  var tmr=new Date(base.getTime()+864e5),out={today:[],tomorrow:[],dueToday:[],dueTomorrow:[]};
+  var now=new Date(),base=detroitHour(now)<ROLLOVER_HOUR?new Date(now.getTime()-864e5):now;
+  var baseKey=localDayKey(base),tmrKey=localDayKey(new Date(base.getTime()+864e5));
+  var out={today:[],tomorrow:[],dueToday:[],dueTomorrow:[]};
   (v.events||[]).forEach(function(e){
     var st=e.start||e.starts_at,enIso=e.end||e.ends_at,cal=e.cal||e.calendar_name||'';
     if(!st)return;
     var s=new Date(st),en=enIso?new Date(enIso):s,isDue=!!DUE_CALS[cal];
-    var day=e.all_day?new Date(st.slice(0,10)+'T12:00:00'):s;
-    var which=sameDay(day,base)?'today':sameDay(day,tmr)?'tomorrow':(s<now&&en>now?'today':null);
+    var dk=e.all_day?st.slice(0,10):localDayKey(s);
+    var which=dk===baseKey?'today':dk===tmrKey?'tomorrow':(s<now&&en>now?'today':null);
     if(!which)return;
     var item={title:e.title,start:st,end:enIso,all_day:!!e.all_day,cal:cal,t:e.title,s:s,e:en};
     if(isDue){ if(which==='today'&&!e.all_day&&s<now)return; out[which==='today'?'dueToday':'dueTomorrow'].push(item); return; }
@@ -1106,7 +1127,7 @@ function render(v){
     if(v.prefs.night_start!=null) NIGHT_START=Number(v.prefs.night_start);
     if(v.prefs.night_end!=null) NIGHT_END=Number(v.prefs.night_end);
   }
-  var now=new Date(),A=parseView(v),p=period(now.getHours()),hr=now.getHours();
+  var now=new Date(),A=parseView(v),hr=detroitHour(now),p=period(hr);
   var rd=$('ready');
   if(rd&&v&&v.readiness&&(v.readiness.recovery_index!=null||v.readiness.sleep_hours!=null)){
     var R=v.readiness,bits=[];
@@ -1194,18 +1215,20 @@ var FORMS={
   morning:[['mood','Mood right now?','scale','low','great'],['energy','Energy?','scale','drained','charged'],['stress','Stress?','scale','calm','maxed'],['focus','Focus?','scale','scattered','locked in']],
   night:[['mood','Mood today?','scale','low','great'],['energy','Energy now?','scale','drained','charged'],['stress','Stress today?','scale','calm','maxed'],['focus','Focus today?','scale','scattered','locked in'],['win','One win today','text'],['tomorrow','Tomorrow I want to…','text']]
 };
-var kind=null,step=0,vals={},ckTimer=null,msgTimer=null;
+var kind=null,step=0,vals={},ckTimer=null,msgTimer=null,savingCk=false;
 function clearCkTimer(){if(ckTimer!==null){clearTimeout(ckTimer);ckTimer=null;}}
 function openCk(k){
   if(!FORMS[k])return;
   if(!DEMO_MODE&&!isConfigured()){openSetup();return;}
   clearCkTimer();
+  savingCk=false;
   captureTrigger();
   kind=k;step=0;vals={};$('ck').classList.add('open');show();tick();
   focusInto($('ck'),'ckClose');
 }
 function closeCk(){
   clearCkTimer();
+  savingCk=false;
   $('ck').classList.remove('open');
   kind=null;
   tick();
@@ -1240,10 +1263,15 @@ function show(){
     var inp=$('ckIn');
     if(inp){try{inp.focus();}catch(e){}}
   }
+  var sv=$('ckSave');
+  if(sv){
+    sv.style.display=answered()?'flex':'none';
+    sv.disabled=savingCk;
+  }
   var c=$('ckClose');
-  c.textContent=answered()?'✓':'✕';
-  c.setAttribute('aria-label',answered()?'Save':'Close');
-  c.onclick=answered()?save:closeCk;
+  c.textContent='✕';
+  c.setAttribute('aria-label','Cancel');
+  c.onclick=closeCk;
 }
 $('ckBody').addEventListener('click',function(ev){
   var b=ev&&ev.target&&typeof ev.target.closest==='function'?ev.target.closest('button[data-v]'):null;
@@ -1251,6 +1279,8 @@ $('ckBody').addEventListener('click',function(ev){
   clearCkTimer();
   var q=FORMS[kind][step];
   vals[q[0]]=b.dataset.v;
+  var sv=$('ckSave');
+  if(sv)sv.style.display='flex';
   Array.prototype.forEach.call(b.parentNode.children,function(c){
     var on=c===b;
     c.classList.toggle('on',on);
@@ -1282,21 +1312,30 @@ function msg(icon,text,ms){
 }
 function save(){
   clearCkTimer();
-  if(!kind||!FORMS[kind])return;
+  if(savingCk||!kind||!FORMS[kind])return;
   if(!answered()){closeCk();return;}
   if(DEMO_MODE){closeCk();msg('☾','Saved',1500);return;}
+  savingCk=true;
+  var sv=$('ckSave');if(sv)sv.disabled=true;
   var k=kind,payloadVals=Object.assign({},vals);
   rpc('bedside_checkin',{kind:k,vals:payloadVals}).then(function(){
+    savingCk=false;
     closeCk();msg(k==='morning'?'✦':'☾',k==='morning'?'Logged':'Sleep well',2000);loadView();
-  }).catch(function(e){msg('⚠','Not saved: '+(e&&e.message?e.message:'Error'),3200);});
+  }).catch(function(e){
+    savingCk=false;
+    if(sv)sv.disabled=false;
+    msg('⚠','Not saved: '+(e&&e.message?e.message:'Error'),3200);
+  });
 }
 
 /* ================= daily 4 AM OTA reload ================= */
-var reloadedToday='';
 setInterval(function(){
   if(DEMO_MODE)return;
-  var d=new Date(),key=d.getFullYear()+'-'+d.getMonth()+'-'+d.getDate();
-  if(d.getHours()===ROLLOVER_HOUR&&d.getMinutes()===0&&reloadedToday!==key){reloadedToday=key;location.reload();}
+  var dp=detroitParts(new Date());
+  if(dp.hour===ROLLOVER_HOUR&&dp.minute===0&&ls('bedside_reloaded_day')!==dp.key){
+    ls('bedside_reloaded_day',dp.key);
+    location.reload();
+  }
 },15000);
 
 /* ================= one-time URL fragment auto-setup (never sent to server) ================= */

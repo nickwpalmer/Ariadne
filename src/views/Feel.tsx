@@ -55,6 +55,7 @@ export function FeelSheet() {
         if (m) await addTimedLog(m.id, vals[k], null, i === 0 && note.trim() ? note.trim() : null, at)
       }
       haptic()
+      import('../thread/store').then((m) => m.emitThreadShimmer(0.75)).catch(() => {})
       toast(`Logged for ${fmtTime(at)}`)
       close()
     } catch { /* shown */ } finally { setBusy(false) }

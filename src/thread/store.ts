@@ -1,5 +1,11 @@
 import type { ThreadDescriptor } from './types'
 
+export type ThreadModalEntry = {
+  id: string
+  key: string
+  el: HTMLElement
+}
+
 export type ThreadModal = {
   key: string
   el: HTMLElement
@@ -45,6 +51,9 @@ function readInitialPaused(): boolean {
   }
 }
 
+let modalStack: ThreadModalEntry[] = []
+let homePressLevel = 0
+
 let state: ThreadSnapshot = {
   base: { role: 'home', key: 'home' },
   modal: null,
@@ -57,6 +66,18 @@ const listeners = new Set<() => void>()
 
 function emit() {
   for (const fn of listeners) fn()
+}
+
+function topModal(): ThreadModal {
+  const top = modalStack[modalStack.length - 1]
+  return top ? { key: top.key, el: top.el } : null
+}
+
+function syncModalTop() {
+  const next = topModal()
+  if (state.modal?.key === next?.key && state.modal?.el === next?.el) return
+  state = { ...state, modal: next, rev: state.rev + 1 }
+  emit()
 }
 
 export function getThreadSnapshot(): ThreadSnapshot {
@@ -80,10 +101,28 @@ export function setThreadBase(desc: ThreadDescriptor) {
   emit()
 }
 
+/** Push (or update) a modal on the Thread frame stack so nested modals restore the parent frame on close. */
+export function pushThreadModal(entry: ThreadModalEntry) {
+  const filtered = modalStack.filter((m) => m.id !== entry.id)
+  modalStack = [...filtered, entry]
+  syncModalTop()
+}
+
+/** Remove a modal from the Thread frame stack by id. */
+export function popThreadModal(id: string) {
+  const next = modalStack.filter((m) => m.id !== id)
+  if (next.length === modalStack.length) return
+  modalStack = next
+  syncModalTop()
+}
+
+/** Backwards-compatible wrapper for single-modal callers. */
 export function setThreadModal(modal: ThreadModal) {
-  if (state.modal?.key === modal?.key && state.modal?.el === modal?.el) return
-  state = { ...state, modal, rev: state.rev + 1 }
-  emit()
+  if (!modal) {
+    popThreadModal('__legacy__')
+    return
+  }
+  pushThreadModal({ id: '__legacy__', key: modal.key, el: modal.el })
 }
 
 export function setThreadPlayground(playground: ThreadPlaygroundTarget) {
@@ -110,6 +149,26 @@ export function setThreadPaused(paused: boolean) {
 export function bumpThreadLayout() {
   state = { ...state, rev: state.rev + 1 }
   emit()
+}
+
+export function getThreadHomePress(): number {
+  return homePressLevel
+}
+
+export function setThreadHomePress(level: number): void {
+  const clamped = Math.max(0, Math.min(1, level))
+  if (Math.abs(clamped - homePressLevel) < 0.005) return
+  homePressLevel = clamped
+  for (const fn of homePressListeners) fn(clamped)
+}
+
+const homePressListeners = new Set<(level: number) => void>()
+
+export function subscribeThreadHomePress(fn: (level: number) => void): () => void {
+  homePressListeners.add(fn)
+  return () => {
+    homePressListeners.delete(fn)
+  }
 }
 
 const anchorListeners = new Set<() => void>()

@@ -115,14 +115,58 @@ export type FeedbackItem = {
   updated_at?: string
 }
 
+export type CourseSession = {
+  day: string
+  start: string
+  end: string
+  type?: string
+  room?: string
+}
+
+export type CourseCheckItem = {
+  id: string
+  text: string
+  done: boolean
+}
+
+export type CourseModule = {
+  id: string
+  title: string
+  weeks?: string
+  done: boolean
+}
+
+export type CourseDeliverable = {
+  id: string
+  name: string
+  kind?: string
+  due?: string
+  status?: string
+}
+
 export type CourseMeta = {
   color?: string
   icon?: string
+  accent?: string
+  crn?: string
+  section?: string
+  lab_crn?: string
+  lab_section?: string
+  building?: string
   room?: string
   office_hours?: string
   instructor_email?: string
   canvas_url?: string
+  canvasUrl?: string
+  driveUrl?: string
   syllabus_url?: string
+  campusNote?: string
+  whyItMatters?: string
+  linkedBooks?: string[]
+  sessions?: CourseSession[]
+  prepChecklist?: CourseCheckItem[]
+  modules?: CourseModule[]
+  deliverables?: CourseDeliverable[]
   links?: { label: string; url: string }[]
 }
 

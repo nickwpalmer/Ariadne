@@ -14,7 +14,9 @@ export function ThreadCanvas() {
     const engine = new CalligraphicEngine(el)
 
     const unsub = subscribeThread(() => {
-      setSnap(getThreadSnapshot())
+      const next = getThreadSnapshot()
+      setSnap(next)
+      document.body.classList.toggle('playground-open', !!next.playground && !next.modal)
       requestAnimationFrame(() => engine.handleStateChange())
     })
 
@@ -30,6 +32,11 @@ export function ThreadCanvas() {
     const onResize = () => engine.resize()
     let scrollRaf: number | null = null
     const onScroll = () => {
+      const s = getThreadSnapshot()
+      if (s.playground || s.modal) return
+      const role = s.base.role
+      const isMob = window.innerWidth < 700 || window.innerHeight < 500
+      if (role !== 'header' && role !== 'horizon' && role !== 'atlas' && !(isMob && role === 'sidebar')) return
       if (scrollRaf != null) return
       scrollRaf = requestAnimationFrame(() => {
         scrollRaf = null
@@ -39,6 +46,16 @@ export function ThreadCanvas() {
     const onMove = (e: PointerEvent) => engine.setPointer(e.clientX, e.clientY)
     const onLeave = () => engine.clearPointer()
     const onVis = () => engine.handleVisibilityChange()
+
+    const sideEl = document.querySelector<HTMLElement>('.side')
+    const sideObs =
+      typeof ResizeObserver !== 'undefined' && sideEl
+        ? new ResizeObserver(() => {
+            engine.syncSidebarWidth()
+            runAnchorRefresh()
+          })
+        : null
+    if (sideEl && sideObs) sideObs.observe(sideEl)
 
     const themeObs = new MutationObserver(() => engine.syncTheme())
     themeObs.observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] })
@@ -55,8 +72,10 @@ export function ThreadCanvas() {
 
     return () => {
       if (scrollRaf != null) cancelAnimationFrame(scrollRaf)
+      document.body.classList.remove('playground-open')
       unsub()
       unsubAnchors()
+      sideObs?.disconnect()
       themeObs.disconnect()
       mql.removeEventListener?.('change', onMotion)
       window.removeEventListener('resize', onResize)

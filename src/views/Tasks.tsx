@@ -89,11 +89,20 @@ function toggleLine(notes: string, i: number) {
 
 export function TaskRow({ t, onOpen, process }: { t: Task; onOpen: (t: Task) => void; process?: boolean }) {
   const a = areaById(t.area_id)
-  const areas = useStore((s) => s.areas.filter((x) => !x.archived))
+  const rawAreas = useStore((s) => (process ? s.areas : null))
   const done = t.status === 'done'
-  const goal = useStore((s) => s.goals.find((g) => g.id === t.goal_id))
-  const kids = useStore((s) => s.tasks.filter((x) => x.parent_id === t.id && x.status !== 'dropped'))
-  const tucked = useStore((s) => !!t.parent_id && t.status === 'open' && !t.due_date && !!s.tasks.find((x) => x.id === t.parent_id && openTask(x)))
+  const goalTitle = useStore((s) => (t.goal_id ? s.goals.find((g) => g.id === t.goal_id)?.title ?? null : null))
+  const kidTotal = useStore((s) => {
+    let n = 0
+    for (const x of s.tasks) if (x.parent_id === t.id && x.status !== 'dropped') n++
+    return n
+  })
+  const kidDone = useStore((s) => {
+    let n = 0
+    for (const x of s.tasks) if (x.parent_id === t.id && x.status === 'done') n++
+    return n
+  })
+  const tucked = useStore((s) => !!t.parent_id && t.status === 'open' && !t.due_date && s.tasks.some((x) => x.id === t.parent_id && openTask(x)))
   if (tucked && !process) return null
   function toggle(e: Event) {
     e.stopPropagation()
@@ -121,10 +130,10 @@ export function TaskRow({ t, onOpen, process }: { t: Task; onOpen: (t: Task) => 
           </div>
           <div class="t-meta">
           {dueLabel(t)}
-          {kids.length > 0 && (
+          {kidTotal > 0 && (
             <span class="row" style="gap:3px">
               <Icon name="layers" size={12} />
-              {kids.filter((x) => x.status === 'done').length}/{kids.length} steps
+              {kidDone}/{kidTotal} steps
             </span>
           )}
           {t.recurrence && (
@@ -152,10 +161,10 @@ export function TaskRow({ t, onOpen, process }: { t: Task; onOpen: (t: Task) => 
               Waiting
             </span>
           )}
-          {goal && (
+          {goalTitle && (
             <span class="row" style="gap:3px">
               <Icon name="target" size={12} />
-              {goal.title}
+              {goalTitle}
             </span>
           )}
           {t.tags?.filter((x) => x !== 'someday' && !courseOf({ ...t, tags: [x] } as Task)).slice(0, 3).map((x) => <span key={x}>{x.startsWith('@') ? x : `#${x}`}</span>)}
@@ -182,7 +191,7 @@ export function TaskRow({ t, onOpen, process }: { t: Task; onOpen: (t: Task) => 
                 Someday
               </button>
               <span class="p-l">Area</span>
-              {areas.map((ar) => (
+              {(rawAreas ?? []).filter((x) => !x.archived).map((ar) => (
                 <button type="button" class={t.area_id === ar.id ? 'on' : ''} onClick={() => file({ area_id: ar.id }, `Filed to ${ar.name}`)}>
                   {ar.name.split(' ')[0]}
                 </button>

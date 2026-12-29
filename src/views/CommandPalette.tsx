@@ -1,12 +1,13 @@
-import { useEffect, useMemo, useRef, useState } from 'preact/hooks'
+import { useEffect, useId, useMemo, useRef, useState } from 'preact/hooks'
 import { useStore, setState, toast } from '../lib/store'
 import { useRows } from '../lib/rows'
-import { getPrefs, savePrefs } from '../lib/prefs'
+import { savePrefs } from '../lib/prefs'
 import { syncGoogleTasks } from '../lib/sync'
 import { today, dayKey, fmtShort } from '../lib/dates'
 import type { Task } from '../lib/types'
 import { Icon } from '../ui/icons'
-import { haptic } from '../ui/kit'
+import { haptic, lockBodyScroll, unlockBodyScroll } from '../ui/kit'
+import { popThreadModal, pushThreadModal, refreshThreadAnchors } from '../thread/store'
 import { TaskSheet, openTask } from './Tasks'
 
 type CmdItem = {
@@ -23,42 +24,53 @@ const codeSlug = (c: string) => c.trim().replace(/\s+/g, '-')
 
 const FOCUSABLE = 'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])'
 
-export function CommandPalette() {
-  const open = useStore((s) => s.searchOpen)
+function CommandPaletteInner({ onClose, onOpenTask }: { onClose: () => void; onOpenTask: (t: Task) => void }) {
   const tasks = useStore((s) => s.tasks)
   const notes = useStore((s) => s.notes)
   const journal = useStore((s) => s.journal)
   const people = useStore((s) => s.people)
-  const courses = useRows<{ id: string; code: string; name: string | null; term: string; status: string }>('courses') ?? []
+  const rawCourses = useRows<{ id: string; code: string; name: string | null; term: string; status: string }>('courses')
+  const courses = rawCourses ?? []
 
   const [q, setQ] = useState('')
   const [sel, setSel] = useState(0)
-  const [editTask, setEditTask] = useState<Task | null>(null)
   const inputRef = useRef<HTMLInputElement>(null)
   const dialogRef = useRef<HTMLDivElement>(null)
   const openerRef = useRef<HTMLElement | null>(null)
-
-  const close = () => setState({ searchOpen: false })
+  const modalId = useId()
 
   useEffect(() => {
-    if (!open) return
     openerRef.current = document.activeElement instanceof HTMLElement ? document.activeElement : null
-    setQ('')
-    setSel(0)
-    const raf = requestAnimationFrame(() => inputRef.current?.focus())
+    lockBodyScroll()
+    const el = dialogRef.current
+    let ro: ResizeObserver | null = null
+    if (el) {
+      pushThreadModal({ id: modalId, key: 'search', el })
+      if (typeof ResizeObserver !== 'undefined') {
+        ro = new ResizeObserver(() => refreshThreadAnchors())
+        ro.observe(el)
+      }
+    }
+    const raf = requestAnimationFrame(() => {
+      inputRef.current?.focus()
+      refreshThreadAnchors()
+    })
     return () => {
       cancelAnimationFrame(raf)
+      ro?.disconnect()
+      popThreadModal(modalId)
+      unlockBodyScroll()
       const prev = openerRef.current
       openerRef.current = null
       if (prev && prev.isConnected) prev.focus()
     }
-  }, [open])
+  }, [modalId])
 
   const onDialogKeyDown = (e: KeyboardEvent) => {
     if (e.key === 'Escape') {
       e.preventDefault()
       e.stopPropagation()
-      close()
+      onClose()
       return
     }
     if (e.key === 'Tab' && dialogRef.current) {
@@ -85,6 +97,7 @@ export function CommandPalette() {
       { id: 'n-tasks', group: 'Navigate', title: 'Tasks', sub: 'Lists, Inbox & Waiting', icon: 'tasks', color: 'var(--gold-text)', go: () => (location.hash = '#/tasks') },
       { id: 'n-cal', group: 'Navigate', title: 'Calendar', sub: 'Timeline, events & study suggestions', icon: 'cal', color: 'var(--sky)', go: () => (location.hash = '#/calendar') },
       { id: 'n-school', group: 'Navigate', title: 'Education', sub: 'Courses, degree plan, aid', icon: 'school', color: 'var(--lilac)', go: () => (location.hash = '#/school') },
+      { id: 'n-habits', group: 'Navigate', title: 'Habits', sub: 'Daily streaks & check-offs', icon: 'flame', color: 'var(--gold-text)', go: () => (location.hash = '#/habits') },
       { id: 'n-health', group: 'Navigate', title: 'Health & Ring', sub: 'Sleep, recovery & vitals', icon: 'heart', color: 'var(--mint)', go: () => (location.hash = '#/health') },
       { id: 'n-mind', group: 'Navigate', title: 'Mind & Breathing', sub: 'Mood, stress patterns & guided breath', icon: 'brain', color: 'var(--pink)', go: () => (location.hash = '#/health/mind') },
       { id: 'n-goals', group: 'Navigate', title: 'Goals', sub: 'Targets & milestones', icon: 'target', color: 'var(--gold-text)', go: () => (location.hash = '#/goals') },
@@ -123,8 +136,8 @@ export function CommandPalette() {
         icon: 'moon',
         color: 'var(--gold-text)',
         go: () => {
-          const next = getPrefs().theme === 'dark' ? 'light' : 'dark'
-          void savePrefs({ theme: next })
+          const isDark = document.documentElement.dataset.theme !== 'light'
+          void savePrefs({ theme: isDark ? 'light' : 'dark' })
         },
       },
       {
@@ -164,15 +177,22 @@ export function CommandPalette() {
         sub: [t.due_date ? (t.due_date < today() ? `Overdue · ${fmtShort(t.due_date)}` : fmtShort(t.due_date)) : t.status === 'waiting' ? 'Waiting' : 'No date', ...(t.tags ?? []).slice(0, 3)].join(' · '),
         icon: 'check',
         color: t.due_date && t.due_date < today() ? 'var(--coral)' : 'var(--gold-text)',
-        go: () => setTimeout(() => setEditTask(t), 40),
+        go: () => setTimeout(() => onOpenTask(t), 40),
       }))
+
+    const noteSnippet = (raw: string | null | undefined) =>
+      (raw ?? '')
+        .replace(/\[\[([^\]|]+)(?:\|([^\]]+))?\]\]/g, (_, target: string, alias?: string) => alias || target)
+        .replace(/\s+/g, ' ')
+        .trim()
+        .slice(0, 60)
 
     const noteItems: CmdItem[] = [
       ...notes.map((n) => ({
         id: `nt-${n.id}`,
         group: 'Notes & Journal' as const,
-        title: n.title || (n.body ?? '').slice(0, 48) || 'Note',
-        sub: `Note · ${(n.body ?? '').slice(0, 60)}`,
+        title: n.title || noteSnippet(n.body).slice(0, 48) || 'Note',
+        sub: `Note · ${noteSnippet(n.body)}`,
         icon: 'note',
         color: 'var(--teal)',
         go: () => (location.hash = '#/notes'),
@@ -202,7 +222,7 @@ export function CommandPalette() {
     return all
       .filter((x) => match(`${x.title} ${x.sub ?? ''} ${x.group}`.toLowerCase()))
       .slice(0, 16)
-  }, [q, tasks, notes, journal, people, courses])
+  }, [q, tasks, notes, journal, people, rawCourses])
 
   useEffect(() => {
     setSel((s) => Math.min(s, Math.max(0, items.length - 1)))
@@ -211,84 +231,89 @@ export function CommandPalette() {
   function runItem(it?: CmdItem) {
     if (!it) return
     haptic()
-    close()
+    onClose()
     it.go()
   }
 
   return (
-    <>
-      {open && (
-        <div
-          class="cmd-scrim"
-          role="dialog"
-          aria-modal="true"
-          aria-label="Global search and command palette"
-          onKeyDown={onDialogKeyDown}
-          onClick={(e) => {
-            if (e.target === e.currentTarget) close()
-          }}
-        >
-          <div class="cmd-box" ref={dialogRef}>
-            <div class="cmd-top">
-              <Icon name="search" size={18} />
-              <input
-                ref={inputRef}
-                aria-label="Search tasks, classes, notes, or jump anywhere"
-                placeholder="Search tasks, classes, notes, or jump anywhere…"
-                value={q}
-                onInput={(e) => {
-                  setQ((e.target as HTMLInputElement).value)
-                  setSel(0)
-                }}
-                onKeyDown={(e) => {
-                  if (e.key === 'ArrowDown') {
-                    e.preventDefault()
-                    setSel((s) => (items.length ? (s + 1) % items.length : 0))
-                  } else if (e.key === 'ArrowUp') {
-                    e.preventDefault()
-                    setSel((s) => (items.length ? (s - 1 + items.length) % items.length : 0))
-                  } else if (e.key === 'Enter' && items[sel]) {
-                    e.preventDefault()
-                    runItem(items[sel])
-                  }
-                }}
-              />
-              <button type="button" class="btn ghost sm" onClick={close}>
-                Esc
-              </button>
-            </div>
-            <div class="cmd-results">
-              {items.length ? (
-                items.map((it, idx) => (
-                  <button
-                    key={it.id}
-                    type="button"
-                    class={`cmd-row ${idx === sel ? 'on' : ''}`}
-                    onMouseEnter={() => setSel(idx)}
-                    onClick={() => runItem(it)}
-                  >
-                    <span class="badge" style={`--c:${it.color ?? 'var(--gold-text)'};width:30px;height:30px;border-radius:10px`}>
-                      <Icon name={it.icon} size={15} />
-                    </span>
-                    <div class="grow" style="min-width:0">
-                      <div class="small ellipsis" style="font-weight:700">
-                        {it.title}
-                      </div>
-                      {it.sub && <div class="tiny faint ellipsis">{it.sub}</div>}
-                    </div>
-                    <span class="cmd-k">{it.group}</span>
-                  </button>
-                ))
-              ) : (
-                <p class="empty" style="padding:20px">
-                  No matches for “{q}”.
-                </p>
-              )}
-            </div>
-          </div>
+    <div
+      class="cmd-scrim"
+      role="dialog"
+      aria-modal="true"
+      aria-label="Global search and command palette"
+      onKeyDown={onDialogKeyDown}
+      onClick={(e) => {
+        if (e.target === e.currentTarget) onClose()
+      }}
+    >
+      <div class="cmd-box" ref={dialogRef}>
+        <div class="cmd-top">
+          <Icon name="search" size={18} />
+          <input
+            ref={inputRef}
+            aria-label="Search tasks, classes, notes, or jump anywhere"
+            placeholder="Search tasks, classes, notes, or jump anywhere…"
+            value={q}
+            onInput={(e) => {
+              setQ((e.target as HTMLInputElement).value)
+              setSel(0)
+            }}
+            onKeyDown={(e) => {
+              if (e.key === 'ArrowDown') {
+                e.preventDefault()
+                setSel((s) => (items.length ? (s + 1) % items.length : 0))
+              } else if (e.key === 'ArrowUp') {
+                e.preventDefault()
+                setSel((s) => (items.length ? (s - 1 + items.length) % items.length : 0))
+              } else if (e.key === 'Enter' && items[sel]) {
+                e.preventDefault()
+                runItem(items[sel])
+              }
+            }}
+          />
+          <button type="button" class="btn ghost sm" onClick={onClose}>
+            Esc
+          </button>
         </div>
-      )}
-      <TaskSheet task={editTask} onClose={() => setEditTask(null)} />
+        <div class="cmd-results">
+          {items.length ? (
+            items.map((it, idx) => (
+              <button
+                key={it.id}
+                type="button"
+                class={`cmd-row ${idx === sel ? 'on' : ''}`}
+                onMouseEnter={() => setSel(idx)}
+                onClick={() => runItem(it)}
+              >
+                <span class="badge" style={`--c:${it.color ?? 'var(--gold-text)'};width:30px;height:30px;border-radius:10px`}>
+                  <Icon name={it.icon} size={15} />
+                </span>
+                <div class="grow" style="min-width:0">
+                  <div class="small ellipsis" style="font-weight:700">
+                    {it.title}
+                  </div>
+                  {it.sub && <div class="tiny faint ellipsis">{it.sub}</div>}
+                </div>
+                <span class="cmd-k">{it.group}</span>
+              </button>
+            ))
+          ) : (
+            <p class="empty sm">No matches for “{q}”.</p>
+          )}
+        </div>
+      </div>
+    </div>
+  )
+}
+
+export function CommandPalette() {
+  const open = useStore((s) => s.searchOpen)
+  const [editTask, setEditTask] = useState<Task | null>(null)
+  const close = () => setState({ searchOpen: false })
+  return (
+    <>
+      {open && <CommandPaletteInner onClose={close} onOpenTask={setEditTask} />}
+      {editTask && <TaskSheet task={editTask} onClose={() => setEditTask(null)} />}
     </>
   )
 }

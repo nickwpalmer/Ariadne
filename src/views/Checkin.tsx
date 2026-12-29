@@ -35,20 +35,21 @@ const hm = (h: number) => {
 }
 
 /** The ring's (or your corrected) sleep log for a day, if there is one. */
-const sleepLog = (day: string): Log | undefined => {
+const sleepLog = (day: string, logs: Log[]): Log | undefined => {
   const m = metricByKey('sleep_hours')
-  return m ? getState().logs.find((l) => l.metric_id === m.id && (l.source === 'ring' || l.source === 'fixed') && dayKey(new Date(l.occurred_at)) === day) : undefined
+  return m ? logs.find((l) => l.metric_id === m.id && (l.source === 'ring' || l.source === 'fixed') && dayKey(new Date(l.occurred_at)) === day) : undefined
 }
 
 /**
  * Last night's sleep from the ring: hours, stages and how it compares with your usual.
  */
 function SleepStep({ day, manual, setManual, next }: { day: string; manual: string; setManual: (v: string) => void; next: () => void }) {
+  const logs = useStore((s) => s.logs)
   const rows = useRows<RingDay>('ring_days')
   const [phase, setPhase] = useState<'idle' | 'checking' | 'waiting'>('idle')
   const [fixing, setFixing] = useState(false)
   const r = rows?.find((x) => x.day === day && x.vals?.sleep_hours != null)
-  const fixed = sleepLog(day)
+  const fixed = sleepLog(day, logs)
   useEffect(() => {
     if (rows === null || r || phase !== 'idle') return
     setPhase('checking')
@@ -306,7 +307,7 @@ export function CheckinView({ kind }: { kind: 'morning' | 'night' }) {
   async function persist(withJournal = false) {
     const clean = { ...c, top_three: c.top_three.filter(Boolean), gratitude: c.gratitude.filter(Boolean) }
     if (kind === 'morning' && sleepM && sleep !== '' && !isNaN(Number(sleep))) {
-      const ring = sleepLog(day)
+      const ring = sleepLog(day, getState().logs)
       if (ring) await update('logs', ring.id, { value_num: Number(sleep), source: 'fixed' })
       else setDaily(sleepM, day, Number(sleep))
     }

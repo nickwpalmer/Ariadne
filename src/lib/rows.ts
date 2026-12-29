@@ -79,6 +79,9 @@ function sortRows(t: RowTable, rows: Row[]): Row[] {
 
 export function registerDemo(t: RowTable, f: () => Row[]) {
   demoRows.set(t, f)
+  if (getState().demo && !cache.has(t)) {
+    set(t, f(), false)
+  }
 }
 const notify = (t: RowTable) => subs.get(t)?.forEach((f) => f())
 const set = (t: RowTable, rows: Row[], persist = true) => {
@@ -113,7 +116,9 @@ export function loadRows(t: RowTable, force = false) {
   if (loading.has(t)) return loading.get(t)!
   const p = (async () => {
     if (getState().demo) {
-      set(t, demoRows.get(t)?.() ?? [], false)
+      const gen = demoRows.get(t)
+      if (!gen) return // Wait for lazy route chunk to call registerDemo(t, ...)
+      set(t, gen(), false)
       return
     }
     try {

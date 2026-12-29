@@ -1,7 +1,7 @@
 /**
  * App version & automatic "What's New" changelog shown once after updates.
  */
-export const APP_VERSION = 'v5.3.0'
+export const APP_VERSION = 'v5.4.0'
 const SEEN_KEY = 'ariadne_seen_version'
 
 export type ChangelogRelease = {
@@ -12,6 +12,45 @@ export type ChangelogRelease = {
 }
 
 export const CHANGELOG: ChangelogRelease[] = [
+  {
+    version: 'v5.4.0',
+    date: 'Dec 29, 2026',
+    headline: 'Thread-on-top modal framing, Education dashboard redesign, offline queue hardening & multi-device polish',
+    sections: [
+      {
+        title: 'Golden Thread & Motion',
+        items: [
+          'Threaded modals across Search, Feedback, and standard sheets now sit inside a stacked on-top golden perimeter frame (non-blocking pointer-events: none).',
+          'Fixed desktop Tasks sidebar layering (role-sidebar z-index 11) and Playground layering (z-index 44 with softly dimmed chrome).',
+          'Removed per-frame shadowBlur, added dirty-rect crossing compositing, pooled point buffers, Path2D reuse, AABB crossing culling, cached sidebar width via ResizeObserver, liquid Daylight/Night ink interpolation, Home A press-charge glow, and ~30fps idle breathing.',
+          'Replaced DOM confetti bursts with calm luminous Thread shimmers across Tasks, Check-In, Weekly Review, Mood, and Journal saves.',
+        ],
+      },
+      {
+        title: 'Education Dashboard & Class Rooms',
+        items: [
+          'Modularized Education into focused views with smart default term selection honoring upcoming Winter 2027 courses and Config currentTerm.',
+          'Redesigned the dashboard with a term countdown/progress hero, degree progress ring, GPA snapshot, Up Next strip, container-queried course cards, and quick links to Degree Plan, Scholarships, and History.',
+          'Surfaced weekly sessions, campus logistics, focus notes, interactive prep checklists, course units, deliverables, linked books, and Drive/Canvas links inside each Class Room.',
+        ],
+      },
+      {
+        title: 'Reliability & Performance',
+        items: [
+          'Fixed offline write queue concurrency race, protected queued optimistic tables from bootstrap overwrites, and fixed setDaily duplicate-row debouncing.',
+          'Added route-level code splitting, split closed Command Palette away from root subscriptions, throttled visibility reloads, optimized TaskRow selectors, fixed Atlas folder race conditions, and fixed Home sleep rounding.',
+        ],
+      },
+      {
+        title: 'iPhone, iPad, MacBook Pro & Echo Show Polish',
+        items: [
+          'Fixed tall-iPhone keyboard overlap via visualViewport tracking, bumped coarse touch targets to >=44px with a 2x5 scale grid on narrow phones, and auto-collapsed the sidebar on iPad portrait.',
+          'Added container queries for grids, capped modal widths, added comfortable reading measures on single-column rooms, and loaded variable Outfit/Plus Jakarta Sans fonts.',
+          'Echo Show bedside display now uses aspect-safe clamp() sizing, America/Detroit clock/rollover alignment, persisted 4 AM reload dedupe, explicit Cancel + Save check-in buttons with double-submit protection, and a ~12fps cached Night Dim canvas.',
+        ],
+      },
+    ],
+  },
   {
     version: 'v5.3.0',
     date: 'Dec 29, 2026',

@@ -5,9 +5,19 @@ import { useStore, setState } from '../lib/store'
 import { Icon } from './icons'
 import { goBack, isTabRoot, parentOf, replaceRoute } from '../lib/nav'
 import { haptic } from '../lib/haptics'
-import { refreshThreadAnchors, roleForRoute, setThreadModal } from '../thread/store'
+import { emitThreadShimmer, popThreadModal, pushThreadModal, refreshThreadAnchors, roleForRoute } from '../thread/store'
 
 const FOCUSABLE = 'a[href], button:not([disabled]), textarea:not([disabled]), input:not([disabled]), select:not([disabled]), [tabindex]:not([tabindex="-1"])'
+
+let scrollLockCount = 0
+export function lockBodyScroll() {
+  scrollLockCount++
+  document.body.classList.add('noscroll')
+}
+export function unlockBodyScroll() {
+  scrollLockCount = Math.max(0, scrollLockCount - 1)
+  if (scrollLockCount === 0) document.body.classList.remove('noscroll')
+}
 
 /** Bottom sheet on phones, centered card on wide screens. Esc closes, Tab trapped inside, focus restored on close. */
 export function Sheet({ open, onClose, children, title, wide, drawer, threadFlourish }: { open: boolean; onClose: () => void; children: ComponentChildren; title?: string; wide?: boolean; drawer?: boolean; threadFlourish?: boolean }) {
@@ -17,7 +27,9 @@ export function Sheet({ open, onClose, children, title, wide, drawer, threadFlou
   const prevFocusRef = useRef<HTMLElement | null>(null)
   const onCloseRef = useRef(onClose)
   onCloseRef.current = onClose
+  const modalId = useId()
   const modalKey = title || 'modal'
+  const framed = threadFlourish ?? !drawer
   useEffect(() => {
     if (open) {
       prevFocusRef.current = document.activeElement instanceof HTMLElement ? document.activeElement : null
@@ -36,10 +48,10 @@ export function Sheet({ open, onClose, children, title, wide, drawer, threadFlou
     }
   }, [open])
   useEffect(() => {
-    if (!open || !threadFlourish || !shown) return
+    if (!open || !framed || !shown) return
     const el = sheetRef.current
     if (!el) return
-    setThreadModal({ key: modalKey, el })
+    pushThreadModal({ id: modalId, key: modalKey, el })
     const onSync = () => refreshThreadAnchors()
     el.addEventListener('animationend', onSync)
     const ro = typeof ResizeObserver !== 'undefined' ? new ResizeObserver(onSync) : null
@@ -47,9 +59,9 @@ export function Sheet({ open, onClose, children, title, wide, drawer, threadFlou
     return () => {
       el.removeEventListener('animationend', onSync)
       ro?.disconnect()
-      setThreadModal(null)
+      popThreadModal(modalId)
     }
-  }, [open, threadFlourish, shown, modalKey])
+  }, [open, framed, shown, modalId, modalKey])
   useEffect(() => {
     if (!open || !shown) return
     const raf = requestAnimationFrame(() => {
@@ -96,16 +108,16 @@ export function Sheet({ open, onClose, children, title, wide, drawer, threadFlou
       }
     }
     addEventListener('keydown', f)
-    document.body.classList.add('noscroll')
+    lockBodyScroll()
     return () => {
       removeEventListener('keydown', f)
-      document.body.classList.remove('noscroll')
+      unlockBodyScroll()
     }
   }, [open])
-  // Swipe down from the top of the sheet to close it, like a native sheet.
+  // Swipe down from the top of unframed bottom sheets on phones only (never overwrite centered desktop/iPad transforms).
   const drag = useRef<{ y: number; dy: number; el: HTMLElement } | null>(null)
   const onTouchStart = (e: TouchEvent) => {
-    if (threadFlourish) return
+    if (framed || drawer || window.innerWidth >= 700) return
     const el = e.currentTarget as HTMLElement
     const t = e.target as HTMLElement
     if (el.scrollTop > 0 || (t.closest('textarea, input[type=range], .no-swipe') && !t.closest('.grabber, .sheet-h'))) return
@@ -126,7 +138,7 @@ export function Sheet({ open, onClose, children, title, wide, drawer, threadFlou
   return createPortal(
     <>
       <div class={`scrim ${leaving ? 'out' : ''}`} onClick={() => onCloseRef.current()} />
-      <div ref={sheetRef} tabIndex={-1} class={`sheet ${wide ? 'wide' : ''} ${drawer ? 'drawer' : ''} ${threadFlourish ? 'thread-flourish' : ''} ${leaving ? 'out' : ''}`} role="dialog" aria-modal="true" aria-label={title || 'Dialog'} onTouchStart={onTouchStart} onTouchMove={onTouchMove} onTouchEnd={onTouchEnd}>
+      <div ref={sheetRef} tabIndex={-1} class={`sheet ${wide ? 'wide' : ''} ${drawer ? 'drawer' : ''} ${framed ? 'thread-flourish' : ''} ${leaving ? 'out' : ''}`} role="dialog" aria-modal="true" aria-label={title || 'Dialog'} onTouchStart={onTouchStart} onTouchMove={onTouchMove} onTouchEnd={onTouchEnd}>
         <div class="grabber" />
         {title && <div class="sheet-h"><h2>{title}</h2><button type="button" class="icon-btn sm" aria-label="Close" onClick={() => onCloseRef.current()}><Icon name="x" size={18} /></button></div>}
         {children}
@@ -253,7 +265,7 @@ export function Ring({ value, size = 44, stroke = 5, color, children }: { value:
   return (
     <span class="ring" style={`width:${size}px;height:${size}px`}>
       <svg width={size} height={size} viewBox={`0 0 ${size} ${size}`}>
-        <defs><linearGradient id={gradId} x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#fff3c4" /><stop offset=".5" stop-color="#ecc058" /><stop offset="1" stop-color="#b87914" /></linearGradient></defs>
+        <defs><linearGradient id={gradId} x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="var(--ring-hi, #fae596)" /><stop offset=".5" stop-color="var(--gold)" /><stop offset="1" stop-color="var(--ring-lo, #824f06)" /></linearGradient></defs>
         <circle cx={size / 2} cy={size / 2} r={r} fill="none" stroke="var(--surface-3)" stroke-width={stroke} />
         <circle class="ring-fg" cx={size / 2} cy={size / 2} r={r} fill="none" stroke={strokeColor} stroke-width={stroke} stroke-linecap="round"
           stroke-dasharray={c} stroke-dashoffset={c * (1 - Math.max(0, Math.min(1, value)))} transform={`rotate(-90 ${size / 2} ${size / 2})`} />
@@ -314,24 +326,9 @@ export function Spinner() { return <div class="row" style="justify-content:cente
 
 export { haptic }
 
-/** Tiny celebratory burst from an element. */
-export function burst(el: Element | null, n = 14) {
-  if (!el || matchMedia('(prefers-reduced-motion: reduce)').matches) return
-  const r = el.getBoundingClientRect()
-  const colors = ['#fff3c4', '#ecc058', '#d99e28', '#f7f3eb', '#52c99b', '#7cb4e8']
-  for (let i = 0; i < n; i++) {
-    const d = document.createElement('i')
-    d.className = 'confetti'
-    const a = (Math.PI * 2 * i) / n + Math.random() * 0.5
-    const dist = 40 + Math.random() * 50
-    d.style.left = `${r.left + r.width / 2}px`
-    d.style.top = `${r.top + r.height / 2}px`
-    d.style.background = colors[i % colors.length]
-    d.style.setProperty('--dx', `${Math.cos(a) * dist}px`)
-    d.style.setProperty('--dy', `${Math.sin(a) * dist - 20}px`)
-    document.body.appendChild(d)
-    setTimeout(() => d.remove(), 1200)
-  }
+/** Celebratory luminous shimmer along the Thread (replaces DOM confetti particles). */
+export function burst(_el: Element | null, n = 14) {
+  emitThreadShimmer(n >= 20 ? 1.2 : 0.95)
 }
 
 export function ListInputs({ values, onChange, placeholder, count = 3 }: { values: string[]; onChange: (v: string[]) => void; placeholder: string; count?: number }) {
@@ -457,15 +454,19 @@ export function QueuePill() {
   const status = useStore((s) => s.writeStatus)
   const count = useStore((s) => s.pendingWrites)
   if (status === 'idle' && count === 0) return null
+  const isQuarantined = status === 'error' && count === 0
   return (
     <button
       type="button"
       class={`sync-pill ${status}`}
-      onClick={() => import('../lib/queue').then((m) => m.flushQueue())}
-      title={count > 0 ? `${count} pending change${count === 1 ? '' : 's'} queued offline · tap to retry` : 'Saving…'}
+      onClick={() => {
+        if (isQuarantined) location.hash = '#/settings'
+        else import('../lib/queue').then((m) => m.flushQueue())
+      }}
+      title={count > 0 ? `${count} pending change${count === 1 ? '' : 's'} queued offline · tap to retry` : isQuarantined ? 'View sync issue in Settings' : 'Saving…'}
     >
-      <Icon name={status === 'queued' ? 'wifiOff' : 'history'} size={13} />
-      <span>{count > 0 ? `${count} queued` : status === 'error' ? 'Retry sync' : 'Saving…'}</span>
+      <Icon name={status === 'queued' ? 'wifiOff' : isQuarantined ? 'alert' : 'history'} size={13} />
+      <span>{count > 0 ? `${count} queued` : isQuarantined ? 'Sync issue' : 'Saving…'}</span>
     </button>
   )
 }

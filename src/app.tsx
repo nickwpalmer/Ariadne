@@ -1,4 +1,5 @@
 import { Component, type ComponentChildren } from 'preact'
+import { lazy, Suspense } from 'preact/compat'
 import { useEffect, useState } from 'preact/hooks'
 import { hydrateFromCache } from './lib/db'
 import { installQueueFlush } from './lib/queue'
@@ -15,28 +16,9 @@ import { Toast, Spinner, haptic } from './ui/kit'
 import { AuthScreen } from './views/Auth'
 import { Home } from './views/Home'
 import { Tasks } from './views/Tasks'
-import { DailyLog } from './views/DailyLog'
-import { Journal } from './views/Journal'
-import { Insights } from './views/Insights'
-import { More } from './views/More'
-import { Notes } from './views/Notes'
-import { Records, Things } from './views/Records'
-import { Atlas } from './views/Atlas'
-import { Reading } from './views/Reading'
 import { FeelSheet } from './views/Feel'
-import { AssetPage } from './views/Assets'
-import { Calendar } from './views/Calendar'
-import { Settings } from './views/Settings'
-import { CheckinView } from './views/Checkin'
-import { Goals } from './views/Goals'
-import { WeeklyReview } from './views/Review'
-import { AreaView } from './views/Area'
-import { People, GlobalPersonSheet } from './views/People'
+import { GlobalPersonSheet } from './views/People'
 import { Capture } from './views/Capture'
-import { Health } from './views/Health'
-import { Habits } from './views/Habits'
-import { Education } from './views/Education'
-import { Help } from './views/Help'
 import { usePrefs, applyTheme, applyLogo } from './lib/prefs'
 import { syncAll } from './lib/sync'
 import { MOVED, reviewHub, recordsHub } from './lib/hubs'
@@ -44,6 +26,29 @@ import { track, setTabs, tabTap, onTabReset, installEdgeSwipe } from './lib/nav'
 import { installHaptics } from './lib/haptics'
 import { ThreadCanvas } from './thread/ThreadCanvas'
 import { getThreadSnapshot, roleForRoute, setThreadBase, setThreadPaused } from './thread/store'
+
+// Route-level code splitting keeps Home and core shell fast on iPhone cold boot.
+const DailyLog = lazy(() => import('./views/DailyLog').then((m) => ({ default: m.DailyLog })))
+const Journal = lazy(() => import('./views/Journal').then((m) => ({ default: m.Journal })))
+const Insights = lazy(() => import('./views/Insights').then((m) => ({ default: m.Insights })))
+const More = lazy(() => import('./views/More').then((m) => ({ default: m.More })))
+const Notes = lazy(() => import('./views/Notes').then((m) => ({ default: m.Notes })))
+const Records = lazy(() => import('./views/Records').then((m) => ({ default: m.Records })))
+const Things = lazy(() => import('./views/Records').then((m) => ({ default: m.Things })))
+const Atlas = lazy(() => import('./views/Atlas').then((m) => ({ default: m.Atlas })))
+const Reading = lazy(() => import('./views/Reading').then((m) => ({ default: m.Reading })))
+const AssetPage = lazy(() => import('./views/Assets').then((m) => ({ default: m.AssetPage })))
+const Calendar = lazy(() => import('./views/Calendar').then((m) => ({ default: m.Calendar })))
+const Settings = lazy(() => import('./views/Settings').then((m) => ({ default: m.Settings })))
+const CheckinView = lazy(() => import('./views/Checkin').then((m) => ({ default: m.CheckinView })))
+const Goals = lazy(() => import('./views/Goals').then((m) => ({ default: m.Goals })))
+const WeeklyReview = lazy(() => import('./views/Review').then((m) => ({ default: m.WeeklyReview })))
+const AreaView = lazy(() => import('./views/Area').then((m) => ({ default: m.AreaView })))
+const People = lazy(() => import('./views/People').then((m) => ({ default: m.People })))
+const Health = lazy(() => import('./views/Health').then((m) => ({ default: m.Health })))
+const Habits = lazy(() => import('./views/Habits').then((m) => ({ default: m.Habits })))
+const Education = lazy(() => import('./views/Education').then((m) => ({ default: m.Education })))
+const Help = lazy(() => import('./views/Help').then((m) => ({ default: m.Help })))
 
 class ErrorBoundary extends Component<{ children: ComponentChildren }, { error: Error | null }> {
   state: { error: Error | null } = { error: null }
@@ -75,15 +80,34 @@ function PullToSync() {
   const [pull, setPull] = useState(0)
   useEffect(() => {
     let y0: number | null = null
+    let x0 = 0
     let d = 0
     const start = (e: TouchEvent) => {
-      y0 = window.scrollY <= 0 && !document.querySelector('.sheet, .fan-back') ? e.touches[0].clientY : null
+      if (e.touches.length !== 1) {
+        y0 = null
+        return
+      }
+      const target = e.target as HTMLElement | null
+      if (target?.closest('.thread-playground, .atlas-v5, .cmd-scrim, .sheet, .fan-back')) {
+        y0 = null
+        return
+      }
+      y0 = window.scrollY <= 0 && !document.querySelector('.sheet, .fan-back, .cmd-scrim, .thread-playground') ? e.touches[0].clientY : null
+      x0 = e.touches[0].clientX
       d = 0
     }
     const move = (e: TouchEvent) => {
-      if (y0 === null) return
-      d = Math.max(0, e.touches[0].clientY - y0)
-      setPull(Math.min(d, 110))
+      if (y0 === null || e.touches.length !== 1) return
+      const dy = e.touches[0].clientY - y0
+      const dx = e.touches[0].clientX - x0
+      if (Math.abs(dx) > Math.abs(dy) && Math.abs(dx) > 10) {
+        y0 = null
+        d = 0
+        setPull(0)
+        return
+      }
+      d = Math.max(0, dy)
+      if (d > 10) setPull(Math.min(d, 110))
     }
     const end = () => {
       if (y0 !== null && d > 80) syncAll()
@@ -263,7 +287,10 @@ function Sidebar({ base, route }: { base: string; route: string }) {
   const syncing = useStore((s) => !!s.sync && s.sync.some((i) => i.state === 'wait'))
   const [mini, setMini] = useState(() => {
     try {
-      return localStorage.getItem('life-side-mini') === '1'
+      const saved = localStorage.getItem('life-side-mini')
+      if (saved === '1') return true
+      if (saved === '0') return false
+      return window.innerWidth >= 700 && window.innerWidth < 1024
     } catch {
       return false
     }
@@ -315,14 +342,13 @@ function Sidebar({ base, route }: { base: string; route: string }) {
           class={`home-medallion ${base === 'home' ? 'on' : ''}`}
           aria-label={base === 'home' ? 'Home' : 'Return home'}
           aria-current={base === 'home' ? 'page' : undefined}
-          title={mini ? (base === 'home' ? 'Home' : 'Return home') : undefined}
+          title={mini ? 'Home' : undefined}
         >
           <span class="hm-ring">
             <Icon name="ariadneA" size={18} stroke={2.4} />
           </span>
           <span class="s-txt hm-copy">
             <b>Home</b>
-            {base !== 'home' && <span class="hm-sub">Return thread</span>}
           </span>
         </a>
         <button
@@ -527,6 +553,25 @@ export function App() {
     return () => window.removeEventListener('keydown', onKey)
   }, [])
 
+  // Reliably detect soft keyboard on tall iPhones (Pro / Pro Max > 540px tall even with keyboard open).
+  useEffect(() => {
+    const syncKb = () => {
+      const ae = document.activeElement as HTMLElement | null
+      const editable = !!ae && (/INPUT|TEXTAREA|SELECT/.test(ae.tagName) || ae.isContentEditable)
+      const narrow = window.innerWidth < 700
+      const vvShrink = window.visualViewport ? window.innerHeight - window.visualViewport.height > 120 : false
+      document.documentElement.classList.toggle('kb-open', narrow && (editable || vvShrink))
+    }
+    document.addEventListener('focusin', syncKb)
+    document.addEventListener('focusout', () => setTimeout(syncKb, 60))
+    window.visualViewport?.addEventListener('resize', syncKb)
+    return () => {
+      document.removeEventListener('focusin', syncKb)
+      window.visualViewport?.removeEventListener('resize', syncKb)
+      document.documentElement.classList.remove('kb-open')
+    }
+  }, [])
+
   if (!ready)
     return (
       <div class="center">
@@ -627,19 +672,41 @@ export function App() {
     }
 
   const isHome = !base || base === 'home'
+  const isEditorial = ['log', 'journal', 'habits', 'notes', 'settings'].includes(base)
   return (
     <>
-      <a class="skip-link" href="#main-content">Skip to main content</a>
+      <a
+        class="skip-link"
+        href="#main-content"
+        onClick={(e) => {
+          e.preventDefault()
+          const m = document.getElementById('main-content')
+          m?.focus()
+          m?.scrollIntoView({ block: 'start' })
+        }}
+      >
+        Skip to main content
+      </a>
       {isDemo && <span class="demo-banner">Demo data</span>}
       <ThreadCanvas />
       <QueuePill />
       <FloatingStudyTimer />
       <div class="shell">
         <Sidebar base={base} route={route} />
-        <main id="main-content" class={`app ${isHome ? 'is-home' : ''}`} tabIndex={-1}>
+        <main id="main-content" class={`app ${isHome ? 'is-home' : ''} ${isEditorial ? 'is-editorial' : ''}`.trim()} tabIndex={-1}>
           <ErrorBoundary key={`${path}#${resetN}`}>
             <div class="view">
-              {view}
+              <Suspense
+                fallback={
+                  <>
+                    <div class="skeleton" style="width:42%;height:28px" />
+                    <div class="skeleton" />
+                    <div class="skeleton" style="width:72%" />
+                  </>
+                }
+              >
+                {view}
+              </Suspense>
             </div>
           </ErrorBoundary>
         </main>

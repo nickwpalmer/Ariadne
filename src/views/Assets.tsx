@@ -344,16 +344,16 @@ function VehicleSilhouetteSvg() {
     >
       <defs>
         <linearGradient id="cmax-thread-grad" x1="0%" y1="100%" x2="100%" y2="0%">
-          <stop offset="0%" stop-color="#C28218" />
-          <stop offset="42%" stop-color="#E8B647" />
-          <stop offset="76%" stop-color="#F9DF8B" />
-          <stop offset="100%" stop-color="#FFF8DC" />
+          <stop offset="0%" stop-color="var(--ring-lo, #824f06)" />
+          <stop offset="45%" stop-color="var(--gold)" />
+          <stop offset="80%" stop-color="var(--ring-hi, #fae596)" />
+          <stop offset="100%" stop-color="var(--ring-hi, #fff8dc)" />
         </linearGradient>
       </defs>
       {/* Subtle ambient aureole pass */}
       <path
         d="M 18 96 L 62 96 A 22 22 0 1 1 106 96 A 22 22 0 1 1 62 96 M 62 96 L 106 96 L 260 96 A 22 22 0 1 1 304 96 A 22 22 0 1 1 260 96 L 304 96 L 344 96 C 354 96 359 90 356 80 L 349 62 C 345 53 335 49 321 47 L 274 42 C 254 24 226 16 184 16 C 142 16 108 21 82 28 C 68 32 59 42 52 57 L 44 69 C 34 73 27 80 28 89 C 29 94 38 96 52 96 L 362 96"
-        stroke="#EBC052"
+        stroke="var(--gold)"
         stroke-width="11"
         stroke-linecap="round"
         stroke-linejoin="round"

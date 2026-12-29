@@ -87,8 +87,10 @@ function FolderInspectorSheet({
   const [movingFile, setMovingFile] = useState<DriveFileItem | null>(null)
   const [moveTargetId, setMoveTargetId] = useState('')
   const fileInputRef = useRef<HTMLInputElement>(null)
+  const reqIdRef = useRef(0)
 
   const reload = (id: string, force = false) => {
+    const reqId = ++reqIdRef.current
     const cached = force ? null : peekDriveFolder(id)
     if (cached) {
       setListing(cached)
@@ -98,15 +100,20 @@ function FolderInspectorSheet({
     }
     setErr('')
     fetchDriveFolder(id, undefined, { force, revalidate: true })
-      .then(setListing)
-      .catch((e) => {
-        if (!cached) setErr((e as Error).message || 'Could not load folder')
+      .then((res) => {
+        if (reqId === reqIdRef.current) setListing(res)
       })
-      .finally(() => setLoading(false))
+      .catch((e) => {
+        if (reqId === reqIdRef.current && !cached) setErr((e as Error).message || 'Could not load folder')
+      })
+      .finally(() => {
+        if (reqId === reqIdRef.current) setLoading(false)
+      })
   }
 
   useEffect(() => {
     if (!folderRef) {
+      reqIdRef.current++
       setListing(null)
       setCreatingDoc(false)
       setMovingFile(null)
@@ -116,6 +123,9 @@ function FolderInspectorSheet({
     setMovingFile(initialMoveFile ?? null)
     setMoveTargetId('')
     reload(folderRef.id)
+    return () => {
+      reqIdRef.current++
+    }
   }, [folderRef?.id, initialMoveFile?.id])
 
   const recordTargets = useMemo(

@@ -21,11 +21,11 @@ import { assessReadiness } from '../lib/readiness'
 import { normalizeHabit, normalizeHabitLog, summarizeHabits } from '../lib/habits'
 import { usePrefs, phaseNow, calRole } from '../lib/prefs'
 import { Icon } from '../ui/icons'
-import { Sheet, ThemeToggle, haptic } from '../ui/kit'
+import { Sheet, ThemeToggle, haptic, lockBodyScroll, unlockBodyScroll } from '../ui/kit'
 import { TaskSheet, openTask } from './Tasks'
 import { useRows } from '../lib/rows'
 import { renewalState, renewalText } from '../lib/renewals'
-import { emitPlaygroundTap, setThreadPlayground } from '../thread/store'
+import { emitPlaygroundTap, setThreadHomePress, setThreadPlayground } from '../thread/store'
 import type { FeedbackItem, Task } from '../lib/types'
 import type { Rec } from './Records'
 import type { RingDay } from './Ring'
@@ -105,7 +105,13 @@ function SleepPill() {
     : null
 
   const hours = readiness?.sleepHours ?? (latestSleepLog ? latestSleepLog.value_num! : null)
-  const sleepLabel = hours != null ? `${Math.floor(hours)}h ${Math.round((hours % 1) * 60)}m` : null
+  const sleepLabel =
+    hours != null
+      ? (() => {
+          const totalMins = Math.round(hours * 60)
+          return `${Math.floor(totalMins / 60)}h ${totalMins % 60}m`
+        })()
+      : null
   const readyLabel = readiness?.recovery != null ? `${Math.round(readiness.recovery)}%` : null
   const text = [sleepLabel, readyLabel].filter(Boolean).join(' · ')
 
@@ -308,7 +314,7 @@ function ThreadPlayground({ active, onDone }: { active: boolean; onDone: () => v
 
   useEffect(() => {
     if (!active) return
-    document.body.classList.add('noscroll')
+    lockBodyScroll()
     const onKey = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
         e.stopPropagation()
@@ -319,7 +325,7 @@ function ThreadPlayground({ active, onDone }: { active: boolean; onDone: () => v
     requestAnimationFrame(() => doneRef.current?.focus())
     return () => {
       removeEventListener('keydown', onKey)
-      document.body.classList.remove('noscroll')
+      unlockBodyScroll()
     }
   }, [active, onDone])
 
@@ -379,17 +385,33 @@ export function Home() {
   const [editTask, setEditTask] = useState<Task | null>(null)
   const [hubOpen, setHubOpen] = useState(false)
   const [playground, setPlayground] = useState(false)
+  const [, setClockTick] = useState(0)
 
   const pressTimer = useRef<number | null>(null)
+  const pressRaf = useRef<number | null>(null)
+  const pressStartedAt = useRef(0)
   const pressOrigin = useRef<{ x: number; y: number } | null>(null)
   const longPressed = useRef(false)
+
+  // Live minute tick (paused when hidden) so greeting, schedule, and commute leave-by stay fresh.
+  useEffect(() => {
+    const id = window.setInterval(() => {
+      if (!document.hidden) setClockTick((n) => n + 1)
+    }, 60_000)
+    return () => window.clearInterval(id)
+  }, [])
 
   const clearPress = () => {
     if (pressTimer.current != null) {
       window.clearTimeout(pressTimer.current)
       pressTimer.current = null
     }
+    if (pressRaf.current != null) {
+      cancelAnimationFrame(pressRaf.current)
+      pressRaf.current = null
+    }
     pressOrigin.current = null
+    setThreadHomePress(0)
   }
 
   useEffect(() => {
@@ -497,8 +519,17 @@ export function Home() {
           onContextMenu={(e) => e.preventDefault()}
           onPointerDown={(e) => {
             if (e.button !== 0 && e.pointerType === 'mouse') return
+            clearPress()
             longPressed.current = false
             pressOrigin.current = { x: e.clientX, y: e.clientY }
+            pressStartedAt.current = performance.now()
+            const stepCharge = () => {
+              if (!pressOrigin.current) return
+              const lvl = Math.min(1, (performance.now() - pressStartedAt.current) / 420)
+              setThreadHomePress(lvl)
+              if (lvl < 1) pressRaf.current = requestAnimationFrame(stepCharge)
+            }
+            pressRaf.current = requestAnimationFrame(stepCharge)
             pressTimer.current = window.setTimeout(() => {
               const p = pressOrigin.current
               clearPress()

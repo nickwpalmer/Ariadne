@@ -7,6 +7,33 @@ This Markdown changelog is kept in sync with the canonical in-app changelog in [
 
 ---
 
+## v5.4.0 — Dec 29, 2026
+
+**Thread-on-top modal framing, Education dashboard redesign, offline queue hardening & multi-device polish**
+
+### Golden Thread & Motion
+- Framed Search (`CommandPalette`), Feedback, Quick Hub, Capture, and standard `<Sheet>` dialogs on top with a non-blocking golden perimeter (`z-index: 43`, `pointer-events: none`) backed by a nested modal stack (`src/thread/store.ts`, `src/thread/poses.ts`, `src/ui/kit.tsx`).
+- Fixed desktop Tasks sidebar band layering (`.role-sidebar` at `z-index: 11`) and Thread Playground layering (`z-index: 44` with dimmed chrome).
+- Eliminated per-frame `ctx.shadowBlur`, added dirty-rect crossing compositing, pooled point buffers, `Path2D` reuse, AABB crossing culling, `ResizeObserver`-cached sidebar width, liquid Daylight/Night ink transitions, Home `"A"` press-charge glow, and ~30fps idle breathing (`src/thread/engine.ts`).
+- Replaced DOM confetti particles with calm luminous Thread shimmers.
+
+### Education Dashboard & Class Rooms
+- Modularized `src/views/Education.tsx` under `src/views/education/` with `'upcoming'` status support and smart default term selection honoring `Config` `currentTerm` and upcoming Winter 2027 courses.
+- Redesigned Overview as a calm dashboard (term hero + degree ring + GPA snapshot, Up Next strip, container-queried course cards, deep nav row).
+- Surfaced live `CourseMeta` details inside Class Rooms (weekly sessions, logistics, focus notes, interactive prep checklists, units, deliverables, linked books, Drive/Canvas links).
+
+### Reliability & Performance
+- Fixed offline queue stale-snapshot data-loss race (`src/lib/queue.ts`), protected queued tables in `bootstrap()`, and fixed `setDaily()` duplicate row creation (`src/lib/db.ts`).
+- Fixed Atlas folder inspection race (`src/views/Atlas.tsx`), `Checkin` reactive logs (`src/views/Checkin.tsx`), skip-link hash routing (`src/app.tsx`), and Home sleep rounding (`src/views/Home.tsx`).
+- Added route-level `lazy`/`Suspense` splitting (`src/app.tsx`), lazy-mounted closed `CommandPalette`, throttled `installRefresh()`, and replaced `O(N²)` `TaskRow` array selectors with primitives.
+
+### iPhone, iPad, MacBook Pro & Echo Show Polish
+- Added `visualViewport` keyboard-open detection (`html.kb-open`), >=44px coarse touch targets + 2×5 `.scale` grid on narrow phones, auto-collapsed sidebar on iPad portrait, container queries on `.app:not(.is-home)`, and editorial reading measures on single-column rooms.
+- Loaded variable `Outfit` / `Plus Jakarta Sans` font axes, unified `h1` weight (`600`), theme-tokenized modal/pill shadows & SVG gold stops, and removed redundant `backdrop-filter` from ordinary cards.
+- Updated `public/bedside.html` with aspect-safe `clamp()` sizing, `America/Detroit` time/rollover alignment, persisted 4 AM reload dedupe, explicit Cancel + Save check-in buttons with double-submit guard, and cached ~12fps Night Dim canvas.
+
+---
+
 ## v5.3.0 — Dec 29, 2026
 
 **Wave 5 Finale: Records renewals, Car Service Timeline, iPhone 17 Pro polish & Echo Show easy setup**

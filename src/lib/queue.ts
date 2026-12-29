@@ -154,43 +154,59 @@ export async function enqueueOrSend<T = Record<string, unknown>>(
 let flushing = false
 let installed = false
 
+/** Return the set of logical table names that currently have pending queued writes. */
+export function getQueuedTables(): Set<string> {
+  const out = new Set<string>()
+  for (const item of readQueue()) {
+    const tbl = item.payload?.table
+    if (typeof tbl === 'string' && tbl) out.add(tbl)
+    if (item.action === 'upsert_checkin') out.add('checkins')
+    if (item.action === 'upsert_review') out.add('reviews')
+  }
+  return out
+}
+
 export async function flushQueue(force = false): Promise<number> {
   if (flushing || getState().demo || !navigator.onLine) return 0
-  let q = readQueue()
-  if (!q.length) {
+  const initial = readQueue()
+  if (!initial.length) {
     syncStatus(0, false)
     return 0
   }
-  if (!force && q[0].next_retry_at && Date.now() < q[0].next_retry_at) {
-    syncStatus(q.length, false)
+  if (!force && initial[0].next_retry_at && Date.now() < initial[0].next_retry_at) {
+    syncStatus(initial.length, false)
     return 0
   }
   flushing = true
-  syncStatus(q.length, true)
+  syncStatus(initial.length, true)
   let sent = 0
   try {
-    while (q.length > 0 && navigator.onLine) {
-      const head = q[0]
+    while (navigator.onLine) {
+      const cur = readQueue()
+      if (!cur.length) break
+      const head = cur[0]
       if (!force && head.next_retry_at && Date.now() < head.next_retry_at) break
       try {
         await gasCall(head.action, head.payload)
-        q = q.slice(1)
+        const latest = readQueue()
+        const next = latest.filter((x) => x.id !== head.id)
         sent++
-        saveQueue(q)
+        saveQueue(next)
       } catch (err) {
         const nextTries = head.tries + 1
+        const latest = readQueue()
         if (isTransientError(err) && nextTries < MAX_QUEUE_TRIES) {
-          q[0] = {
-            ...head,
-            tries: nextTries,
-            next_retry_at: Date.now() + retryBackoffMs(nextTries),
-          }
-          saveQueue(q)
+          const updated = latest.map((x) =>
+            x.id === head.id
+              ? { ...x, tries: nextTries, next_retry_at: Date.now() + retryBackoffMs(nextTries) }
+              : x,
+          )
+          saveQueue(updated)
           break
         }
         // Quarantine poisoned or retry-exhausted item so the user can inspect/retry and queue doesn't wedge.
-        q = q.slice(1)
-        saveQueue(q)
+        const remaining = latest.filter((x) => x.id !== head.id)
+        saveQueue(remaining)
         quarantineFailed({ ...head, tries: nextTries }, err)
       }
     }

@@ -6,7 +6,7 @@
 import { gasCall } from './gas'
 import { cacheBootstrap, readCachedBootstrap, clearAllCaches } from './cache'
 import { clearDriveCache } from './drive'
-import { clearFailedWrites, clearQueue, enqueueOrSend, flushQueue, installQueueFlush } from './queue'
+import { clearFailedWrites, clearQueue, enqueueOrSend, flushQueue, getQueuedTables, installQueueFlush, queueCount } from './queue'
 import { clearRows } from './rows'
 import { getState, setState, toast, emptyData, type Data } from './store'
 import type { Area, CalEvent, Checkin, CommuteBundle, DriveSummary, Goal, JournalEntry, Log, Metric, Note, Person, Profile, Review, Task } from './types'
@@ -120,7 +120,7 @@ function boolVal(v: unknown, fallback = false): boolean {
   return String(v).toLowerCase() === 'true' || v === 1 || v === '1'
 }
 
-export function hydrateBootstrap(raw: Record<string, unknown>, persist = true) {
+export function hydrateBootstrap(raw: Record<string, unknown>, persist = true, queuedTables?: Set<string>) {
   if (persist && !isDemo()) cacheBootstrap(raw)
 
   const rawProfile = raw.profile as Record<string, unknown> | null | undefined
@@ -311,6 +311,37 @@ export function hydrateBootstrap(raw: Record<string, unknown>, persist = true) {
   const commute = (raw.commute && typeof raw.commute === 'object' ? raw.commute : null) as CommuteBundle | null
   const drive = (raw.drive && typeof raw.drive === 'object' ? raw.drive : null) as DriveSummary | null
 
+  if (queuedTables?.size && getState().loaded) {
+    const cur = getState()
+    const nextState: Partial<Data> & { loaded: boolean; synced_at: string; commute: CommuteBundle | null; drive: DriveSummary | null } = {
+      ...emptyData(),
+      profile,
+      areas,
+      metrics,
+      tasks,
+      logs,
+      checkins,
+      journal,
+      notes,
+      goals,
+      people,
+      reviews: [...reviewsByWeek.values()],
+      events,
+      commute,
+      drive,
+      synced_at: raw.synced_at ? String(raw.synced_at) : new Date().toISOString(),
+      loaded: true,
+    }
+    if (queuedTables.has('profiles')) nextState.profile = cur.profile
+    for (const tbl of queuedTables) {
+      const k = COLL[tbl as Table]
+      if (k) (nextState as Record<string, unknown>)[k] = cur[k]
+    }
+    lastLoad = Date.now()
+    setState(nextState)
+    return
+  }
+
   lastLoad = Date.now()
   setState({
     ...emptyData(),
@@ -365,6 +396,12 @@ export async function bootstrap(force = false) {
     throw e
   }
   if (inflight > 0) return // a write is mid-flight; next refresh will catch up
+  const pendingTables = queueCount() > 0 ? getQueuedTables() : undefined
+  if (pendingTables?.size && getState().loaded) {
+    // Keep optimistic local slices for any tables with unsynced queued mutations.
+    hydrateBootstrap(data, false, pendingTables)
+    return
+  }
   hydrateBootstrap(data, true)
 }
 
@@ -380,13 +417,21 @@ export function clearData(dropCaches = false) {
   }
 }
 
+let refreshInstalled = false
+let lastRowsReload = 0
+
 /** Refresh when the app comes back to the foreground, so Gemini's writes and live calendar show up. */
 export function installRefresh() {
+  if (refreshInstalled) return
+  refreshInstalled = true
   installQueueFlush()
   document.addEventListener('visibilitychange', () => {
     if (document.visibilityState === 'visible' && getState().connected) {
       bootstrap().catch(() => {})
-      import('./rows').then((m) => m.reloadAll())
+      if (Date.now() - lastRowsReload > 30_000) {
+        lastRowsReload = Date.now()
+        import('./rows').then((m) => m.reloadAll())
+      }
     }
   })
   setInterval(() => {
@@ -684,6 +729,7 @@ export function dayEntries(metricId: string, day: string) {
 
 const pending = new Map<string, number>()
 const pendingCreate = new Set<string>()
+const pendingServerId = new Map<string, string>()
 
 /** Set the day's value for a tracker. For sum-type trackers, timed entries count toward it. */
 export function setDaily(m: Metric, day: string, value: number | null, text?: string | null) {
@@ -692,22 +738,31 @@ export function setDaily(m: Metric, day: string, value: number | null, text?: st
   const timedSum = timed.reduce((a, l) => a + Number(l.value_num ?? 0), 0)
   let v = value == null ? null : sum ? Math.max(0, value - timedSum) : value
   if (v != null) v = Math.round(v * 100) / 100
+  const key = `${m.id}:${day}`
   let logs = getState().logs
   let row: Log | null = daily
   if (value == null && text == null) {
+    if (daily && !pendingCreate.has(daily.id)) {
+      pendingServerId.set(key, daily.id)
+    }
     logs = logs.filter((l) => l !== daily)
     row = null
   } else if (daily) {
     row = { ...daily, value_num: v, value_text: text ?? daily.value_text }
     logs = logs.map((l) => (l === daily ? row! : l))
   } else {
-    row = { id: newId(), metric_id: m.id, value_num: v, value_text: text ?? null, occurred_at: noonOf(day), note: null, source: 'daily' }
-    pendingCreate.add(row.id)
+    const reusedId = pendingServerId.get(key)
+    if (reusedId) {
+      pendingServerId.delete(key)
+      row = { id: reusedId, metric_id: m.id, value_num: v, value_text: text ?? null, occurred_at: noonOf(day), note: null, source: 'daily' }
+    } else {
+      row = { id: newId(), metric_id: m.id, value_num: v, value_text: text ?? null, occurred_at: noonOf(day), note: null, source: 'daily' }
+      pendingCreate.add(row.id)
+    }
     logs = [row, ...logs]
   }
   setState({ logs })
   if (isDemo()) return
-  const key = `${m.id}:${day}`
   if (!pending.has(key)) inflight++
   window.clearTimeout(pending.get(key))
   const id = row?.id ?? daily?.id
@@ -718,9 +773,12 @@ export function setDaily(m: Metric, day: string, value: number | null, text?: st
       try {
         const cur = id ? getState().logs.find((l) => l.id === id) : undefined
         if (!cur) {
-          if (id && !pendingCreate.has(id)) await enqueueOrSend('delete', { table: 'logs', id })
-          if (id) pendingCreate.delete(id)
+          const targetId = id ?? pendingServerId.get(key)
+          pendingServerId.delete(key)
+          if (targetId && !pendingCreate.has(targetId)) await enqueueOrSend('delete', { table: 'logs', id: targetId })
+          if (targetId) pendingCreate.delete(targetId)
         } else if (pendingCreate.has(cur.id)) {
+          pendingServerId.delete(key)
           await enqueueOrSend('insert', {
             table: 'logs',
             row: {
@@ -735,6 +793,7 @@ export function setDaily(m: Metric, day: string, value: number | null, text?: st
           })
           pendingCreate.delete(cur.id)
         } else {
+          pendingServerId.delete(key)
           await enqueueOrSend('update', {
             table: 'logs',
             id: cur.id,

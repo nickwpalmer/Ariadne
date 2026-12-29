@@ -15,7 +15,14 @@ import {
   smoothEase,
   type ArcTable,
 } from './poses'
-import { getThreadSnapshot, subscribePlaygroundTap, subscribePlaygroundTarget, subscribeThreadShimmer } from './store'
+import {
+  getThreadHomePress,
+  getThreadSnapshot,
+  subscribePlaygroundTap,
+  subscribePlaygroundTarget,
+  subscribeThreadHomePress,
+  subscribeThreadShimmer,
+} from './store'
 import type { PoseResult, ThreadPoint } from './types'
 
 type Crossing = { fi: number; bj: number; sinT: number }
@@ -23,12 +30,29 @@ type PgNode = { x: number; y: number; vx: number; vy: number }
 
 const PG_NODES = 48
 
+function lerp(a: number, b: number, t: number): number {
+  return a + (b - a) * t
+}
+
+function lerpHex(darkHex: string, lightHex: string, darkMix: number): string {
+  const parse = (h: string) => {
+    const n = parseInt(h.slice(1), 16)
+    return [(n >> 16) & 255, (n >> 8) & 255, n & 255]
+  }
+  const [dr, dg, db] = parse(darkHex)
+  const [lr, lg, lb] = parse(lightHex)
+  const r = Math.round(lerp(lr, dr, darkMix))
+  const g = Math.round(lerp(lg, dg, darkMix))
+  const b = Math.round(lerp(lb, db, darkMix))
+  return `rgb(${r},${g},${b})`
+}
+
 /**
- * Ariadne v5.2 framework-free 2D Luminous Calligraphic Gold renderer.
- * - Single continuous path inked once + masked crossing patches (no broken seams).
+ * Ariadne v5.4 framework-free 2D Luminous Calligraphic Gold renderer.
+ * - Single continuous Path2D inked cleanly + dirty-rect masked crossing patches.
+ * - Zero ctx.filter or ctx.shadowBlur (2-pass offset shadow + concentric aureole).
  * - Tip-first flight stays sleek when moving to a much wider role, unfurling AFTER arrival.
- * - Traveling satin-champagne sheen + breathing warm aureole (zero ctx.filter blur).
- * - Full-screen spring-verlet Playground / pet mode with tap ripples and graceful return home.
+ * - Liquid Daylight/Night ink interpolation, Home "A" press charge, & idle frame pacing.
  */
 export class CalligraphicEngine {
   private canvas: HTMLCanvasElement
@@ -39,18 +63,24 @@ export class CalligraphicEngine {
   private W = 1280
   private H = 800
   private DPR = 1
+  private sideW = 248
   private clock = 0
   private lastTime = performance.now()
+  private lastDrawAt = 0
+  private lastPtrMoveAt = 0
   private rafId: number | null = null
   private destroyed = false
   private reducedMotion = matchMedia('(prefers-reduced-motion: reduce)')
   private isDark = true
+  private darkMix = 1
+  private themeInitialized = false
 
   private pointer = { x: 0.45, y: 0.35, px: 576, py: 280, inSidebar: false, sideY: 0.35, active: false }
   private smoothPtr = { x: 0.45, y: 0.35, px: 576, py: 280, influence: 0 }
   private prevAtlasPath: string[] = []
 
   private pose: ThreadPoint[] = []
+  private workPts: ThreadPoint[] = Array.from({ length: RESAMPLE_COUNT }, () => ({ x: 0, y: 0, layer: 0 }))
   private poseKey = ''
   private poseRole = ''
   private width = 24
@@ -80,6 +110,8 @@ export class CalligraphicEngine {
 
   private hoverRipple = 0
   private hoverY = 0.35
+  private homePress = 0
+  private homePressTarget = 0
 
   // Playground / pet mode state
   private inPlayground = false
@@ -91,6 +123,7 @@ export class CalligraphicEngine {
   private unsubPgTarget: () => void
   private unsubPgTap: () => void
   private unsubShimmer: () => void
+  private unsubHomePress: () => void
   private shimmerPulse = 0
 
   private cachedCrossingsKey = ''
@@ -112,6 +145,7 @@ export class CalligraphicEngine {
         this.pgTarget.x = t.x
         this.pgTarget.y = t.y
         this.pgRestClock = 0
+        this.lastPtrMoveAt = performance.now()
       }
     })
     this.unsubPgTap = subscribePlaygroundTap((x, y) => {
@@ -120,21 +154,51 @@ export class CalligraphicEngine {
       this.pgTapPulse = 1
       this.pgTapOrigin = this.clock
       this.pgRestClock = 0
+      this.lastPtrMoveAt = performance.now()
     })
     this.unsubShimmer = subscribeThreadShimmer((strength) => {
       if (this.isStaticMode()) return
       this.shimmerPulse = Math.max(this.shimmerPulse, Math.min(1.4, Math.max(0.4, strength)))
     })
+    this.homePressTarget = getThreadHomePress()
+    this.unsubHomePress = subscribeThreadHomePress((level) => {
+      this.homePressTarget = level
+      this.renderSingleIfStopped()
+    })
 
     this.syncTheme()
+    this.themeInitialized = true
     this.resize()
     this.syncPose(true)
     this.startOrRenderSingle()
   }
 
   public syncTheme() {
-    this.isDark = document.documentElement.dataset.theme !== 'light'
+    const nextDark = document.documentElement.dataset.theme !== 'light'
+    const changed = this.themeInitialized && nextDark !== this.isDark
+    this.isDark = nextDark
+    if (!this.themeInitialized || this.isStaticMode()) {
+      this.darkMix = nextDark ? 1 : 0
+    } else if (changed) {
+      this.shimmerPulse = Math.max(this.shimmerPulse, 0.38)
+    }
     this.renderSingleIfStopped()
+  }
+
+  public syncSidebarWidth() {
+    if (this.isMobile()) {
+      this.sideW = 0
+      return
+    }
+    const side = document.querySelector<HTMLElement>('.side')
+    if (side) {
+      const w = side.getBoundingClientRect().width
+      if (w > 20) {
+        this.sideW = w
+        return
+      }
+    }
+    this.sideW = 248
   }
 
   public resize() {
@@ -145,6 +209,7 @@ export class CalligraphicEngine {
     this.canvas.width = Math.round(this.W * this.DPR)
     this.canvas.height = Math.round(this.H * this.DPR)
     this.ctx.setTransform(this.DPR, 0, 0, this.DPR, 0, 0)
+    this.syncSidebarWidth()
     this.crossingsDirty = true
     this.syncPose(true)
     this.renderSingleIfStopped()
@@ -156,8 +221,8 @@ export class CalligraphicEngine {
     this.pointer.x = Math.max(0, Math.min(1, clientX / Math.max(1, this.W)))
     this.pointer.y = Math.max(0, Math.min(1, clientY / Math.max(1, this.H)))
     this.pointer.active = true
-    const sideW = this.getSidebarWidth()
-    this.pointer.inSidebar = !this.isMobile() && clientX < sideW + 12
+    this.lastPtrMoveAt = performance.now()
+    this.pointer.inSidebar = !this.isMobile() && clientX < this.sideW + 12
     if (this.pointer.inSidebar) this.pointer.sideY = this.pointer.y
     this.renderSingleIfStopped()
   }
@@ -181,7 +246,7 @@ export class CalligraphicEngine {
     this.startOrRenderSingle()
   }
 
-  /** Updates anchor geometry (e.g., during scroll, resize, or Atlas pan) without re-triggering flight. */
+  /** Updates anchor geometry (e.g., during scroll, resize, or Atlas pan / Search filter height change). */
   public refreshAnchors() {
     if (this.inPlayground) return
     const next = this.computeDesiredPose()
@@ -191,12 +256,20 @@ export class CalligraphicEngine {
       this.renderSingleIfStopped()
       return
     }
-    if (next.key === this.poseKey && !this.flying && !this.morphing) {
-      if (Math.abs(this.poseSpan(next.pts) - this.poseSpan(this.pose)) > 1) {
+    if (next.key === this.poseKey) {
+      if (!this.flying && !this.morphing) {
+        if (Math.abs(this.poseSpan(next.pts) - this.poseSpan(this.pose)) > 1) {
+          this.crossingsDirty = true
+        }
+        this.pose = next.pts
+        this.targetWidth = next.width
+      } else if (next.role === 'frame') {
+        // Dynamically follow Search / modal height changes even during open flight or morph.
+        this.pose = next.pts
+        this.targetWidth = next.width
+        if (this.morphing) this.morphTo = next.pts
         this.crossingsDirty = true
       }
-      this.pose = next.pts
-      this.targetWidth = next.width
     } else if (next.key !== this.poseKey) {
       this.syncPose(true)
     }
@@ -215,6 +288,7 @@ export class CalligraphicEngine {
     this.unsubPgTarget()
     this.unsubPgTap()
     this.unsubShimmer()
+    this.unsubHomePress()
     this.stopLoop()
   }
 
@@ -223,13 +297,7 @@ export class CalligraphicEngine {
   }
 
   private getSidebarWidth(): number {
-    if (this.isMobile()) return 0
-    const side = document.querySelector<HTMLElement>('.side')
-    if (side) {
-      const w = side.getBoundingClientRect().width
-      if (w > 20) return w
-    }
-    return 248
+    return this.isMobile() ? 0 : this.sideW
   }
 
   private isStaticMode(): boolean {
@@ -343,7 +411,7 @@ export class CalligraphicEngine {
 
     const prevKey = this.poseKey
     const prevRole = this.poseRole
-    const curPts = this.getCurrentPoints()
+    const curPts = this.getCurrentPoints().map((p) => ({ x: p.x, y: p.y, layer: p.layer }))
     const wasAtlas = prevKey.startsWith('atlas:')
     const isAtlas = next.key.startsWith('atlas:')
     const sameMorphFamily =
@@ -518,28 +586,29 @@ export class CalligraphicEngine {
       const len = this.oldLen + (this.newLen - this.oldLen) * p
       const head = this.oldLen + (this.totalLen - this.oldLen) * p
       const tail = Math.max(0, head - len)
-      const out: ThreadPoint[] = []
       for (let i = 0; i < RESAMPLE_COUNT; i++) {
-        out.push(sampleArc(this.track, tail + (i / (RESAMPLE_COUNT - 1)) * (head - tail)))
+        const pt = sampleArc(this.track, tail + (i / (RESAMPLE_COUNT - 1)) * (head - tail))
+        const dst = this.workPts[i]!
+        dst.x = pt.x
+        dst.y = pt.y
+        dst.layer = pt.layer
       }
-      return out
+      return this.workPts
     }
     if (this.morphing && this.morphFrom.length === RESAMPLE_COUNT && this.morphTo.length === RESAMPLE_COUNT) {
       const baseP = smoothEase(this.morphT / this.morphDur)
-      const out: ThreadPoint[] = []
       for (let i = 0; i < RESAMPLE_COUNT; i++) {
         const u = i / (RESAMPLE_COUNT - 1)
         const lag = Math.max(0, (u - this.morphPivotU) * 0.2)
         const p = smoothEase(Math.min(1, Math.max(0, (baseP - lag) / Math.max(0.25, 1 - lag))))
         const a = this.morphFrom[i]!
         const b = this.morphTo[i]!
-        out.push({
-          x: a.x + (b.x - a.x) * p,
-          y: a.y + (b.y - a.y) * p,
-          layer: a.layer + (b.layer - a.layer) * p,
-        })
+        const dst = this.workPts[i]!
+        dst.x = a.x + (b.x - a.x) * p
+        dst.y = a.y + (b.y - a.y) * p
+        dst.layer = a.layer + (b.layer - a.layer) * p
       }
-      return out
+      return this.workPts
     }
 
     if (this.isStaticMode()) {
@@ -556,16 +625,34 @@ export class CalligraphicEngine {
     const isMob = this.isMobile()
 
     // Dual-harmonic fluid undulation amplitudes tuned per role (mesmerizing without distracting)
-    const primaryAmp = isSide ? 4.8 : isSpine ? 3.2 : isAmbient ? 3.4 : isFrame ? 1.15 : isHome ? 2.1 : isAtlas ? 1.2 : 2.3
+    const pressTighten = isHome ? 1 - this.homePress * 0.45 : 1
+    const primaryAmp = (isSide ? 4.8 : isSpine ? 3.2 : isAmbient ? 3.4 : isFrame ? 0.9 : isHome ? 2.1 : isAtlas ? 1.2 : 2.3) * pressTighten
     const secondaryAmp = primaryAmp * 0.42
-    const ptrStrength = isFrame ? 2.5 : isAtlas ? 3.5 : isHome ? 10 : isAmbient ? 12 : isSpine ? 9 : 7
+    const ptrStrength = isFrame ? 1.8 : isAtlas ? 3.5 : isHome ? 10 : isAmbient ? 12 : isSpine ? 9 : 7
     const ptrRadiusSq = 185 * 185
+    const n = this.pose.length
+    const usePool = n === RESAMPLE_COUNT
 
-    return this.pose.map((pt, i) => {
-      const u = i / Math.max(1, this.pose.length - 1)
+    let homeCx = 0
+    let homeCy = 0
+    const pressScale = isHome && this.homePress > 0.005 ? 1 - this.homePress * 0.045 : 1
+    if (pressScale < 1) {
+      for (let i = 0; i < n; i++) {
+        homeCx += this.pose[i]!.x
+        homeCy += this.pose[i]!.y
+      }
+      homeCx /= n
+      homeCy /= n
+    }
+
+    const out = usePool ? this.workPts : new Array<ThreadPoint>(n)
+    const denom = Math.max(1, n - 1)
+    for (let i = 0; i < n; i++) {
+      const pt = this.pose[i]!
+      const u = i / denom
       const wave1 = Math.sin(u * 4.6 - this.clock * 1.18) * primaryAmp
       const wave2 = Math.sin(u * 9.2 + this.clock * 0.82) * secondaryAmp
-      const floatY = Math.sin(this.clock * 0.74 + u * 1.6) * (isFrame ? 0.6 : isAtlas ? 0.4 : 1.35)
+      const floatY = Math.sin(this.clock * 0.74 + u * 1.6) * (isFrame ? 0.4 : isAtlas ? 0.4 : 1.35) * pressTighten
 
       let bx = 0
       let by = 0
@@ -584,7 +671,6 @@ export class CalligraphicEngine {
         by = wave1 + wave2 * 0.4 + floatY
       }
 
-      // Soft lag-smoothed magnetic pointer breeze (subtle, fluid repulsion/sway)
       if (this.smoothPtr.influence > 0.01 && !isMob) {
         const dx = pt.x - this.smoothPtr.px
         const dy = pt.y - this.smoothPtr.py
@@ -598,19 +684,30 @@ export class CalligraphicEngine {
         }
       }
 
-      return { x: pt.x + bx, y: pt.y + by, layer: pt.layer }
-    })
+      const px = pressScale < 1 ? homeCx + (pt.x - homeCx) * pressScale + bx : pt.x + bx
+      const py = pressScale < 1 ? homeCy + (pt.y - homeCy) * pressScale + by : pt.y + by
+      if (usePool) {
+        const dst = out[i]!
+        dst.x = px
+        dst.y = py
+        dst.layer = pt.layer
+      } else {
+        out[i] = { x: px, y: py, layer: pt.layer }
+      }
+    }
+    return out
   }
 
-  private traceSmoothPath(c: CanvasRenderingContext2D, pts: ThreadPoint[], startIdx: number, endIdx: number) {
-    c.beginPath()
-    c.moveTo(pts[startIdx]!.x, pts[startIdx]!.y)
+  private buildSmoothPath(pts: ThreadPoint[], startIdx: number, endIdx: number): Path2D {
+    const p = new Path2D()
+    p.moveTo(pts[startIdx]!.x, pts[startIdx]!.y)
     for (let i = startIdx + 1; i < endIdx; i++) {
       const xc = (pts[i]!.x + pts[i + 1]!.x) * 0.5
       const yc = (pts[i]!.y + pts[i + 1]!.y) * 0.5
-      c.quadraticCurveTo(pts[i]!.x, pts[i]!.y, xc, yc)
+      p.quadraticCurveTo(pts[i]!.x, pts[i]!.y, xc, yc)
     }
-    c.lineTo(pts[endIdx]!.x, pts[endIdx]!.y)
+    p.lineTo(pts[endIdx]!.x, pts[endIdx]!.y)
+    return p
   }
 
   private traceWindow(c: CanvasRenderingContext2D, pts: ThreadPoint[], s: number, e: number, begin = true) {
@@ -622,7 +719,7 @@ export class CalligraphicEngine {
   }
 
   private makeInks() {
-    const isDark = this.isDark
+    const dm = this.darkMix
     const staticMode = this.isStaticMode()
     const orbitX = staticMode ? 0 : Math.sin(this.clock * 0.31) * 0.11
     const orbitY = staticMode ? 0 : Math.cos(this.clock * 0.24) * 0.09
@@ -634,46 +731,44 @@ export class CalligraphicEngine {
     const gx1 = this.W * (0.9 - px * 0.16 - orbitX)
     const gy1 = this.H * (0.94 - py * 0.16 - orbitY)
 
-    // 5-stop luminous liquid-gold body gradient (v5.2 DESIGN.md tokens)
+    // 5-stop luminous liquid-gold body gradient smoothly interpolated across Daylight <-> Night
     const g = this.ctx.createLinearGradient(gx0, gy0, gx1, gy1)
-    if (isDark) {
+    if (dm >= 0.995) {
       g.addColorStop(0.0, '#fff8dc')
       g.addColorStop(0.22, '#f9df8b')
       g.addColorStop(0.5, '#e8b647')
       g.addColorStop(0.78, '#c28218')
       g.addColorStop(1.0, '#8f580a')
-    } else {
+    } else if (dm <= 0.005) {
       g.addColorStop(0.0, '#fae596')
       g.addColorStop(0.24, '#e8b642')
       g.addColorStop(0.52, '#ca8b1a')
       g.addColorStop(0.8, '#a86b0e')
       g.addColorStop(1.0, '#824f06')
+    } else {
+      g.addColorStop(0.0, lerpHex('#fff8dc', '#fae596', dm))
+      g.addColorStop(0.23, lerpHex('#f9df8b', '#e8b642', dm))
+      g.addColorStop(0.51, lerpHex('#e8b647', '#ca8b1a', dm))
+      g.addColorStop(0.79, lerpHex('#c28218', '#a86b0e', dm))
+      g.addColorStop(1.0, lerpHex('#8f580a', '#824f06', dm))
     }
 
     // Traveling satin-champagne sheen band sweeping smoothly along the stroke
     const sheenCenter = staticMode ? 0.45 : 0.5 + 0.36 * Math.sin(this.clock * 0.68)
     const sLo = Math.max(0.04, sheenCenter - 0.18)
     const sHi = Math.min(0.96, sheenCenter + 0.18)
+    const peakA = lerp(0.92, 0.96, dm).toFixed(2)
     const shine = this.ctx.createLinearGradient(gx0, gy0, gx1, gy1)
     shine.addColorStop(0.0, 'rgba(255, 250, 224, 0.28)')
     shine.addColorStop(sLo, 'rgba(255, 244, 198, 0.44)')
-    shine.addColorStop(sheenCenter, isDark ? 'rgba(255, 253, 240, 0.96)' : 'rgba(255, 252, 232, 0.92)')
+    shine.addColorStop(sheenCenter, `rgba(255, 253, 238, ${peakA})`)
     shine.addColorStop(sHi, 'rgba(255, 244, 198, 0.46)')
     shine.addColorStop(1.0, 'rgba(255, 236, 174, 0.26)')
 
-    return { isDark, g, shine }
+    return { dm, g, shine }
   }
 
-  private inkHighlights(
-    pts: ThreadPoint[],
-    s: number,
-    e: number,
-    lw: number,
-    shine: CanvasGradient,
-    cap: CanvasLineCap,
-    windowed: boolean,
-    opacity = 1,
-  ) {
+  private inkHighlightsPath(path: Path2D, lw: number, shine: CanvasGradient, cap: CanvasLineCap, opacity = 1) {
     const ctx = this.ctx
     ctx.save()
     ctx.lineCap = cap
@@ -681,15 +776,30 @@ export class CalligraphicEngine {
     ctx.globalAlpha = 0.62 * opacity
     ctx.strokeStyle = shine
     ctx.lineWidth = Math.max(3, lw * 0.28)
-    if (windowed) this.traceWindow(ctx, pts, s, e)
-    else this.traceSmoothPath(ctx, pts, s, e)
+    ctx.stroke(path)
+
+    ctx.globalAlpha = 0.5 * opacity
+    ctx.strokeStyle = '#fffef4'
+    ctx.lineWidth = Math.max(1.5, lw * 0.088)
+    ctx.stroke(path)
+    ctx.restore()
+  }
+
+  private inkHighlightsWindow(pts: ThreadPoint[], s: number, e: number, lw: number, shine: CanvasGradient, cap: CanvasLineCap, opacity = 1) {
+    const ctx = this.ctx
+    ctx.save()
+    ctx.lineCap = cap
+    ctx.lineJoin = 'round'
+    ctx.globalAlpha = 0.62 * opacity
+    ctx.strokeStyle = shine
+    ctx.lineWidth = Math.max(3, lw * 0.28)
+    this.traceWindow(ctx, pts, s, e)
     ctx.stroke()
 
     ctx.globalAlpha = 0.5 * opacity
     ctx.strokeStyle = '#fffef4'
     ctx.lineWidth = Math.max(1.5, lw * 0.088)
-    if (windowed) this.traceWindow(ctx, pts, s, e)
-    else this.traceSmoothPath(ctx, pts, s, e)
+    this.traceWindow(ctx, pts, s, e)
     ctx.stroke()
     ctx.restore()
   }
@@ -701,12 +811,26 @@ export class CalligraphicEngine {
       if (pts[i]!.layer < 0.5) continue
       const a = pts[i]!
       const b = pts[i + 1]!
+      const aMinX = a.x < b.x ? a.x : b.x
+      const aMaxX = a.x > b.x ? a.x : b.x
+      const aMinY = a.y < b.y ? a.y : b.y
+      const aMaxY = a.y > b.y ? a.y : b.y
+      const r1x = b.x - a.x
+      const r1y = b.y - a.y
       for (let j = 1; j < M - 2; j++) {
         if (pts[j]!.layer >= 0.5 || Math.abs(i - j) < 8) continue
         const c = pts[j]!
         const d = pts[j + 1]!
-        const r1x = b.x - a.x
-        const r1y = b.y - a.y
+        // Fast AABB rejection skips >95% of segment pairs before cross-product math.
+        const cMaxX = c.x > d.x ? c.x : d.x
+        if (cMaxX < aMinX) continue
+        const cMinX = c.x < d.x ? c.x : d.x
+        if (cMinX > aMaxX) continue
+        const cMaxY = c.y > d.y ? c.y : d.y
+        if (cMaxY < aMinY) continue
+        const cMinY = c.y < d.y ? c.y : d.y
+        if (cMinY > aMaxY) continue
+
         const r2x = d.x - c.x
         const r2y = d.y - c.y
         const den = r1x * r2y - r1y * r2x
@@ -741,7 +865,7 @@ export class CalligraphicEngine {
     return [Math.max(1, Math.min(s, M - 3)), Math.min(M - 1, Math.max(e, s + 2))]
   }
 
-  private drawCrossingPatches(pts: ThreadPoint[], lw: number, inks: { isDark: boolean; g: CanvasGradient; shine: CanvasGradient }) {
+  private drawCrossingPatches(pts: ThreadPoint[], lw: number, inks: { dm: number; g: CanvasGradient; shine: CanvasGradient }) {
     const cacheKey = `${this.poseKey}:${this.W}x${this.H}:${pts.length}`
     let hits: Crossing[]
     if (this.inPlayground || this.flying || this.morphing || this.crossingsDirty || this.cachedCrossingsKey !== cacheKey) {
@@ -756,6 +880,43 @@ export class CalligraphicEngine {
     }
     if (!hits.length) return
 
+    const fronts: [number, number][] = []
+    const backs: [number, number][] = []
+    let minX = Infinity
+    let minY = Infinity
+    let maxX = -Infinity
+    let maxY = -Infinity
+    for (const h of hits) {
+      const bWin = this.windowAround(pts, h.bj, lw * 2.4)
+      const reach = (lw * 0.5) / Math.max(0.3, h.sinT) + lw * 0.75
+      const fWin = this.windowAround(pts, h.fi, reach)
+      backs.push(bWin)
+      fronts.push(fWin)
+      for (let i = bWin[0]; i <= bWin[1]; i++) {
+        const p = pts[i]!
+        if (p.x < minX) minX = p.x
+        if (p.y < minY) minY = p.y
+        if (p.x > maxX) maxX = p.x
+        if (p.y > maxY) maxY = p.y
+      }
+      for (let i = fWin[0]; i <= fWin[1]; i++) {
+        const p = pts[i]!
+        if (p.x < minX) minX = p.x
+        if (p.y < minY) minY = p.y
+        if (p.x > maxX) maxX = p.x
+        if (p.y > maxY) maxY = p.y
+      }
+    }
+
+    const pad = lw * 1.65
+    const rx = Math.max(0, Math.floor(minX - pad))
+    const ry = Math.max(0, Math.floor(minY - pad))
+    const rx2 = Math.min(this.W, Math.ceil(maxX + pad))
+    const ry2 = Math.min(this.H, Math.ceil(maxY + pad))
+    const rw = rx2 - rx
+    const rh = ry2 - ry
+    if (rw <= 2 || rh <= 2) return
+
     if (this.occ.width !== this.canvas.width || this.occ.height !== this.canvas.height) {
       this.occ.width = this.canvas.width
       this.occ.height = this.canvas.height
@@ -763,31 +924,23 @@ export class CalligraphicEngine {
     const octx = this.octx
     octx.setTransform(1, 0, 0, 1, 0, 0)
     octx.globalCompositeOperation = 'source-over'
-    octx.clearRect(0, 0, this.occ.width, this.occ.height)
+    const sx = Math.floor(rx * this.DPR)
+    const sy = Math.floor(ry * this.DPR)
+    const sw = Math.min(this.occ.width - sx, Math.ceil(rw * this.DPR))
+    const sh = Math.min(this.occ.height - sy, Math.ceil(rh * this.DPR))
+    if (sw <= 0 || sh <= 0) return
+    octx.clearRect(sx, sy, sw, sh)
     octx.setTransform(this.DPR, 0, 0, this.DPR, 0, 0)
 
-    const fronts: [number, number][] = []
-    const backs: [number, number][] = []
-    for (const h of hits) {
-      backs.push(this.windowAround(pts, h.bj, lw * 2.4))
-      const reach = (lw * 0.5) / Math.max(0.3, h.sinT) + lw * 0.75
-      fronts.push(this.windowAround(pts, h.fi, reach))
-    }
-
     // Layered soft contact shadow (universal Safari/WKWebView/Silk replacement for ctx.filter blur)
-    const shadowLayers: [number, number][] = inks.isDark
-      ? [
-          [1.48, 0.16],
-          [1.24, 0.24],
-          [1.06, 0.34],
-          [0.9, 0.26],
-        ]
-      : [
-          [1.48, 0.09],
-          [1.24, 0.14],
-          [1.06, 0.2],
-          [0.9, 0.16],
-        ]
+    const dm = inks.dm
+    const shadowRgb = dm >= 0.5 ? '2, 6, 16' : '92, 58, 8'
+    const shadowLayers: [number, number][] = [
+      [1.48, lerp(0.09, 0.16, dm)],
+      [1.24, lerp(0.14, 0.24, dm)],
+      [1.06, lerp(0.2, 0.34, dm)],
+      [0.9, lerp(0.16, 0.26, dm)],
+    ]
     octx.save()
     octx.translate(0, lw * 0.16)
     octx.lineCap = 'round'
@@ -795,7 +948,7 @@ export class CalligraphicEngine {
     octx.beginPath()
     for (const [fs, fe] of fronts) this.traceWindow(octx, pts, fs, fe, false)
     for (const [scale, a] of shadowLayers) {
-      octx.strokeStyle = inks.isDark ? `rgba(2, 6, 16, ${a})` : `rgba(92, 58, 8, ${a})`
+      octx.strokeStyle = `rgba(${shadowRgb}, ${a.toFixed(3)})`
       octx.lineWidth = lw * scale
       octx.stroke()
     }
@@ -812,11 +965,12 @@ export class CalligraphicEngine {
     octx.stroke()
     octx.globalCompositeOperation = 'source-over'
 
+    // Blit strictly the dirty crossing bounding rect onto the main canvas
     const ctx = this.ctx
     ctx.save()
     ctx.setTransform(1, 0, 0, 1, 0, 0)
     ctx.globalAlpha = 1
-    ctx.drawImage(this.occ, 0, 0)
+    ctx.drawImage(this.occ, sx, sy, sw, sh, sx, sy, sw, sh)
     ctx.restore()
 
     fronts.sort((a, b) => a[0] - b[0])
@@ -836,7 +990,7 @@ export class CalligraphicEngine {
       this.traceWindow(ctx, pts, fs, fe)
       ctx.stroke()
       ctx.restore()
-      this.inkHighlights(pts, fs, fe, lw, inks.shine, 'butt', true)
+      this.inkHighlightsWindow(pts, fs, fe, lw, inks.shine, 'butt')
     }
   }
 
@@ -844,6 +998,23 @@ export class CalligraphicEngine {
     if (this.destroyed || document.hidden) return
     const ctx = this.ctx
     ctx.clearRect(0, 0, this.W, this.H)
+
+    // Smooth liquid theme interpolation (~280ms)
+    const targetDark = this.isDark ? 1 : 0
+    if (this.isStaticMode()) this.darkMix = targetDark
+    else if (Math.abs(this.darkMix - targetDark) > 0.002) {
+      this.darkMix += (targetDark - this.darkMix) * Math.min(1, dt * 11)
+    } else {
+      this.darkMix = targetDark
+    }
+
+    // Smooth Home "A" hold-charge feedback before Playground unties
+    if (this.isStaticMode()) this.homePress = 0
+    else if (Math.abs(this.homePress - this.homePressTarget) > 0.002) {
+      this.homePress += (this.homePressTarget - this.homePress) * Math.min(1, dt * 14)
+    } else {
+      this.homePress = this.homePressTarget
+    }
 
     // Smooth pointer parallax & magnetic influence
     const ptrFollow = Math.min(1, dt * 6.5)
@@ -902,51 +1073,70 @@ export class CalligraphicEngine {
       this.poseRole === 'header' ||
       this.poseRole === 'spine' ||
       this.poseRole === 'horizon'
-    const alpha = isBackdrop ? (inks.isDark ? 0.84 : 0.86) : 1.0
-    const last = pts.length - 1
+    const alpha = isBackdrop ? lerp(0.86, 0.84, inks.dm) : 1.0
+    const mainPath = this.buildSmoothPath(pts, 0, pts.length - 1)
 
     // Pass 1: Breathing warm ambient aureole via concentric semi-transparent strokes (no ctx.filter blur)
     ctx.save()
     const shimmer = this.isStaticMode() ? 0 : this.shimmerPulse
-    const breathe = this.isStaticMode() ? 1 : 1 + 0.14 * Math.sin(this.clock * 1.1) + 0.42 * shimmer
-    const glowBase = (inks.isDark ? 0.32 : 0.19) * breathe
+    const pressBoost = this.poseRole === 'home' ? this.homePress * 0.85 : 0
+    const breathe = this.isStaticMode() ? 1 : 1 + 0.14 * Math.sin(this.clock * 1.1) + 0.42 * shimmer + pressBoost
+    const glowBase = lerp(0.19, 0.32, inks.dm) * breathe
     ctx.lineCap = 'round'
     ctx.lineJoin = 'round'
-    ctx.strokeStyle = this.isDark ? '#f2cb64' : '#e5b23e'
-    this.traceSmoothPath(ctx, pts, 0, last)
+    ctx.strokeStyle = lerpHex('#f2cb64', '#e5b23e', inks.dm)
     ctx.globalAlpha = glowBase * 0.14
-    ctx.lineWidth = this.width * 2.45
-    ctx.stroke()
+    ctx.lineWidth = this.width * (2.45 + pressBoost * 0.25)
+    ctx.stroke(mainPath)
     ctx.globalAlpha = glowBase * 0.22
-    ctx.lineWidth = this.width * 1.98
-    ctx.stroke()
+    ctx.lineWidth = this.width * (1.98 + pressBoost * 0.18)
+    ctx.stroke(mainPath)
     ctx.globalAlpha = glowBase * 0.34
     ctx.lineWidth = this.width * 1.62
-    ctx.stroke()
+    ctx.stroke(mainPath)
     ctx.globalAlpha = glowBase * 0.44
     ctx.lineWidth = this.width * 1.32
-    ctx.stroke()
+    ctx.stroke(mainPath)
     ctx.restore()
 
-    // Pass 2: Bold primary calligraphic gold body
+    // Pass 2a: Soft lifted drop shadow via offset low-alpha strokes (zero ctx.shadowBlur GPU cost)
+    const shRgb = inks.dm >= 0.5 ? '2, 6, 16' : '98, 64, 12'
+    ctx.save()
+    ctx.lineCap = 'round'
+    ctx.lineJoin = 'round'
+    ctx.translate(0, 6)
+    ctx.strokeStyle = `rgba(${shRgb}, ${(lerp(0.08, 0.18, inks.dm) * alpha).toFixed(3)})`
+    ctx.lineWidth = this.width * 1.12
+    ctx.stroke(mainPath)
+    ctx.translate(0, -3)
+    ctx.strokeStyle = `rgba(${shRgb}, ${(lerp(0.12, 0.26, inks.dm) * alpha).toFixed(3)})`
+    ctx.lineWidth = this.width * 1.02
+    ctx.stroke(mainPath)
+    ctx.restore()
+
+    // Pass 2b: Bold primary calligraphic gold body
     ctx.save()
     ctx.globalAlpha = alpha
     ctx.lineCap = 'round'
     ctx.lineJoin = 'round'
-    ctx.shadowColor = inks.isDark ? 'rgba(2, 6, 16, 0.56)' : 'rgba(98, 64, 12, 0.24)'
-    ctx.shadowBlur = 18
-    ctx.shadowOffsetY = 8
     ctx.strokeStyle = inks.g
     ctx.lineWidth = this.width
-    this.traceSmoothPath(ctx, pts, 0, last)
-    ctx.stroke()
+    ctx.stroke(mainPath)
     ctx.restore()
 
     // Passes 3 & 4: Traveling satin-champagne sheen band + crisp specular crest
-    this.inkHighlights(pts, 0, last, this.width, inks.shine, 'round', false, alpha)
+    this.inkHighlightsPath(mainPath, this.width, inks.shine, 'round', alpha)
 
     // Seamless depth at self-crossings (opaque foreground poses: Home "A", Frame, Ambient, Atlas, Playground)
     if (alpha >= 0.995) this.drawCrossingPatches(pts, this.width, inks)
+  }
+
+  private needsHighRefresh(now: number): boolean {
+    if (this.flying || this.morphing || this.unfurling || this.inPlayground) return true
+    if (this.shimmerPulse > 0.01 || this.homePress > 0.01 || this.homePressTarget > 0.01) return true
+    if (Math.abs(this.darkMix - (this.isDark ? 1 : 0)) > 0.005) return true
+    if (now - this.lastPtrMoveAt < 350) return true
+    return false
   }
 
   private tick = (now: number) => {
@@ -954,8 +1144,14 @@ export class CalligraphicEngine {
       this.rafId = null
       return
     }
+    // Pace calm ambient breathing to ~30fps on ProMotion displays to save battery; 60-120fps when active.
+    if (!this.isStaticMode() && !this.needsHighRefresh(now) && now - this.lastDrawAt < 32) {
+      this.rafId = requestAnimationFrame(this.tick)
+      return
+    }
     const dt = Math.min(0.04, Math.max(0.001, (now - this.lastTime) / 1000))
     this.lastTime = now
+    this.lastDrawAt = now
     if (!this.isStaticMode()) {
       this.clock += dt
       if (this.shimmerPulse > 0) this.shimmerPulse = Math.max(0, this.shimmerPulse - dt * 1.18)

@@ -110,6 +110,7 @@ export function JournalEditor({ open, entry, onClose }: { open: boolean; entry: 
         if (res?.doc_synced === false) {
           toast(`Saved, but Doc sync failed${res.doc_error ? `: ${res.doc_error}` : ''}`, 'error')
         } else {
+          import('../thread/store').then((m) => m.emitThreadShimmer(0.75)).catch(() => {})
           toast('Saved')
         }
       }

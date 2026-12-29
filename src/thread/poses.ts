@@ -227,20 +227,20 @@ export function makeSpinePose(W: number, H: number, isMobile: boolean, sideW: nu
 /** Sweeping upper-mid horizon arc for Calendar, Education, Goals, and Area. */
 export function makeHorizonPose(W: number, H: number, isMobile: boolean, sideW: number, roomKey = 'calendar'): PoseResult {
   const baseKey = roomKey.replace(/^hor:/, '')
-  let yAnchor = isMobile ? 102 : 112
+  let yAnchor = isMobile ? 118 : 132
   if (typeof document !== 'undefined') {
     const title = document.querySelector<HTMLElement>('.page-title')
     if (title) {
       const r = title.getBoundingClientRect()
-      if (r.height > 16) yAnchor = Math.max(72, Math.min(H * 0.35, r.bottom + (isMobile ? 14 : 18)))
+      if (r.height > 16) yAnchor = Math.min(H * 0.35, r.bottom + (isMobile ? 24 : 38))
     }
   }
   const left = isMobile ? -18 : Math.max(0, sideW - 10)
   const right = W + 18
   const span = right - left
   const apexFrac = baseKey === 'goals' ? 0.6 : baseKey === 'school' ? 0.52 : baseKey === 'area' ? 0.46 : 0.42
-  const arch = isMobile ? 22 : 34
-  const dip = isMobile ? 10 : 14
+  const arch = isMobile ? 14 : 20
+  const dip = isMobile ? 8 : 12
   const ax = left + span * apexFrac
 
   const segs: Seg[] = [
@@ -448,16 +448,23 @@ export function makeFramePose(
   modalEl: HTMLElement | null | undefined,
   modalKey: string,
 ): PoseResult {
-  const width = isMobile ? 18 : 20
-  const pad = Math.round(width * 0.44)
-  const edge = 16
+  const width = isMobile ? 14 : 16
+  const pad = 2
+  const edge = Math.ceil(width * 0.5 + 3)
 
   let cw = Math.min(W - 48, 480)
   let ch = Math.min(H - 120, 420)
   let cx = isMobile ? W * 0.5 : sideW + (W - sideW) * 0.5
   let cy = H * 0.5
 
-  if (modalEl && modalEl.offsetWidth > 80 && modalEl.offsetHeight > 80) {
+  const isCenteredSheet = !!modalEl?.classList?.contains?.('thread-flourish')
+  if (isCenteredSheet && modalEl && modalEl.offsetWidth > 80 && modalEl.offsetHeight > 80) {
+    // Use final CSS layout center rather than mid-keyframe transform rect so the frame never snaps on open.
+    cw = modalEl.offsetWidth
+    ch = modalEl.offsetHeight
+    cx = isMobile ? W * 0.5 : sideW + (W - sideW) * 0.5
+    cy = H * 0.5
+  } else if (modalEl && modalEl.offsetWidth > 80 && modalEl.offsetHeight > 80) {
     cw = modalEl.offsetWidth
     ch = modalEl.offsetHeight
     const r = modalEl.getBoundingClientRect()
@@ -481,9 +488,9 @@ export function makeFramePose(
   const bottom = Math.min(H - edge, cy + ch * 0.5 + pad)
   const bw = Math.max(120, right - left)
   const bh = Math.max(100, bottom - top)
-  const cr = Math.min(34, bw * 0.14, bh * 0.14)
+  const cr = Math.min(30, bw * 0.14, bh * 0.14)
   const k = cr * 0.5523
-  const knot = isMobile ? 16 : 22
+  const knot = isMobile ? 14 : 20
 
   // Continuous clockwise perimeter starting slightly before top-left corner and ending with a subtle over-crossing lap.
   const segs: Seg[] = [
