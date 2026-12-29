@@ -1,8 +1,9 @@
 import { useState } from 'preact/hooks'
 import { useStore } from '../lib/store'
 import { useRows } from '../lib/rows'
-import { computeInsights } from '../lib/insights'
-import { lastNDays, fmtShort } from '../lib/dates'
+import { computeInsights, daySwing, sleepRegularity, ringVals } from '../lib/insights'
+import { ROOM_KEYS, tempoLabel } from '../lib/daily'
+import { lastNDays, fmtShort, today } from '../lib/dates'
 import { dailySeries, consistency, streak } from '../lib/metrics'
 import type { Metric, Review } from '../lib/types'
 import { Icon } from '../ui/icons'
@@ -19,6 +20,8 @@ export function Insights({ hub }: { hub?: Hub }) {
   const metrics = useStore((s) => s.metrics.filter((m) => m.active && m.role !== 'vice'))
   const logs = useStore((s) => s.logs)
   const checkins = useStore((s) => s.checkins)
+  const tasks = useStore((s) => s.tasks)
+  const events = useStore((s) => s.events)
   const ringDays = useRows<RingDay>('ring_days') ?? []
   const [range, setRange] = useState(30)
   const days = lastNDays(range)
@@ -28,11 +31,29 @@ export function Insights({ hub }: { hub?: Hub }) {
   const anx = S('anxiety')
   const energy = S('energy')
   const focus = S('focus')
-  const sleep = S('sleep_hours')
+  const tempo = S('tempo')
+  const sleepLog = S('sleep_hours')
+  const ringByDay = new Map(ringDays.map((r) => [r.day, ringVals(r).sleep_hours]))
+  const sleep = days.map((d, i) => {
+    const v = ringByDay.get(d)
+    return typeof v === 'number' && Number.isFinite(v) ? v : sleepLog[i]
+  })
 
-  const findings = computeInsights({ metrics, logs, ringDays, days })
+  const findings = computeInsights({ metrics, logs, ringDays, days, tasks, events })
+  const rhythm = sleepRegularity(ringDays, today(), Math.min(range, 14))
+  const swing = daySwing(mood)
+  const tempoVals = tempo.filter((v): v is number => v != null)
+  const steadyShare = tempoVals.length >= 5 ? Math.round((tempoVals.filter((v) => Math.round(v) === 3).length / tempoVals.length) * 100) : null
+  const commonTempo = tempoVals.length >= 5 ? tempoLabel([1, 2, 3, 4, 5].reduce((best, n) => (tempoVals.filter((v) => Math.round(v) === n).length > tempoVals.filter((v) => Math.round(v) === best).length ? n : best), 3)) : null
+  const sources: [string, boolean][] = [
+    ['Daily log', mood.some((v) => v != null) || energy.some((v) => v != null)],
+    ['Ring', ringDays.some((r) => days.includes(r.day))],
+    ['Calendar', events.length > 0],
+    ['Tasks', tasks.some((t) => t.status === 'done' && !!t.completed_at)],
+    ['Context', !!k('context')],
+  ]
 
-  const habits = metrics.filter((m) => m.role === 'habit')
+  const habits = metrics.filter((m) => m.role === 'habit' && !ROOM_KEYS.has(m.key))
   const ciDays = new Set(checkins.map((c) => c.day))
   const ciRate = days.filter((d) => ciDays.has(d)).length
   const anyData = mood.some((v) => v != null) || sleep.some((v) => v != null)
@@ -73,9 +94,25 @@ export function Insights({ hub }: { hub?: Hub }) {
       <div class="stat-row four">
         <div class="stat" style="--c:var(--pink)"><div class="s-val">{avg(mood)?.toFixed(1) ?? '–'}</div><div class="s-lbl">avg mood</div></div>
         <div class="stat" style="--c:var(--sky)"><div class="s-val">{avg(sleep)?.toFixed(1) ?? '–'}</div><div class="s-lbl">avg sleep (h)</div></div>
-        <div class="stat" style="--c:var(--orange)"><div class="s-val">{ciRate}</div><div class="s-lbl">days checked in</div></div>
-        <div class="stat" style="--c:var(--violet)"><div class="s-val">{avg(energy)?.toFixed(1) ?? '–'}</div><div class="s-lbl">avg energy</div></div>
+        <div class="stat" style={`--c:${rhythm?.color ?? 'var(--orange)'}`}><div class="s-val" style="font-size:1.05em">{rhythm?.label ?? '–'}</div><div class="s-lbl">sleep rhythm</div></div>
+        <div class="stat" style="--c:var(--violet)"><div class="s-val">{swing ? `±${swing.swing.toFixed(1)}` : '–'}</div><div class="s-lbl">day-to-day mood</div></div>
       </div>
+      <div class="src-row" aria-label="Sources">
+        {sources.map(([l, on]) => (
+          <span class={on ? 'on' : ''}>{l}</span>
+        ))}
+      </div>
+      {(steadyShare != null || rhythm) && (
+        <div class="card soft flat small" style="padding:12px 14px">
+          {steadyShare != null && (
+            <span>
+              Pace was steady on {steadyShare}% of logged days{commonTempo && commonTempo !== 'Steady' ? `, most often ${commonTempo.toLowerCase()}` : ''}.{' '}
+            </span>
+          )}
+          {rhythm && <span>Sleep length varied about {rhythm.spread}h across {rhythm.nights} nights. </span>}
+          {ciRate > 0 && <span>Checked in on {ciRate} of {range} days.</span>}
+        </div>
+      )}
       {!anyData && (
         <div class="card soft">
           <p class="small">Charts fill in as you log. A week of nightly logs is enough for the first patterns.</p>
@@ -83,7 +120,7 @@ export function Insights({ hub }: { hub?: Hub }) {
       )}
       <div class="grid-2">
         <div>
-          <Card title="Mood, energy, focus, stress" icon="heart" accent="var(--pink)">
+          <Card title="Mood, energy, focus, tension" icon="heart" accent="var(--pink)">
             <LineChart
               days={days}
               min={1}
@@ -92,14 +129,14 @@ export function Insights({ hub }: { hub?: Hub }) {
                 { label: 'Mood', color: 'var(--chart-4)', values: mood },
                 { label: 'Energy', color: 'var(--chart-1)', values: energy },
                 { label: 'Focus', color: 'var(--chart-3)', values: focus },
-                { label: 'Stress', color: 'var(--chart-2)', values: anx },
+                { label: 'Tension', color: 'var(--chart-2)', values: anx },
               ]}
             />
             <div class="legend">
               <span><i class="dot" style="background:var(--chart-4)" /> Mood</span>
               <span><i class="dot" style="background:var(--chart-1)" /> Energy</span>
               <span><i class="dot" style="background:var(--chart-3)" /> Focus</span>
-              <span><i class="dot" style="background:var(--chart-2)" /> Stress</span>
+              <span><i class="dot" style="background:var(--chart-2)" /> Tension</span>
             </div>
           </Card>
           <Card title="Sleep" icon="moon" accent="var(--sky)">
@@ -107,14 +144,14 @@ export function Insights({ hub }: { hub?: Hub }) {
           </Card>
           <Card title="What goes with what" icon="sparkle" accent="var(--teal)">
             {findings.length ? (
-              findings.map((f) => (
-                <div class="finding" style={`--c:${f.color}`}>
-                  <span class="f-ico">
+              [...findings].sort((a, b) => b.n - a.n).slice(0, 10).map((f) => (
+                <div class="pattern" style={`--c:${f.color}`}>
+                  <span class="p-ico">
                     <Icon name={f.icon} size={16} />
                   </span>
                   <div class="grow">
-                    <div class="small" style="font-weight:600">{f.headline}</div>
-                    {f.detail && <div class="tiny faint" style="margin-top:2px">{f.detail}</div>}
+                    <div class="p-h">{f.headline}</div>
+                    {f.detail && <div class="p-d">{f.detail}</div>}
                   </div>
                 </div>
               ))
@@ -127,7 +164,7 @@ export function Insights({ hub }: { hub?: Hub }) {
           </Card>
         </div>
         <div>
-          <Card title="Habits" icon="flame" accent="var(--violet)">
+          <Card title="Habits" icon="flame" accent="var(--violet)" action={<a class="link" href="#/habits">Open</a>}>
             {habits.length ? habits.map(habitLine) : <p class="muted small">No habits set up.</p>}
           </Card>
           <Reviews />

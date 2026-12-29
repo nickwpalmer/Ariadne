@@ -780,3 +780,31 @@ export async function saveMetric(m: Partial<Metric> & { name: string }) {
     sort: getState().metrics.length + 1,
   })
 }
+
+const ensuring = new Map<string, Promise<Metric>>()
+/**
+ * Find a tracker by its stable key, creating it once if missing (idempotent by key, never duplicated).
+ * The optimistic row is in state synchronously, so a daily value can be set right after this resolves.
+ */
+export function ensureMetric(def: Partial<Metric> & Pick<Metric, 'key' | 'name' | 'kind' | 'role'>): Promise<Metric> {
+  const found = getState().metrics.find((x) => x.key === def.key)
+  if (found) return Promise.resolve(found)
+  const busy = ensuring.get(def.key)
+  if (busy) return busy
+  const p = insert('metrics', {
+    icon: null,
+    target: null,
+    target_period: null,
+    unit: null,
+    area_id: null,
+    higher_is_better: true,
+    active: true,
+    show_today: false,
+    sort: getState().metrics.length + 1,
+    ...def,
+  })
+    .then((row) => getState().metrics.find((x) => x.key === def.key) ?? (row as unknown as Metric))
+    .finally(() => ensuring.delete(def.key))
+  ensuring.set(def.key, p)
+  return p
+}

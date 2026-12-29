@@ -33,7 +33,7 @@ import { WeeklyReview } from './views/Review'
 import { AreaView } from './views/Area'
 import { People, GlobalPersonSheet } from './views/People'
 import { Capture } from './views/Capture'
-import { Health } from './views/Health'
+import { Health, HabitsDashboard } from './views/Health'
 import { Education } from './views/Education'
 import { Help } from './views/Help'
 import { usePrefs, applyTheme, applyLogo } from './lib/prefs'
@@ -229,7 +229,8 @@ export const NAV: NavItem[] = [
   { r: 'log', icon: 'sliders', label: 'Daily log', c: 'var(--pink)', group: 'main', sub: 'Today’s numbers' },
   { r: 'journal', icon: 'book', label: 'Journal', c: 'var(--mint)', group: 'main', sub: 'Write it down' },
   { r: 'school', icon: 'school', label: 'Education', c: 'var(--lilac)', group: 'life', sub: 'Classes, degree, history' },
-  { r: 'health', icon: 'heart', label: 'Health', c: 'var(--mint)', group: 'life', sub: 'Body, mind, habits' },
+  { r: 'health', icon: 'heart', label: 'Health', c: 'var(--mint)', group: 'life', sub: 'Body and mind' },
+  { r: 'habits', icon: 'flame', label: 'Habits', c: 'var(--violet)', group: 'life', sub: 'Small things, most days' },
   { r: 'reading', icon: 'books', label: 'Reading', c: 'var(--sky)', group: 'life', sub: 'Books and where you are' },
   { r: 'goals', icon: 'target', label: 'Goals', c: 'var(--gold)', group: 'plan', sub: 'What you’re building' },
   { r: 'review', icon: 'review', label: 'Review', c: 'var(--lilac)', group: 'plan', sub: 'Weekly review and patterns' },
@@ -571,6 +572,9 @@ export function App() {
         break
       case 'log':
         view = <DailyLog day={sub || today()} />
+        break
+      case 'habits':
+        view = <HabitsDashboard />
         break
       case 'journal':
         view = <Journal />

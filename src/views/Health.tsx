@@ -15,6 +15,7 @@ import { Breathe, type BreathMode } from './Area'
 import { AddTask, TaskRow, TaskSheet, openTask } from './Tasks'
 import { goalProgress } from './Goals'
 import { computeInsights } from '../lib/insights'
+import { ROOM_KEYS } from '../lib/daily'
 
 const avg = (xs: (number | null)[]) => {
   const v = xs.filter((x): x is number => x != null)
@@ -27,6 +28,7 @@ const avg = (xs: (number | null)[]) => {
  */
 export function Health({ tab }: { tab?: string }) {
   const on = tab === 'mind' || tab === 'habits' ? tab : 'body'
+  // Habits moved to its own room; #/health/habits redirects there (see MOVED).
   if (on === 'mind') return <MindDashboard />
   if (on === 'habits') return <HabitsDashboard />
   return <BodyDashboard />
@@ -428,8 +430,9 @@ function longestStreak(series: (number | null)[]) {
   return best
 }
 
-function HabitsDashboard() {
-  const metrics = useStore((s) => s.metrics.filter((m) => m.active && m.role === 'habit').sort((a, b) => a.sort - b.sort))
+/** Standalone Habits room (#/habits). Reading lives in #/reading, so it is not repeated here. */
+export function HabitsDashboard() {
+  const metrics = useStore((s) => s.metrics.filter((m) => m.active && m.role === 'habit' && !ROOM_KEYS.has(m.key)).sort((a, b) => a.sort - b.sort))
   const logs = useStore((s) => s.logs)
   const areas = useStore((s) => s.areas)
   const [timed, setTimed] = useState<Metric | null>(null)
@@ -471,8 +474,9 @@ function HabitsDashboard() {
   return (
     <>
       <PageHead
-        hub={healthHub('habits')}
-        title="Health"
+        title="Habits"
+        icon="flame"
+        color="var(--violet)"
         sub={metrics.length ? `${doneToday} of ${metrics.length} done today` : undefined}
         action={
           <button type="button" class="btn primary sm" onClick={() => setState({ feel: true })}>

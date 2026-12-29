@@ -58,7 +58,7 @@ export const DEFAULT_PREFS: Prefs = {
   pay: { rate: null, tips: null },
 }
 
-const VALID_TABS = new Set(['tasks', 'atlas', 'calendar', 'log', 'journal', 'school', 'health', 'reading', 'goals', 'review', 'people', 'records', 'notes'])
+const VALID_TABS = new Set(['tasks', 'atlas', 'calendar', 'log', 'journal', 'school', 'health', 'habits', 'reading', 'goals', 'review', 'people', 'records', 'notes'])
 
 const merge = (p: Partial<Prefs> | undefined): Prefs => {
   const cleanedTabs = (p?.tabs ?? []).filter((t) => VALID_TABS.has(t))

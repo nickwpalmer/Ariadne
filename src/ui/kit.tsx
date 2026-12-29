@@ -149,6 +149,88 @@ export function ScalePicker({ value, onChange, low = 'Low', high = 'High', tone 
   )
 }
 
+/**
+ * Centered two-sided spectrum (1–10, same stored values as ScalePicker). Low side cools toward slate blue,
+ * the middle rests on sand, the high side warms toward amber, so the middle reads as "even" rather than "average".
+ */
+export function SpectrumScale({ value, onChange, low = 'Heavy', mid = 'Even', high = 'Bright', label = 'Mood' }: { value: number | null; onChange: (v: number | null) => void; low?: string; mid?: string; high?: string; label?: string }) {
+  const sel = value == null ? null : Math.round(value)
+  return (
+    <div class="spectrum-wrap">
+      <div class="spectrum" role="radiogroup" aria-label={`${label}: ${low} to ${high}`}>
+        {Array.from({ length: 10 }, (_, i) => i + 1).map((n) => (
+          <button
+            type="button"
+            role="radio"
+            aria-checked={sel === n}
+            aria-label={`${label} ${n} of 10`}
+            class={`sp-${n} ${sel === n ? 'on' : ''} ${n === 6 ? 'mid-gap' : ''}`}
+            onClick={() => { haptic(); onChange(sel === n ? null : n) }}
+          >
+            {sel === n ? n : ''}
+          </button>
+        ))}
+      </div>
+      <div class="spectrum-labels"><span>{low}</span><span>{mid}</span><span>{high}</span></div>
+    </div>
+  )
+}
+
+/** Tactile segmented pills, one per step. `value` is the step (1..n). Tapping the active step clears it. */
+export function TempoPicker({ value, onChange, labels, label = 'Tempo' }: { value: number | null; onChange: (v: number | null) => void; labels: readonly string[]; label?: string }) {
+  const sel = value == null ? null : Math.round(value)
+  return (
+    <div class="tempo" role="radiogroup" aria-label={label} style={`--n:${labels.length}`}>
+      {labels.map((l, i) => (
+        <button type="button" role="radio" aria-checked={sel === i + 1} class={`tp-${i + 1} ${sel === i + 1 ? 'on' : ''}`} onClick={() => { haptic(); onChange(sel === i + 1 ? null : i + 1) }}>
+          <i aria-hidden="true" />
+          <span>{l}</span>
+        </button>
+      ))}
+    </div>
+  )
+}
+
+/** Compact rising blocks (1..steps). `hue` picks a calm palette: tension (teal → coral), energy (sage → gold), focus (mist → sky). */
+export function StepBlocks({ value, onChange, steps = 5, low, high, label, hue = 'tension', compact }: { value: number | null; onChange: (v: number | null) => void; steps?: number; low?: string; high?: string; label: string; hue?: 'tension' | 'energy' | 'focus'; compact?: boolean }) {
+  const sel = value == null ? null : Math.round(value)
+  return (
+    <div class={`blocks-wrap ${compact ? 'compact' : ''}`}>
+      <div class={`blocks ${hue}`} role="radiogroup" aria-label={low && high ? `${label}: ${low} to ${high}` : label} style={`--n:${steps}`}>
+        {Array.from({ length: steps }, (_, i) => i + 1).map((n) => (
+          <button
+            type="button"
+            role="radio"
+            aria-checked={sel === n}
+            aria-label={`${label} ${n} of ${steps}`}
+            class={`${sel === n ? 'on' : ''} ${sel != null && n < sel ? 'under' : ''}`}
+            style={`--i:${n};--h:${(n / steps).toFixed(2)}`}
+            onClick={() => { haptic(); onChange(sel === n ? null : n) }}
+          />
+        ))}
+      </div>
+      {(low || high) && <div class="scale-labels"><span>{low}</span><span>{high}</span></div>}
+    </div>
+  )
+}
+
+/** Optional 1-tap context pills. */
+export function TagToggles({ tags, selected, onToggle, label = 'Context' }: { tags: readonly string[]; selected: string[]; onToggle: (tag: string) => void; label?: string }) {
+  return (
+    <div class="ctx-tags" role="group" aria-label={label}>
+      {tags.map((t, i) => {
+        const on = selected.includes(t)
+        return (
+          <button type="button" aria-pressed={on} class={`ctx ctx-${i % 8} ${on ? 'on' : ''}`} onClick={() => { haptic(); onToggle(t) }}>
+            {on && <Icon name="check" size={13} stroke={2.6} />}
+            {t}
+          </button>
+        )
+      })}
+    </div>
+  )
+}
+
 export function Switch({ on, onChange, label }: { on: boolean; onChange: (v: boolean) => void; label: string }) {
   return <button type="button" role="switch" aria-checked={on} aria-label={label} class={`switch ${on ? 'on' : ''}`} onClick={() => onChange(!on)} />
 }

@@ -9,7 +9,6 @@ export const healthHub = (on: string): Hub => ({
   items: [
     ['body', 'Body', '#/health'],
     ['mind', 'Mind', '#/health/mind'],
-    ['habits', 'Habits', '#/health/habits'],
   ],
 })
 export const reviewHub = (on: string): Hub => ({
@@ -58,4 +57,5 @@ export const MOVED: Record<string, string> = {
   'area/health': 'health',
   'area/mental': 'health/mind',
   'area/education': 'school',
+  'health/habits': 'habits',
 }
