@@ -892,3 +892,71 @@ test('thread poses: all 8 spatial poses return 112 finite points within viewport
   }
 })
 
+test('habits: build streaks, skip preservation, consistency score, and never-miss-twice cue', async () => {
+  const habits = await loadTs('src/lib/habits.ts')
+  const h = habits.normalizeHabit({
+    id: 'h1',
+    name: 'Morning walk',
+    mode: 'build',
+    cadence: 'daily',
+    status: 'active',
+    sort: 1,
+    created_at: '2026-12-01T12:00:00Z',
+  })
+  const logs = [
+    { id: 'l1', habit_id: 'h1', day: '2026-12-10', status: 'done', value: 1, trigger_tag: null, note: null, occurred_at: '2026-12-10T12:00:00Z', created_at: '2026-12-10T12:00:00Z' },
+    { id: 'l2', habit_id: 'h1', day: '2026-12-11', status: 'skip', value: null, trigger_tag: null, note: null, occurred_at: '2026-12-11T12:00:00Z', created_at: '2026-12-11T12:00:00Z' },
+    { id: 'l3', habit_id: 'h1', day: '2026-12-12', status: 'done', value: 1, trigger_tag: null, note: null, occurred_at: '2026-12-12T12:00:00Z', created_at: '2026-12-12T12:00:00Z' },
+    { id: 'l4', habit_id: 'h1', day: '2026-12-13', status: 'done', value: 1, trigger_tag: null, note: null, occurred_at: '2026-12-13T12:00:00Z', created_at: '2026-12-13T12:00:00Z' },
+  ]
+  const st = habits.buildStreaks(h, logs, '2026-12-14')
+  assert.equal(st.current, 3)
+  assert.equal(st.best, 3)
+
+  const cons = habits.consistencyScore(h, logs, ['2026-12-10', '2026-12-11', '2026-12-12', '2026-12-13', '2026-12-14'])
+  assert.equal(cons.done, 3)
+  assert.equal(cons.skipped, 1)
+  assert.equal(cons.expected, 4)
+  assert.equal(cons.pct, 75)
+
+  assert.equal(habits.missedYesterdayCue(h, logs, '2026-12-14'), false)
+  assert.equal(habits.missedYesterdayCue(h, logs, '2026-12-15'), true)
+})
+
+test('habits: break stats, milestones, best run, avg interval, and summary', async () => {
+  const habits = await loadTs('src/lib/habits.ts')
+  const h = habits.normalizeHabit({
+    id: 'b1',
+    name: 'No late scrolling',
+    mode: 'break',
+    milestones: '[3, 7, 14, 30]',
+    status: 'active',
+    sort: 1,
+    created_at: '2026-11-01T12:00:00Z',
+  })
+  assert.deepEqual(h.milestones, [3, 7, 14, 30])
+  const logs = [
+    { id: 's1', habit_id: 'b1', day: '2026-11-11', status: 'slip', value: 1, trigger_tag: 'Stress', note: null, occurred_at: '2026-11-11T12:00:00Z', created_at: '2026-11-11T12:00:00Z' },
+    { id: 's2', habit_id: 'b1', day: '2026-11-21', status: 'slip', value: 1, trigger_tag: 'Stress', note: null, occurred_at: '2026-11-21T12:00:00Z', created_at: '2026-11-21T12:00:00Z' },
+    { id: 's3', habit_id: 'b1', day: '2026-11-27', status: 'slip', value: 1, trigger_tag: 'Tired', note: null, occurred_at: '2026-11-27T12:00:00Z', created_at: '2026-11-27T12:00:00Z' },
+  ]
+  const st = habits.breakStats(h, logs, '2026-12-04')
+  assert.equal(st.daysSince, 7)
+  assert.equal(st.bestRun, 10)
+  assert.equal(st.avgInterval, 8)
+  assert.equal(st.milestone.reached, 7)
+  assert.equal(st.milestone.next, 14)
+  assert.equal(st.milestone.hitToday, true)
+  assert.equal(st.topTriggers[0].tag, 'Stress')
+
+  const sum = habits.summarizeHabits([h], logs, '2026-12-04')
+  assert.equal(sum.breakTotal, 1)
+  assert.equal(sum.milestonesToday.length, 1)
+})
+
+test('thread store: habits maps to spine role', async () => {
+  const store = await loadTs('src/thread/store.ts')
+  assert.deepEqual(store.roleForRoute('habits'), { role: 'spine', key: 'spine:habits' })
+})
+
+

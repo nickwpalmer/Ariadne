@@ -1,13 +1,13 @@
-import { useMemo, useState } from 'preact/hooks'
+import { useState } from 'preact/hooks'
 import { useStore, areaByKey, setState } from '../lib/store'
 import { useRows } from '../lib/rows'
 import { setDaily } from '../lib/db'
-import { lastNDays, today, fmtShort, fmtWeekday, dayKey, checkinDay } from '../lib/dates'
-import { dailySeries, consistency, streak, fmtValue } from '../lib/metrics'
+import { lastNDays, today, fmtShort, dayKey, checkinDay } from '../lib/dates'
+import { dailySeries } from '../lib/metrics'
 import type { Metric, Task } from '../lib/types'
 import { healthHub } from '../lib/hubs'
 import { Icon } from '../ui/icons'
-import { PageHead, Card, ProgressRing, Ring, haptic } from '../ui/kit'
+import { PageHead, Card, Ring, haptic } from '../ui/kit'
 import { LineChart } from '../ui/charts'
 import { LogRow, TimedLogSheet } from './DailyLog'
 import { RingDashboard, type RingDay } from './Ring'
@@ -15,7 +15,6 @@ import { Breathe, type BreathMode } from './Area'
 import { AddTask, TaskRow, TaskSheet, openTask } from './Tasks'
 import { goalProgress } from './Goals'
 import { computeInsights } from '../lib/insights'
-import { ROOM_KEYS } from '../lib/daily'
 
 const avg = (xs: (number | null)[]) => {
   const v = xs.filter((x): x is number => x != null)
@@ -23,14 +22,11 @@ const avg = (xs: (number | null)[]) => {
 }
 
 /**
- * Health, in one place: Body (Ultrahuman Ring, sleep, quick vitals), Mind (emotional weather, ring links, guided breathing),
- * and Habits (ritual progress, quick increments, interactive 14-day matrix).
+ * Health, in one place: Body (Ultrahuman Ring, sleep, quick vitals) and Mind (emotional weather, ring links, guided breathing).
  */
 export function Health({ tab }: { tab?: string }) {
-  const on = tab === 'mind' || tab === 'habits' ? tab : 'body'
-  // Habits moved to its own room; #/health/habits redirects there (see MOVED).
+  const on = tab === 'mind' ? 'mind' : 'body'
   if (on === 'mind') return <MindDashboard />
-  if (on === 'habits') return <HabitsDashboard />
   return <BodyDashboard />
 }
 
@@ -414,203 +410,3 @@ function MindDashboard() {
     </>
   )
 }
-
-// ---------- Habits ----------
-function longestStreak(series: (number | null)[]) {
-  let best = 0
-  let cur = 0
-  for (const v of series) {
-    if (v != null && v > 0) {
-      cur++
-      if (cur > best) best = cur
-    } else {
-      cur = 0
-    }
-  }
-  return best
-}
-
-/** Standalone Habits room (#/habits). Reading lives in #/reading, so it is not repeated here. */
-export function HabitsDashboard() {
-  const metrics = useStore((s) => s.metrics.filter((m) => m.active && m.role === 'habit' && !ROOM_KEYS.has(m.key)).sort((a, b) => a.sort - b.sort))
-  const logs = useStore((s) => s.logs)
-  const areas = useStore((s) => s.areas)
-  const [timed, setTimed] = useState<Metric | null>(null)
-  const t = today()
-  const days = useMemo(() => lastNDays(14), [t])
-  const days60 = useMemo(() => lastNDays(60), [t])
-  const days7 = useMemo(() => lastNDays(7), [t])
-
-  const habitStats = useMemo(() => {
-    return new Map(
-      metrics.map((m) => {
-        const s14 = dailySeries(m, logs, days)
-        const s60 = dailySeries(m, logs, days60)
-        const s7 = dailySeries(m, logs, days7)
-        const cur = s14[s14.length - 1] ?? 0
-        const wkSum = s7.reduce<number>((a, v) => a + (v ?? 0), 0)
-        const c = consistency(s14)
-        const st = streak(s14)
-        const best = longestStreak(s60)
-        return [m.id, { s14, cur, wkSum, c, st, best }]
-      }),
-    )
-  }, [metrics, logs, days, days60, days7])
-
-  const doneToday = metrics.filter((m) => (habitStats.get(m.id)?.cur ?? 0) > 0).length
-  const slipping = metrics.filter((m) => {
-    const st = habitStats.get(m.id)
-    return !!st && st.c.lastTwoMissed && st.cur === 0
-  })
-  const pct = metrics.length ? Math.round((doneToday / metrics.length) * 100) : 0
-
-  const quickChips = (m: Metric): [number, string][] => {
-    if (m.key === 'meditation') return [[5, '+5m'], [10, '+10m'], [20, '+20m']]
-    if (m.kind === 'duration' && m.unit === 'min') return [[15, '+15m'], [30, '+30m'], [60, '+1h']]
-    if (m.kind === 'count') return [[1, '+1'], [2, '+2']]
-    return []
-  }
-
-  return (
-    <>
-      <PageHead
-        title="Habits"
-        icon="flame"
-        color="var(--violet)"
-        sub={metrics.length ? `${doneToday} of ${metrics.length} done today` : undefined}
-        action={
-          <button type="button" class="btn primary sm" onClick={() => setState({ feel: true })}>
-            Log Mood
-          </button>
-        }
-      />
-      {!metrics.length ? (
-        <div class="card soft">
-          <p class="muted">No habits set up. Add one in Settings, under trackers.</p>
-        </div>
-      ) : (
-        <>
-          <section class="card edu-hero" style="--accent:var(--mint)">
-            <div class="row" style="gap:16px;align-items:center">
-              <ProgressRing
-                value={doneToday}
-                max={metrics.length}
-                size={76}
-                stroke={8}
-                color="var(--mint)"
-                label="Today’s habits"
-                valueText={`${doneToday} of ${metrics.length} habits complete today`}
-              >
-                <b style="font-size:18px">{doneToday}/{metrics.length}</b>
-              </ProgressRing>
-              <div class="grow" style="min-width:0">
-                <h2>{doneToday === metrics.length ? 'All habits done today' : `${pct}% through today’s habits`}</h2>
-                <p class="muted small" style="margin-top:2px">
-                  {slipping.length > 0
-                    ? `Don’t miss twice: ${slipping.map((m) => m.name.toLowerCase()).join(', ')} missed yesterday.`
-                    : doneToday === metrics.length
-                      ? 'Clean sweep for today.'
-                      : `${metrics.length - doneToday} left whenever you’re ready.`}
-                </p>
-              </div>
-            </div>
-          </section>
-
-          <Card title="Today’s log" icon="check" accent="var(--mint)">
-            {metrics.map((m) => {
-              const hs = habitStats.get(m.id)!
-              const chips = quickChips(m)
-              return (
-                <div key={m.id} class="habit-ctrl">
-                  <div class="row between tiny faint" style="margin-bottom:-4px">
-                    <span>{areas.find((a) => a.id === m.area_id)?.name ?? 'Habit'}</span>
-                    <span>{hs.wkSum > 0 ? `${m.kind === 'boolean' ? `${hs.wkSum}/7 days` : fmtValue(m, hs.wkSum)} this week` : '0 this week'}</span>
-                  </div>
-                  <LogRow m={m} day={t} onTimed={setTimed} />
-                  {chips.length > 0 && (
-                    <div class="quick-adds" style="margin-top:2px">
-                      {chips.map(([delta, lbl]) => (
-                        <button
-                          key={lbl}
-                          type="button"
-                          class="chip small"
-                          onClick={() => {
-                            haptic()
-                            setDaily(m, t, hs.cur + delta)
-                          }}
-                        >
-                          {lbl}
-                        </button>
-                      ))}
-                    </div>
-                  )}
-                </div>
-              )
-            })}
-          </Card>
-
-          <Card
-            title="14-day rhythm"
-            icon="flame"
-            accent="var(--violet)"
-            action={<span class="faint small">{fmtShort(days[0]!)} to today · tap any day to edit</span>}
-          >
-            <div class="hdots-days" aria-hidden="true">
-              {days.map((d) => (
-                <span key={d}>{fmtWeekday(d).slice(0, 1)}</span>
-              ))}
-            </div>
-            {metrics.map((m) => {
-              const { s14: s, c, st, best } = habitStats.get(m.id)!
-              const hi = Math.max(m.target ?? 0, ...s.map((v) => v ?? 0), 1)
-              const area = areas.find((a) => a.id === m.area_id)
-              return (
-                <div key={m.id} class="habit-line">
-                  <div class="row between wrap" style="gap:6px">
-                    <span class="row" style="gap:6px">
-                      <i class="dot" style={`background:${area?.color ?? 'var(--violet)'}`} />
-                      <b>{m.name}</b>
-                    </span>
-                    <span class="small faint">
-                      {c.hit}/14 ({Math.round(c.pct * 100)}%)
-                      {st > 1 ? ` · ${st}d streak` : ''}
-                      {best > st && best > 2 ? ` · best ${best}d` : ''}
-                    </span>
-                  </div>
-                  <div class="hdots">
-                    {s.map((v, i) => {
-                      const d = days[i]!
-                      const on = v != null && v > 0
-                      const alpha = on ? (m.kind === 'boolean' ? 1 : 0.45 + 0.55 * Math.min(1, v / hi)) : undefined
-                      return (
-                        <a
-                          key={d}
-                          href={`#/log/${d}`}
-                          class={on ? 'on' : ''}
-                          style={`${on ? `opacity:${alpha!.toFixed(2)};` : ''}${i === s.length - 1 ? 'outline:1.5px solid var(--text)' : ''}`}
-                          aria-label={`${m.name} ${fmtShort(d)}: ${on ? fmtValue(m, v) : 'not logged'}`}
-                          title={`${fmtShort(d)}: ${on ? fmtValue(m, v) : 'not logged'}`}
-                        />
-                      )
-                    })}
-                  </div>
-                  {c.lastTwoMissed && c.hit > 0 && (
-                    <div class="small" style="color:var(--peach)">
-                      Missed yesterday. A tiny version today keeps the streak alive.
-                    </div>
-                  )}
-                </div>
-              )
-            })}
-          </Card>
-
-          <p class="faint small" style="margin:0 4px 14px">
-            Habits that never earn their place can come off. <a class="link" href="#/settings">Turn one off</a> and its history stays.
-          </p>
-        </>
-      )}
-      <TimedLogSheet m={timed} day={t} onClose={() => setTimed(null)} />
-    </>
-  )
-}
-

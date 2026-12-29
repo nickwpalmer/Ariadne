@@ -15,7 +15,7 @@ import {
   smoothEase,
   type ArcTable,
 } from './poses'
-import { getThreadSnapshot, subscribePlaygroundTap, subscribePlaygroundTarget } from './store'
+import { getThreadSnapshot, subscribePlaygroundTap, subscribePlaygroundTarget, subscribeThreadShimmer } from './store'
 import type { PoseResult, ThreadPoint } from './types'
 
 type Crossing = { fi: number; bj: number; sinT: number }
@@ -90,6 +90,8 @@ export class CalligraphicEngine {
   private pgTapOrigin = 0
   private unsubPgTarget: () => void
   private unsubPgTap: () => void
+  private unsubShimmer: () => void
+  private shimmerPulse = 0
 
   private cachedCrossingsKey = ''
   private cachedCrossings: Crossing[] = []
@@ -118,6 +120,10 @@ export class CalligraphicEngine {
       this.pgTapPulse = 1
       this.pgTapOrigin = this.clock
       this.pgRestClock = 0
+    })
+    this.unsubShimmer = subscribeThreadShimmer((strength) => {
+      if (this.isStaticMode()) return
+      this.shimmerPulse = Math.max(this.shimmerPulse, Math.min(1.4, Math.max(0.4, strength)))
     })
 
     this.syncTheme()
@@ -208,6 +214,7 @@ export class CalligraphicEngine {
     this.destroyed = true
     this.unsubPgTarget()
     this.unsubPgTap()
+    this.unsubShimmer()
     this.stopLoop()
   }
 
@@ -900,7 +907,8 @@ export class CalligraphicEngine {
 
     // Pass 1: Breathing warm ambient aureole via concentric semi-transparent strokes (no ctx.filter blur)
     ctx.save()
-    const breathe = this.isStaticMode() ? 1 : 1 + 0.14 * Math.sin(this.clock * 1.1)
+    const shimmer = this.isStaticMode() ? 0 : this.shimmerPulse
+    const breathe = this.isStaticMode() ? 1 : 1 + 0.14 * Math.sin(this.clock * 1.1) + 0.42 * shimmer
     const glowBase = (inks.isDark ? 0.32 : 0.19) * breathe
     ctx.lineCap = 'round'
     ctx.lineJoin = 'round'
@@ -948,7 +956,10 @@ export class CalligraphicEngine {
     }
     const dt = Math.min(0.04, Math.max(0.001, (now - this.lastTime) / 1000))
     this.lastTime = now
-    if (!this.isStaticMode()) this.clock += dt
+    if (!this.isStaticMode()) {
+      this.clock += dt
+      if (this.shimmerPulse > 0) this.shimmerPulse = Math.max(0, this.shimmerPulse - dt * 1.18)
+    }
     this.drawFrame(dt)
     if (this.isStaticMode()) {
       this.rafId = null

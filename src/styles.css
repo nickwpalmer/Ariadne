@@ -3195,3 +3195,58 @@ details.acc.inline .acc-body { padding: 6px 14px 12px; }
   .spectrum button, .tempo button, .tempo button i, .blocks button, .ctx { transition: none; }
   .spectrum button.on, .blocks button.on { transform: none; }
 }
+
+/* Habits room (#/habits) */
+.habit-hero { border-color: color-mix(in srgb, var(--gold) 28%, var(--line)); }
+.habit-hero-title { font-family: var(--font-display, inherit); font-size: 1.25rem; font-weight: 600; color: var(--text); }
+.habit-section { margin: 18px 0; display: grid; gap: 10px; }
+.habit-section-h { display: flex; align-items: center; justify-content: space-between; padding: 0 4px; font-size: 12px; font-weight: 600; letter-spacing: 0.08em; text-transform: uppercase; color: var(--muted); }
+.habit-card { padding: 14px 16px; display: grid; gap: 10px; transition: border-color 180ms ease; }
+.habit-card.is-done { border-color: color-mix(in srgb, var(--mint) 42%, var(--line)); }
+.habit-card.is-milestone { border-color: color-mix(in srgb, var(--gold) 55%, var(--line)); }
+.habit-head { display: flex; align-items: flex-start; gap: 12px; }
+.habit-check { flex: none; width: 44px; height: 44px; border-radius: 14px; border: 1.5px solid var(--line); background: var(--surface-2); color: transparent; display: grid; place-items: center; cursor: pointer; transition: background 160ms ease, border-color 160ms ease, color 160ms ease; }
+.habit-check.on { background: color-mix(in srgb, var(--gold) 22%, var(--surface-2)); border-color: var(--gold); color: var(--gold); }
+.habit-check.skip { background: var(--surface-2); border-style: dashed; border-color: var(--muted); color: var(--muted); }
+.habit-name { font-size: 15px; font-weight: 600; color: var(--text); }
+.habit-tag { font-size: 11px; padding: 2px 8px; border-radius: 9999px; background: color-mix(in srgb, var(--tc, var(--gold)) 16%, transparent); color: var(--muted); border: 1px solid color-mix(in srgb, var(--tc, var(--gold)) 35%, transparent); }
+.habit-meta { display: flex; flex-wrap: wrap; gap: 6px; font-size: 12.5px; color: var(--muted); margin-top: 2px; font-variant-numeric: tabular-nums; }
+.habit-tiny { font-size: 12.5px; color: var(--faint); margin-top: 3px; }
+.habit-triggers { font-size: 12px; color: var(--faint); margin-top: 3px; }
+.habit-actions { display: flex; align-items: center; gap: 4px; flex: none; flex-wrap: wrap; justify-content: flex-end; }
+.habit-skip.on { color: var(--text); border-color: var(--muted); }
+.habit-reorder { display: inline-flex; gap: 2px; }
+.habit-reorder button:disabled { opacity: 0.28; cursor: default; }
+.habit-cue { font-size: 12.5px; color: var(--peach); margin-top: 2px; }
+.habit-cue.gold { color: var(--gold); font-weight: 500; }
+.habit-dot-wrap { display: grid; gap: 4px; }
+.habit-dot-days { display: grid; grid-template-columns: repeat(14, 1fr); gap: 4px; text-align: center; font-size: 10px; color: var(--faint); }
+.habit-dot-grid { display: grid; gap: 4px; }
+.habit-dot-grid.cols-14 { grid-template-columns: repeat(14, 1fr); }
+.habit-dot-grid.cols-30 { grid-template-columns: repeat(15, 1fr); }
+.hdot { aspect-ratio: 1; min-height: 12px; width: 100%; border-radius: 5px; border: 1px solid var(--line); background: var(--surface-2); padding: 0; cursor: pointer; }
+.hdot.done { background: var(--gold); border-color: var(--gold); }
+.hdot.skip { background: transparent; border-style: dashed; border-color: var(--muted); }
+.hdot.off { opacity: 0.28; background: transparent; }
+.hdot.clean { background: color-mix(in srgb, var(--mint) 36%, var(--surface-2)); border-color: color-mix(in srgb, var(--mint) 50%, transparent); cursor: default; }
+.hdot.slip { background: color-mix(in srgb, var(--danger) 55%, var(--surface-2)); border-color: var(--danger); cursor: default; }
+.hdot.today { outline: 1.5px solid var(--text); outline-offset: 1px; }
+.habit-break-count { flex: none; min-width: 58px; padding: 8px 6px; border-radius: 14px; text-align: center; background: var(--surface-2); border: 1px solid var(--line); }
+.habit-break-count b { display: block; font-size: 22px; line-height: 1.1; font-variant-numeric: tabular-nums; color: var(--text); }
+.habit-break-count span { font-size: 11px; color: var(--muted); }
+.habit-milestones { display: grid; gap: 6px; }
+.habit-ms-track { height: 5px; border-radius: 9999px; background: var(--surface-2); overflow: hidden; }
+.habit-ms-track i { display: block; height: 100%; background: var(--gold); border-radius: 9999px; }
+.habit-ms-pills { display: flex; flex-wrap: wrap; gap: 6px; font-size: 11px; color: var(--faint); font-variant-numeric: tabular-nums; }
+.habit-ms-pills span { padding: 2px 8px; border-radius: 9999px; border: 1px solid var(--line); }
+.habit-ms-pills span.reached { border-color: color-mix(in srgb, var(--gold) 65%, transparent); color: var(--gold); background: color-mix(in srgb, var(--gold) 12%, transparent); }
+.habit-ms-pills span.next { color: var(--text); border-color: var(--muted); }
+.habit-inactive summary { cursor: pointer; list-style: none; display: flex; align-items: center; justify-content: space-between; font-weight: 600; min-height: 44px; }
+.habit-inactive summary::-webkit-details-marker { display: none; }
+.habit-inactive-list > div:last-child { border-bottom: 0; }
+.habit-form { display: grid; gap: 10px; }
+.habit-weekdays { display: flex; flex-wrap: wrap; gap: 6px; }
+.habit-empty h2 { margin-bottom: 6px; }
+.home-v52-habits { display: inline-flex; align-items: center; gap: 5px; padding: 6px 10px; border-radius: 9999px; font-size: 12px; font-weight: 600; background: var(--surface-2); border: 1px solid var(--line); color: var(--text); text-decoration: none; white-space: nowrap; }
+.home-v52-habits:hover { border-color: var(--gold); }
+

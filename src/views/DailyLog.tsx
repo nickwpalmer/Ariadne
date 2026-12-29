@@ -449,7 +449,6 @@ export function DailyLog({ day }: { day: string }) {
           )}
 
           <nav class="dl-links" aria-label="Related rooms">
-            <a class="chip" href="#/habits"><Icon name="flame" size={14} /> Habits</a>
             <a class="chip" href="#/reading"><Icon name="books" size={14} /> Reading</a>
             <a class="chip" href="#/journal"><Icon name="book" size={14} /> Journal</a>
             <a class="chip" href="#/review/patterns"><Icon name="chart" size={14} /> Patterns</a>

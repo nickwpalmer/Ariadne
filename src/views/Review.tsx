@@ -4,7 +4,8 @@ import { useRows } from '../lib/rows'
 import { saveWeeklyReview, update } from '../lib/db'
 import { computeInsights } from '../lib/insights'
 import { weekStart, dayKey, addDays, fromKey, fmtShort, fmtDay, today, lastNDays, daysUntil } from '../lib/dates'
-import { dailySeries, consistency, fmtValue } from '../lib/metrics'
+import { dailySeries, fmtValue } from '../lib/metrics'
+import { breakStats, consistencyScore, normalizeHabit, normalizeHabitLog } from '../lib/habits'
 import { eventsOn } from '../lib/cal'
 import type { Review, Task } from '../lib/types'
 import { Icon } from '../ui/icons'
@@ -97,14 +98,20 @@ export function WeeklyReview({ hub }: { hub?: Hub }) {
   const m = (k: string) => metrics.find((x) => x.key === k)
   const mood = m('mood') ? avg(dailySeries(m('mood')!, logs, days)) : null
   const sleep = m('sleep_hours') ? avg(dailySeries(m('sleep_hours')!, logs, days)) : null
-  const elapsed = days.filter((d) => d <= today())
-  const habits = metrics.filter((x) => x.active && x.role === 'habit').map((x) => ({ x, c: consistency(dailySeries(x, logs, elapsed)) }))
+  const rawHabits = useRows<Record<string, unknown>>('habits') ?? []
+  const rawHabitLogs = useRows<Record<string, unknown>>('habit_logs') ?? []
+  const habitItems = rawHabits.map(normalizeHabit).filter((h) => h.status === 'active').sort((a, b) => a.sort - b.sort)
+  const habitLogItems = rawHabitLogs.map(normalizeHabitLog)
+  const t = today()
+  const elapsed = days.filter((d) => d <= t)
+  const buildHabits = habitItems.filter((h) => h.mode === 'build').map((h) => ({ h, c: consistencyScore(h, habitLogItems, elapsed) }))
+  const breakHabits = habitItems.filter((h) => h.mode === 'break').map((h) => ({ h, st: breakStats(h, habitLogItems, t) }))
   const nightWins = checkins.filter((c) => days.includes(c.day) && c.win).map((c) => c.win!)
 
   const ringWeek = ringDays.filter((r) => days.includes(r.day))
   const ringRecAvg = avg(ringWeek.map((r) => r.vals.recovery_index ?? null))
   const ringHrvAvg = avg(ringWeek.map((r) => r.vals.hrv ?? null))
-  const topInsights = computeInsights({ metrics, logs, ringDays, days: lastNDays(21) }).slice(0, 2)
+  const topInsights = computeInsights({ metrics, logs, ringDays, days: lastNDays(21), habits: habitItems, habitLogs: habitLogItems }).slice(0, 2)
 
   const inbox = tasks.filter((t) => t.status === 'inbox')
   const waiting = tasks.filter((t) => t.status === 'waiting')
@@ -116,7 +123,17 @@ export function WeeklyReview({ hub }: { hub?: Hub }) {
   const aheadEv = nextDays.flatMap((d) => eventsOn(events, d).map((e) => ({ d, e })))
 
   async function save(btn: Element | null) {
-    const data = { tasks_done: doneN, checkins: ciN, journal: jN, mood_avg: mood, sleep_avg: sleep, habits: Object.fromEntries(habits.map(({ x, c }) => [x.key, c.hit])) }
+    const data = {
+      tasks_done: doneN,
+      checkins: ciN,
+      journal: jN,
+      mood_avg: mood,
+      sleep_avg: sleep,
+      habits_v2: {
+        build: Object.fromEntries(buildHabits.map(({ h, c }) => [h.id, c.pct])),
+        break_days: Object.fromEntries(breakHabits.map(({ h, st }) => [h.id, st.daysSince])),
+      },
+    }
     const row = { wins: f.wins || null, lessons: f.lessons || null, focus: f.focus.filter(Boolean), rating: f.rating, data }
     try {
       await saveWeeklyReview(ws, row)
@@ -178,12 +195,17 @@ export function WeeklyReview({ hub }: { hub?: Hub }) {
               {ringHrvAvg != null && <span class="pill" style="--c:var(--sky)">Avg HRV {Math.round(ringHrvAvg)} ms</span>}
             </div>
           )}
-          {habits.length > 0 && (
-            <Card title="Habits" icon="flame" accent="var(--violet)">
-              {habits.map(({ x, c }) => (
-                <div style="padding:7px 0">
-                  <div class="row between small"><span>{x.name}</span><span class="faint">{c.hit}/{c.n} days</span></div>
-                  <div class="progress" style="margin-top:6px"><i style={`width:${c.pct * 100}%`} /></div>
+          {(buildHabits.length > 0 || breakHabits.length > 0) && (
+            <Card title="Habits" icon="flame" accent="var(--gold)" action={<a class="link" href="#/habits">Open</a>}>
+              {buildHabits.map(({ h, c }) => (
+                <div key={h.id} style="padding:7px 0">
+                  <div class="row between small"><span>{h.name}</span><span class="faint">{c.done}/{c.expected} · {c.pct}%</span></div>
+                  <div class="progress" style="margin-top:6px"><i style={`width:${c.pct}%`} /></div>
+                </div>
+              ))}
+              {breakHabits.map(({ h, st }) => (
+                <div key={h.id} style="padding:7px 0">
+                  <div class="row between small"><span>{h.name}</span><span class="faint">{st.daysSince}d since last · best {st.bestRun}d</span></div>
                 </div>
               ))}
             </Card>

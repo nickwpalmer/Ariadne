@@ -2,10 +2,11 @@ import { useState } from 'preact/hooks'
 import { useStore } from '../lib/store'
 import { useRows } from '../lib/rows'
 import { computeInsights, daySwing, sleepRegularity, ringVals } from '../lib/insights'
-import { ROOM_KEYS, tempoLabel } from '../lib/daily'
+import { tempoLabel } from '../lib/daily'
+import { breakStats, buildStreaks, consistencyScore, missedYesterdayCue, normalizeHabit, normalizeHabitLog } from '../lib/habits'
 import { lastNDays, fmtShort, today } from '../lib/dates'
-import { dailySeries, consistency, streak } from '../lib/metrics'
-import type { Metric, Review } from '../lib/types'
+import { dailySeries } from '../lib/metrics'
+import type { Review } from '../lib/types'
 import { Icon } from '../ui/icons'
 import { PageHead, Card, type Hub } from '../ui/kit'
 import { LineChart, BarChart } from '../ui/charts'
@@ -23,8 +24,13 @@ export function Insights({ hub }: { hub?: Hub }) {
   const tasks = useStore((s) => s.tasks)
   const events = useStore((s) => s.events)
   const ringDays = useRows<RingDay>('ring_days') ?? []
+  const rawHabits = useRows<Record<string, unknown>>('habits') ?? []
+  const rawHabitLogs = useRows<Record<string, unknown>>('habit_logs') ?? []
+  const habits = rawHabits.map(normalizeHabit).filter((h) => h.status === 'active').sort((a, b) => a.sort - b.sort)
+  const habitLogs = rawHabitLogs.map(normalizeHabitLog)
   const [range, setRange] = useState(30)
   const days = lastNDays(range)
+  const t = today()
   const k = (key: string) => metrics.find((m) => m.key === key)
   const S = (key: string) => (k(key) ? dailySeries(k(key)!, logs, days) : days.map(() => null))
   const mood = S('mood')
@@ -39,41 +45,57 @@ export function Insights({ hub }: { hub?: Hub }) {
     return typeof v === 'number' && Number.isFinite(v) ? v : sleepLog[i]
   })
 
-  const findings = computeInsights({ metrics, logs, ringDays, days, tasks, events })
-  const rhythm = sleepRegularity(ringDays, today(), Math.min(range, 14))
+  const findings = computeInsights({ metrics, logs, ringDays, days, tasks, events, habits, habitLogs })
+  const rhythm = sleepRegularity(ringDays, t, Math.min(range, 14))
   const swing = daySwing(mood)
   const tempoVals = tempo.filter((v): v is number => v != null)
   const steadyShare = tempoVals.length >= 5 ? Math.round((tempoVals.filter((v) => Math.round(v) === 3).length / tempoVals.length) * 100) : null
   const commonTempo = tempoVals.length >= 5 ? tempoLabel([1, 2, 3, 4, 5].reduce((best, n) => (tempoVals.filter((v) => Math.round(v) === n).length > tempoVals.filter((v) => Math.round(v) === best).length ? n : best), 3)) : null
   const sources: [string, boolean][] = [
     ['Daily log', mood.some((v) => v != null) || energy.some((v) => v != null)],
+    ['Habits', habitLogs.length > 0],
     ['Ring', ringDays.some((r) => days.includes(r.day))],
     ['Calendar', events.length > 0],
     ['Tasks', tasks.some((t) => t.status === 'done' && !!t.completed_at)],
     ['Context', !!k('context')],
   ]
 
-  const habits = metrics.filter((m) => m.role === 'habit' && !ROOM_KEYS.has(m.key))
   const ciDays = new Set(checkins.map((c) => c.day))
   const ciRate = days.filter((d) => ciDays.has(d)).length
   const anyData = mood.some((v) => v != null) || sleep.some((v) => v != null)
 
-  const habitLine = (m: Metric) => {
-    const s = dailySeries(m, logs, days)
-    const c = consistency(s)
-    const st = streak(s)
+  const habitLine = (h: (typeof habits)[number]) => {
+    if (h.mode === 'break') {
+      const st = breakStats(h, habitLogs, t)
+      return (
+        <div key={h.id} class="metric-row">
+          <div class="row between">
+            <span>{h.name}</span>
+            <span class="small faint">
+              {st.daysSince}d since last · best {st.bestRun}d
+            </span>
+          </div>
+          <div class="progress" style="margin:8px 0 4px">
+            <i style={`width:${Math.round(st.milestone.pct * 100)}%`} />
+          </div>
+        </div>
+      )
+    }
+    const c = consistencyScore(h, habitLogs, days)
+    const st = buildStreaks(h, habitLogs, t)
+    const cue = missedYesterdayCue(h, habitLogs, t)
     return (
-      <div class="metric-row">
+      <div key={h.id} class="metric-row">
         <div class="row between">
-          <span>{m.name}</span>
+          <span>{h.name}</span>
           <span class="small faint">
-            {c.hit}/{c.n} days{st > 1 ? ` · ${st} in a row` : ''}
+            {c.pct}%{st.current > 1 ? ` · ${st.current}d streak` : ''}
           </span>
         </div>
         <div class="progress" style="margin:8px 0 4px">
-          <i style={`width:${c.pct * 100}%`} />
+          <i style={`width:${c.pct}%`} />
         </div>
-        {c.lastTwoMissed && <div class="small" style="color:var(--peach)">Missed yesterday. Never miss twice: a tiny version today counts.</div>}
+        {cue && <div class="small" style="color:var(--peach)">Missed yesterday. A tiny step today keeps the rhythm going.</div>}
       </div>
     )
   }

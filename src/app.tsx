@@ -33,7 +33,8 @@ import { WeeklyReview } from './views/Review'
 import { AreaView } from './views/Area'
 import { People, GlobalPersonSheet } from './views/People'
 import { Capture } from './views/Capture'
-import { Health, HabitsDashboard } from './views/Health'
+import { Health } from './views/Health'
+import { Habits } from './views/Habits'
 import { Education } from './views/Education'
 import { Help } from './views/Help'
 import { usePrefs, applyTheme, applyLogo } from './lib/prefs'
@@ -574,7 +575,7 @@ export function App() {
         view = <DailyLog day={sub || today()} />
         break
       case 'habits':
-        view = <HabitsDashboard />
+        view = <Habits />
         break
       case 'journal':
         view = <Journal />

@@ -24,6 +24,8 @@ export type RowTable =
   | 'ring_days'
   | 'feedback'
   | 'file_redundancies'
+  | 'habits'
+  | 'habit_logs'
 
 type Row = { id: string | number } & Record<string, unknown>
 const cache = new Map<RowTable, Row[]>()
@@ -46,6 +48,8 @@ const ORDER: Record<RowTable, [string, boolean]> = {
   ring_days: ['day', false],
   feedback: ['created_at', false],
   file_redundancies: ['logged_at', false],
+  habits: ['sort', true],
+  habit_logs: ['day', false],
 }
 
 const DATE_FIELDS = ['day', 'expires_on', 'done_on', 'started_on', 'finished_on', 'starts_on', 'ends_on', 'deadline', 'decision_on', 'acquired_on']

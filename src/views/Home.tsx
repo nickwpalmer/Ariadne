@@ -18,6 +18,7 @@ import {
 import { eventDay } from '../lib/cal'
 import { nextCommuteAlert } from '../lib/commute'
 import { assessReadiness } from '../lib/readiness'
+import { normalizeHabit, normalizeHabitLog, summarizeHabits } from '../lib/habits'
 import { usePrefs, phaseNow, calRole } from '../lib/prefs'
 import { Icon } from '../ui/icons'
 import { Sheet, ThemeToggle, haptic } from '../ui/kit'
@@ -113,6 +114,23 @@ function SleepPill() {
   )
 }
 
+function HabitsPill() {
+  const rawHabits = useRows<Record<string, unknown>>('habits')
+  const rawLogs = useRows<Record<string, unknown>>('habit_logs')
+  if (!rawHabits?.length) return null
+  const habits = rawHabits.map(normalizeHabit)
+  const logs = (rawLogs ?? []).map(normalizeHabitLog)
+  const sum = summarizeHabits(habits, logs, today())
+  if (!sum.buildDueToday) return null
+  const label = `${sum.buildDoneToday}/${sum.buildDueToday}`
+  return (
+    <a class="home-v52-habits" href="#/habits" aria-label={`Habits today: ${sum.buildDoneToday} of ${sum.buildDueToday}`}>
+      <Icon name="flame" size={13} />
+      <span>{label}</span>
+    </a>
+  )
+}
+
 function RitualStrip() {
   const prefs = usePrefs()
   const checkins = useStore((s) => s.checkins)
@@ -196,6 +214,7 @@ const HUB_ROOMS: { r: string; label: string; icon: string; badge?: 'tasks' | 'at
   { r: 'log', label: 'Daily log', icon: 'sliders' },
   { r: 'journal', label: 'Journal', icon: 'book' },
   { r: 'health', label: 'Health', icon: 'heart' },
+  { r: 'habits', label: 'Habits', icon: 'flame' },
   { r: 'school', label: 'Education', icon: 'school' },
   { r: 'goals', label: 'Goals', icon: 'target' },
   { r: 'review', label: 'Review', icon: 'review' },
@@ -433,6 +452,7 @@ export function Home() {
           <h1>{greet}</h1>
         </div>
         <div class="home-v52-tools">
+          <HabitsPill />
           <SleepPill />
           <button
             type="button"

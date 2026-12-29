@@ -2,6 +2,7 @@ import { dailySeries } from './metrics'
 import { dayKey } from './dates'
 import { CONTEXT_TAGS, parseTags } from './daily'
 import type { CalEvent, Log, Metric, Task } from './types'
+import type { Habit, HabitLog } from './habits'
 import type { RingDay, RingVals } from '../views/Ring'
 
 export type InsightFinding = {
@@ -114,6 +115,8 @@ export function computeInsights({
   days,
   tasks = [],
   events = [],
+  habits = [],
+  habitLogs = [],
 }: {
   metrics: Metric[]
   logs: Log[]
@@ -121,6 +124,8 @@ export function computeInsights({
   days: string[]
   tasks?: Task[]
   events?: CalEvent[]
+  habits?: Habit[]
+  habitLogs?: HabitLog[]
 }): InsightFinding[] {
   const findings: InsightFinding[] = []
   const byDayRing = new Map(ringDays.map((r) => [r.day, ringVals(r)]))
@@ -328,6 +333,15 @@ export function computeInsights({
   compareHabit('ex-energy', 'flame', 'var(--orange)', exercise, energy, 'workout', 'energy')
   compareHabit('med-anx', 'brain', 'var(--lilac)', meditation, tension, 'meditation', 'tension')
   compareHabit('study-focus', 'school', 'var(--lilac)', study, focus, 'study', 'focus')
+
+  // ---- Standalone Habits (#/habits) ----
+  const activeBuild = habits.filter((h) => h.status === 'active' && h.mode === 'build')
+  if (activeBuild.length && habitLogs.length) {
+    const buildIds = new Set(activeBuild.map((h) => h.id))
+    const doneByDay = new Set(habitLogs.filter((l) => l.status === 'done' && buildIds.has(l.habit_id)).map((l) => l.day))
+    const anyHabitSeries = days.map((d) => (doneByDay.has(d) ? 1 : 0))
+    compareHabit('habits-mood', 'flame', 'var(--gold)', anyHabitSeries, mood, 'habit', 'mood')
+  }
 
   // ---- HRV ----
   const hrvMood = pearsonR(hrv, mood)

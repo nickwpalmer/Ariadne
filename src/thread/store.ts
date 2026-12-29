@@ -25,7 +25,7 @@ export function roleForRoute(base: string, sub?: string): ThreadDescriptor {
   if (base === 'atlas' || (base === 'records' && sub === 'atlas')) {
     return { role: 'atlas', key: 'atlas:root', atlasPath: ['root'] }
   }
-  if (base === 'log' || base === 'journal' || base === 'review' || base === 'checkin') {
+  if (base === 'log' || base === 'journal' || base === 'review' || base === 'checkin' || base === 'habits') {
     return { role: 'spine', key: `spine:${base}` }
   }
   if (base === 'calendar' || base === 'school' || base === 'goals' || base === 'area') {
@@ -146,3 +146,18 @@ export function subscribePlaygroundTap(fn: (x: number, y: number) => void): () =
 export function emitPlaygroundTap(x: number, y: number): void {
   for (const fn of tapListeners) fn(x, y)
 }
+
+const shimmerListeners = new Set<(strength: number) => void>()
+
+export function subscribeThreadShimmer(fn: (strength: number) => void): () => void {
+  shimmerListeners.add(fn)
+  return () => {
+    shimmerListeners.delete(fn)
+  }
+}
+
+/** Trigger a gentle satin-champagne shimmer along the Thread (completions & milestones). */
+export function emitThreadShimmer(strength = 1): void {
+  for (const fn of shimmerListeners) fn(strength)
+}
+

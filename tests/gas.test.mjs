@@ -911,3 +911,12 @@ test('GAS: listDriveFolder_ uses 2 batched Drive.Files.list calls without N+1 co
   folderRegistry.set('d-outside', outsideFolder)
   assert.throws(() => env.ctx.listDriveFolder_('d-outside', null), /outside the Ariadne archive/i)
 })
+
+test('gas: Habits and Habit_Logs tables are registered in TABLE_SHEETS and DEFAULT_SHEET_HEADERS', () => {
+  assert.match(GAS_SOURCE, /habits:\s*'Habits'/)
+  assert.match(GAS_SOURCE, /habit_logs:\s*'Habit_Logs'/)
+  assert.match(GAS_SOURCE, /Habits:\s*\['id',\s*'name',\s*'mode'/)
+  assert.match(GAS_SOURCE, /Habit_Logs:\s*\['id',\s*'habit_id',\s*'day',\s*'status'/)
+  assert.match(GAS_SOURCE, /'days_of_week',\s*'milestones'/)
+})
+

@@ -95,7 +95,9 @@ const TABLE_SHEETS = {
   ring_days: 'Ring_Days',
   logs: 'Logs',
   feedback: 'Feedback',
-  file_redundancies: 'File_Redundancies'
+  file_redundancies: 'File_Redundancies',
+  habits: 'Habits',
+  habit_logs: 'Habit_Logs'
 };
 
 const DEFAULT_SHEET_HEADERS = {
@@ -122,10 +124,12 @@ const DEFAULT_SHEET_HEADERS = {
   Ring_Days: ['id', 'day', 'source', 'vals', 'fetched_at'],
   Logs: ['id', 'metric_id', 'value_num', 'value_text', 'occurred_at', 'note', 'source', 'external_id'],
   Feedback: ['id', 'status', 'kind', 'route', 'context', 'message', 'resolution', 'created_at', 'updated_at'],
-  File_Redundancies: ['id', 'logged_at', 'source_location', 'source_name', 'source_url', 'copy_location', 'copy_name', 'copy_url', 'category', 'status', 'notes']
+  File_Redundancies: ['id', 'logged_at', 'source_location', 'source_name', 'source_url', 'copy_location', 'copy_name', 'copy_url', 'category', 'status', 'notes'],
+  Habits: ['id', 'name', 'mode', 'area_id', 'cadence', 'target_per_week', 'days_of_week', 'tiny_version', 'milestones', 'status', 'sort', 'notes', 'created_at', 'updated_at'],
+  Habit_Logs: ['id', 'habit_id', 'day', 'status', 'value', 'trigger_tag', 'note', 'occurred_at', 'created_at']
 };
 
-const JSON_COLS = new Set(['settings', 'tags', 'top_three', 'gratitude', 'data', 'vals', 'meta', 'context']);
+const JSON_COLS = new Set(['settings', 'tags', 'top_three', 'gratitude', 'data', 'vals', 'meta', 'context', 'days_of_week', 'milestones']);
 const DATE_ONLY_COLS = new Set([
   'due_date', 'scheduled_for', 'day', 'target_date', 'birthday',
   'last_contact', 'expires_on', 'done_on', 'started_on', 'finished_on',
@@ -134,7 +138,7 @@ const DATE_ONLY_COLS = new Set([
 const TIME_ONLY_COLS = new Set(['due_time']);
 const TEXT_FORMAT_COLS = new Set([
   'id', 'area_id', 'goal_id', 'parent_id', 'asset_id', 'metric_id',
-  'school_id', 'external_id', 'due_date', 'due_time', 'scheduled_for',
+  'habit_id', 'school_id', 'external_id', 'due_date', 'due_time', 'scheduled_for',
   'day', 'target_date', 'birthday', 'last_contact', 'expires_on',
   'done_on', 'started_on', 'finished_on', 'acquired_on', 'starts_on',
   'ends_on', 'deadline', 'decision_on', 'started', 'ended', 'phone',
