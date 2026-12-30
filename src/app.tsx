@@ -1,6 +1,6 @@
 import { Component, type ComponentChildren } from 'preact'
 import { lazy, Suspense } from 'preact/compat'
-import { useEffect, useState } from 'preact/hooks'
+import { useEffect, useRef, useState } from 'preact/hooks'
 import { hydrateFromCache } from './lib/db'
 import { installQueueFlush } from './lib/queue'
 import { QueuePill } from './ui/kit'
@@ -25,9 +25,18 @@ import { MOVED, reviewHub, recordsHub } from './lib/hubs'
 import { track, setTabs, tabTap, onTabReset, installEdgeSwipe } from './lib/nav'
 import { installHaptics } from './lib/haptics'
 import { ThreadCanvas } from './thread/ThreadCanvas'
-import { getThreadSnapshot, roleForRoute, setThreadBase, setThreadPaused } from './thread/store'
+import {
+  getThreadSnapshot,
+  roleForRoute,
+  setThreadBase,
+  setThreadMenuEngaged,
+  setThreadMenuFocusY,
+  setThreadPaused,
+  subscribeThread,
+} from './thread/store'
 
 // Route-level code splitting keeps Home and core shell fast on iPhone cold boot.
+const MenuView = lazy(() => import('./views/MenuView').then((m) => ({ default: m.MenuView })))
 const DailyLog = lazy(() => import('./views/DailyLog').then((m) => ({ default: m.DailyLog })))
 const Journal = lazy(() => import('./views/Journal').then((m) => ({ default: m.Journal })))
 const Insights = lazy(() => import('./views/Insights').then((m) => ({ default: m.Insights })))
@@ -88,11 +97,11 @@ function PullToSync() {
         return
       }
       const target = e.target as HTMLElement | null
-      if (target?.closest('.thread-playground, .atlas-v5, .cmd-scrim, .sheet, .fan-back')) {
+      if (target?.closest('.thread-playground, .atlas-v5, .cmd-scrim, .sheet, .fan-back, .menu-view')) {
         y0 = null
         return
       }
-      y0 = window.scrollY <= 0 && !document.querySelector('.sheet, .fan-back, .cmd-scrim, .thread-playground') ? e.touches[0].clientY : null
+      y0 = window.scrollY <= 0 && !document.querySelector('.sheet, .fan-back, .cmd-scrim, .thread-playground, .menu-view') ? e.touches[0].clientY : null
       x0 = e.touches[0].clientX
       d = 0
     }
@@ -271,20 +280,13 @@ export const tabPicks = (t: string[]) => {
   return valid.length === 3 ? valid : ['tasks', 'atlas', 'journal']
 }
 
-const TASKS_SUB: [string, string][] = [
-  ['today', 'Today'],
-  ['inbox', 'Inbox'],
-  ['upcoming', 'Upcoming'],
-  ['waiting', 'Waiting'],
-  ['someday', 'Someday'],
-  ['done', 'Done'],
-]
-
-function Sidebar({ base, route }: { base: string; route: string }) {
+function Sidebar({ base }: { base: string }) {
   const inbox = useStore((s) => s.tasks.filter((t) => t.status === 'inbox').length)
   const driveInbox = useStore((s) => s.drive?.inbox_count ?? 0)
   const synced = useStore((s) => s.synced_at)
   const syncing = useStore((s) => !!s.sync && s.sync.some((i) => i.state === 'wait'))
+  const hoverTimer = useRef<number | null>(null)
+  const [engaged, setEngaged] = useState(() => getThreadSnapshot().menuEngaged)
   const [mini, setMini] = useState(() => {
     try {
       const saved = localStorage.getItem('life-side-mini')
@@ -295,6 +297,7 @@ function Sidebar({ base, route }: { base: string; route: string }) {
       return false
     }
   })
+
   useEffect(() => {
     document.documentElement.classList.toggle('side-mini', mini)
     try {
@@ -304,8 +307,41 @@ function Sidebar({ base, route }: { base: string; route: string }) {
     }
   }, [mini])
 
-  const tasksThread = base === 'tasks' || base === 'inbox'
-  const activeTaskView = base === 'inbox' ? 'inbox' : new URLSearchParams(route.split('?')[1] || '').get('view') || 'today'
+  useEffect(() => {
+    const unsub = subscribeThread(() => setEngaged(getThreadSnapshot().menuEngaged))
+    return () => {
+      unsub()
+      if (hoverTimer.current != null) window.clearTimeout(hoverTimer.current)
+    }
+  }, [])
+
+  const clearHover = () => {
+    if (hoverTimer.current != null) {
+      window.clearTimeout(hoverTimer.current)
+      hoverTimer.current = null
+    }
+  }
+
+  const disengage = () => {
+    clearHover()
+    setThreadMenuEngaged(false)
+    setThreadMenuFocusY(null)
+  }
+
+  const handleRailEnter = (e: PointerEvent) => {
+    if (e.pointerType === 'touch' || mini || base === 'menu' || window.innerWidth < 700 || window.innerHeight < 500) return
+    clearHover()
+    hoverTimer.current = window.setTimeout(() => {
+      hoverTimer.current = null
+      setThreadMenuEngaged(true)
+    }, 180)
+  }
+
+  const focusItem = (el: EventTarget | null) => {
+    if (!(el instanceof HTMLElement)) return
+    const r = el.getBoundingClientRect()
+    if (r.height > 8) setThreadMenuFocusY(r.top + r.height * 0.5)
+  }
 
   const a = (n: NavItem) => (
     <a
@@ -315,6 +351,9 @@ function Sidebar({ base, route }: { base: string; route: string }) {
       title={mini ? n.label : undefined}
       aria-label={n.label}
       aria-current={base === n.r ? 'page' : undefined}
+      onPointerEnter={(e) => focusItem(e.currentTarget)}
+      onFocus={(e) => focusItem(e.currentTarget)}
+      onClick={disengage}
     >
       <span class="s-ico">
         <Icon name={n.icon} size={19} />
@@ -335,25 +374,32 @@ function Sidebar({ base, route }: { base: string; route: string }) {
     </>
   )
   return (
-    <aside class={`side ${tasksThread ? 'thread-active' : ''}`} aria-label="Main">
-      <div class="brand-row" style="gap:8px;padding:0 0 10px">
+    <aside
+      class={`side ${engaged || base === 'menu' ? 'menu-engaged' : ''}`}
+      aria-label="Main"
+      onPointerEnter={handleRailEnter}
+      onPointerLeave={disengage}
+    >
+      <div class="brand-row side-a-row" style="gap:8px;padding:0 0 8px">
         <a
+          id={base !== 'menu' ? 'ariadne-menu-a-slot' : undefined}
           href="#/home"
-          class={`home-medallion ${base === 'home' ? 'on' : ''}`}
+          class={`side-sig-a ${base === 'home' ? 'on' : ''}`}
           aria-label={base === 'home' ? 'Home' : 'Return home'}
           aria-current={base === 'home' ? 'page' : undefined}
           title={mini ? 'Home' : undefined}
+          onClick={disengage}
         >
-          <span class="hm-ring">
-            <Icon name="ariadneA" size={18} stroke={2.4} />
-          </span>
-          <span class="s-txt hm-copy">
-            <b>Home</b>
+          <span class="side-sig-mark" aria-hidden="true">
+            <Icon name="ariadneA" size={mini ? 24 : 38} stroke={2.4} />
           </span>
         </a>
         <button
           class="icon-btn sm side-toggle"
-          onClick={() => setMini(!mini)}
+          onClick={() => {
+            disengage()
+            setMini(!mini)
+          }}
           aria-label={mini ? 'Show the sidebar' : 'Hide the sidebar'}
           title={mini ? 'Show the sidebar' : 'Hide the sidebar'}
         >
@@ -361,13 +407,30 @@ function Sidebar({ base, route }: { base: string; route: string }) {
         </button>
       </div>
       <div class="brand-row" style="gap:8px;padding:0 0 10px">
-        <button class="btn primary new grow" style="margin:0" onClick={() => setState({ capture: true })} title="Capture (N)">
+        <button
+          class="btn primary new grow"
+          style="margin:0"
+          onClick={() => {
+            disengage()
+            setState({ capture: true })
+          }}
+          title="Capture (N)"
+        >
           <Icon name="plus" size={18} />
           <span class="s-txt">Capture</span>
           <span class="s-txt kbd">N</span>
         </button>
       </div>
-      <button type="button" class="s-item" onClick={() => setState({ searchOpen: true })} title="Search (⌘K)" style="margin-bottom:6px">
+      <button
+        type="button"
+        class="s-item"
+        onClick={() => {
+          disengage()
+          setState({ searchOpen: true })
+        }}
+        title="Search (⌘K)"
+        style="margin-bottom:6px"
+      >
         <span class="s-ico">
           <Icon name="search" size={18} />
         </span>
@@ -376,23 +439,6 @@ function Sidebar({ base, route }: { base: string; route: string }) {
       </button>
       <nav class="s-nav">
         {group('main')}
-        {tasksThread && (
-          <div class="side-subfilters" aria-label="Task views">
-            {TASKS_SUB.map(([k, label]) => (
-              <button
-                key={k}
-                type="button"
-                class={activeTaskView === k ? 'on' : ''}
-                onClick={() => {
-                  location.hash = `#/tasks?view=${k}`
-                }}
-              >
-                <span>{label}</span>
-                {k === 'inbox' && inbox > 0 && <span class="cnt">{inbox}</span>}
-              </button>
-            ))}
-          </div>
-        )}
         {group('life', 'Areas')}
         {group('plan', 'Plan and look back')}
         {group('ref', 'Reference')}
@@ -444,9 +490,9 @@ function TabBar({ base }: { base: string }) {
           {((n.r === 'tasks' && inbox) || (n.r === 'atlas' && driveInbox > 0)) && <i class="nb" />}
         </a>
       ))}
-      <a href="#/more" class={!onTab ? 'on' : ''} aria-label="More" onClick={(e) => tabTap('more', e)}>
+      <a href="#/menu" class={!onTab || base === 'menu' ? 'on' : ''} aria-label="Menu" onClick={(e) => tabTap('menu', e)}>
         <Icon name="grid" size={20} />
-        <span>More</span>
+        <span>Menu</span>
       </a>
     </nav>
   )
@@ -511,6 +557,7 @@ export function App() {
 
   useEffect(() => {
     if (!connected || !loaded) return
+    setThreadMenuEngaged(false)
     const next = roleForRoute(base, sub)
     if (next.role === 'atlas' && getThreadSnapshot().base.role === 'atlas') return
     setThreadBase(next)
@@ -598,6 +645,9 @@ export function App() {
     )
   else
     switch (base) {
+      case 'menu':
+        view = <MenuView />
+        break
       case 'tasks':
         view = <Tasks areaKey={sub} initial={initialTaskView} />
         break
@@ -672,6 +722,7 @@ export function App() {
     }
 
   const isHome = !base || base === 'home'
+  const isMenu = base === 'menu'
   const isEditorial = ['log', 'journal', 'habits', 'notes', 'settings'].includes(base)
   return (
     <>
@@ -692,8 +743,8 @@ export function App() {
       <QueuePill />
       <FloatingStudyTimer />
       <div class="shell">
-        <Sidebar base={base} route={route} />
-        <main id="main-content" class={`app ${isHome ? 'is-home' : ''} ${isEditorial ? 'is-editorial' : ''}`.trim()} tabIndex={-1}>
+        <Sidebar base={base} />
+        <main id="main-content" class={`app ${isHome ? 'is-home' : ''} ${isMenu ? 'is-menu' : ''} ${isEditorial ? 'is-editorial' : ''}`.trim()} tabIndex={-1}>
           <ErrorBoundary key={`${path}#${resetN}`}>
             <div class="view">
               <Suspense
@@ -711,9 +762,9 @@ export function App() {
           </ErrorBoundary>
         </main>
       </div>
-      {base !== 'checkin' && !isHome && <Fab />}
-      <FeedbackBubble hidden={base === 'checkin' || isHome} />
-      <TabBar base={base} />
+      {base !== 'checkin' && !isHome && !isMenu && <Fab />}
+      <FeedbackBubble hidden={base === 'checkin' || isHome || isMenu} />
+      {!isHome && <TabBar base={base} />}
       <Capture />
       <FeelSheet />
       <GlobalPersonSheet />

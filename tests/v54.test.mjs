@@ -300,7 +300,7 @@ test('v54 poses: makeFramePose tolerates mock modal elements without classList',
     }
     const pose = posesMod.makeFramePose(1280, 800, false, 248, bareModal, 'Search')
     assert.equal(pose.role, 'frame')
-    assert.equal(pose.pts.length, 112)
+    assert.equal(pose.pts.length, posesMod.RESAMPLE_COUNT)
     for (const p of pose.pts) {
       assert.ok(Number.isFinite(p.x) && Number.isFinite(p.y) && Number.isFinite(p.layer))
     }

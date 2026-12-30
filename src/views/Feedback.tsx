@@ -6,6 +6,7 @@ import { dayKey, fmtShort } from '../lib/dates'
 import type { FeedbackItem } from '../lib/types'
 import { Icon } from '../ui/icons'
 import { Sheet, haptic } from '../ui/kit'
+import { beginThreadLoading, endThreadLoading } from '../thread/store'
 
 registerDemo('feedback', () => [
   {
@@ -138,7 +139,9 @@ export function FeedbackSheet() {
     e.preventDefault()
     if (!msg.trim() || busy) return
     setBusy(true)
+    beginThreadLoading()
     const now = new Date().toISOString()
+    let ok = false
     try {
       await addRow('feedback', {
         status: 'open',
@@ -150,6 +153,8 @@ export function FeedbackSheet() {
         created_at: now,
         updated_at: now,
       })
+      if (isDemo) await new Promise((r) => setTimeout(r, 420))
+      ok = true
       haptic()
       toast(isDemo ? 'Feedback queued (demo)' : 'Feedback saved')
       setMsg('')
@@ -157,6 +162,7 @@ export function FeedbackSheet() {
     } catch {
       /* toast shown */
     } finally {
+      endThreadLoading(ok)
       setBusy(false)
     }
   }
@@ -173,7 +179,7 @@ export function FeedbackSheet() {
         : allRows
 
   return (
-    <Sheet open={open} onClose={close} title="Suggest a change">
+    <Sheet open={open} onClose={close} title="Suggest a change" threadFlourish>
       <div class="row wrap" style="gap:6px;margin-bottom:12px">
         <span class="pill" style="--c:var(--lilac)">
           Page: {route}

@@ -15,13 +15,20 @@ import {
   uploadDriveFile,
   type DriveFolderListing,
 } from '../lib/drive'
-import { relTime } from '../lib/dates'
+import { relTime, today } from '../lib/dates'
+import { useRows } from '../lib/rows'
 import { toast, useStore } from '../lib/store'
 import type { DriveFileItem, DriveFolderNode, DriveTreePayload } from '../lib/types'
 import { Icon } from '../ui/icons'
 import { PageHead, Sheet, Spinner, haptic, type Hub } from '../ui/kit'
 import { RecordEditor, type Rec } from './Records'
-import { refreshThreadAnchors, setThreadBase } from '../thread/store'
+import { selectDefaultTerm, type Course } from './education/types'
+import {
+  refreshThreadAnchors,
+  requestAtlasIntro,
+  setThreadBase,
+  subscribeAtlasCamera,
+} from '../thread/store'
 
 function kindBadge(kind: DriveFileItem['kind']): { label: string; color: string; icon: string } {
   switch (kind) {
@@ -615,6 +622,7 @@ function buildColumnData(
   root: MiniFolder,
   selectedIds: string[],
   folderCache: Record<string, DriveFolderListing>,
+  expandedLeafId: string | null,
 ): { trail: MiniFolder[]; columns: { depth: number; label: string; items: MiniFolder[]; activeId: string | null }[] } {
   const trail: MiniFolder[] = [root]
   const columns: { depth: number; label: string; items: MiniFolder[]; activeId: string | null }[] = []
@@ -645,6 +653,9 @@ function buildColumnData(
     trail.push(match)
     curParent = match
 
+    const isLast = i === selectedIds.length - 1
+    if (isLast && match.id !== expandedLeafId) continue
+
     const leafCached = folderCache[match.id]?.folders?.map((f) => ({
       id: f.id,
       name: f.name,
@@ -667,29 +678,102 @@ function buildColumnData(
   return { trail, columns }
 }
 
-function defaultSelectedIds(payload: DriveTreePayload | null): string[] {
-  if (!payload) return []
-  const recs = payload.tree.children.find((c) => c.name === 'Records')
+/**
+ * Dynamically resolve the active academic semester folder under Records / Education
+ * without hardcoding personal institution or semester names.
+ */
+export function findActiveSemesterPath(
+  payload: DriveTreePayload | null,
+  preferredTerm?: string | null,
+  todayStr?: string,
+): { ids: string[]; termNodeId: string | null } {
+  if (!payload) return { ids: [], termNodeId: null }
+  const root = payload.tree
+  const recs = root.children.find((c) => c.name === 'Records')
   const edu = recs?.children.find((c) => c.name === 'Education')
-  if (recs && edu) return [payload.tree.id, recs.id, edu.id]
-  if (recs) return [payload.tree.id, recs.id]
-  return [payload.tree.id]
+  if (!recs || !edu) {
+    return recs ? { ids: [root.id, recs.id], termNodeId: null } : { ids: [root.id], termNodeId: null }
+  }
+
+  const candidates: { node: DriveFolderNode; path: string[]; depth: number }[] = []
+  const walk = (n: DriveFolderNode, trail: string[], depth: number) => {
+    for (const ch of n.children ?? []) {
+      const next = [...trail, ch.id]
+      candidates.push({ node: ch, path: next, depth })
+      walk(ch, next, depth + 1)
+    }
+  }
+  walk(edu, [root.id, recs.id, edu.id], 1)
+
+  const pref = (preferredTerm ?? '').trim().toLowerCase()
+  if (pref) {
+    const exact = candidates.find((c) => c.node.name.trim().toLowerCase() === pref)
+    if (exact) return { ids: exact.path, termNodeId: exact.node.id }
+    const sub = candidates.find((c) => c.node.name.toLowerCase().includes(pref) || pref.includes(c.node.name.toLowerCase()))
+    if (sub && sub.node.name.length >= 4) return { ids: sub.path, termNodeId: sub.node.id }
+    const prefTokens = pref.match(/(winter|spring|summer|fall|20\d{2})/g) ?? []
+    if (prefTokens.length >= 2) {
+      const tokMatch = candidates.find((c) => {
+        const lower = c.node.name.toLowerCase()
+        return prefTokens.every((t) => lower.includes(t))
+      })
+      if (tokMatch) return { ids: tokMatch.path, termNodeId: tokMatch.node.id }
+    }
+  }
+
+  // Seasonal heuristic from todayStr (YYYY-MM-DD)
+  const dateParts = (todayStr ?? '').match(/^(\d{4})-(\d{2})/)
+  const yr = dateParts ? Number(dateParts[1]) : new Date().getFullYear()
+  const mo = dateParts ? Number(dateParts[2]) : new Date().getMonth() + 1
+  const season = mo <= 4 || mo === 12 ? 'winter' : mo <= 8 ? 'summer' : 'fall'
+  const altSeason = mo <= 4 ? 'spring' : mo === 12 ? 'fall' : season
+  const targetYear = mo === 12 ? yr + 1 : yr
+
+  const termRe = /\b(winter|spring|summer|fall|semester|term)\b/i
+  const scored = candidates
+    .filter((c) => termRe.test(c.node.name))
+    .map((c) => {
+      const lower = c.node.name.toLowerCase()
+      const ym = lower.match(/\b(20\d{2})\b/)
+      const nodeYear = ym ? Number(ym[1]) : 0
+      let score = 0
+      if (lower.includes(season)) score += 30
+      else if (lower.includes(altSeason)) score += 20
+      if (nodeYear === targetYear) score += 25
+      else if (nodeYear === yr) score += 15
+      else if (nodeYear > 2000) score += Math.min(12, nodeYear - 2020)
+      if (/\bsemester|term\b/i.test(lower)) score += 6
+      return { c, score, nodeYear }
+    })
+    .sort((a, b) => b.score - a.score || b.nodeYear - a.nodeYear || a.c.depth - b.c.depth)
+
+  if (scored.length > 0 && scored[0]!.score >= 6) {
+    return { ids: scored[0]!.c.path, termNodeId: scored[0]!.c.node.id }
+  }
+  return { ids: [root.id, recs.id, edu.id], termNodeId: null }
 }
 
 export function Atlas({ hub }: { hub?: Hub }) {
   const drive = useStore((s) => s.drive)
+  const configuredTerm = useStore((s) => {
+    const prefs = s.profile?.settings?.prefs as { wsu?: { currentTerm?: string } } | undefined
+    return prefs?.wsu?.currentTerm ?? null
+  })
+  const courses = useRows<Course>('courses') ?? []
+  const preferredTerm = useMemo(() => {
+    if (configuredTerm?.trim()) return configuredTerm.trim()
+    return selectDefaultTerm(courses, today())
+  }, [configuredTerm, courses])
+
   const initialTree = useMemo(() => peekDriveTree(), [])
+  const initialLanding = useMemo(() => findActiveSemesterPath(initialTree, preferredTerm, today()), [])
   const [data, setData] = useState<DriveTreePayload | null>(initialTree)
   const [loading, setLoading] = useState(!initialTree)
   const [err, setErr] = useState('')
-  const [selectedIds, setSelectedIds] = useState<string[]>(() => defaultSelectedIds(initialTree))
-  const [folderCache, setFolderCache] = useState<Record<string, DriveFolderListing>>(() => {
-    const ids = defaultSelectedIds(initialTree)
-    const leafId = ids[ids.length - 1]
-    if (!leafId) return {}
-    const cached = peekDriveFolder(leafId)
-    return cached ? { [leafId]: cached } : {}
-  })
+  const [selectedIds, setSelectedIds] = useState<string[]>(() => initialLanding.ids)
+  // Pause unexpanded on the active semester landing node until tapped (protects Atlas load speed).
+  const [expandedLeafId, setExpandedLeafId] = useState<string | null>(null)
+  const [folderCache, setFolderCache] = useState<Record<string, DriveFolderListing>>({})
   const [cacheEpoch, setCacheEpoch] = useState(0)
   const [leafBusy, setLeafBusy] = useState(false)
   const [leafErr, setLeafErr] = useState('')
@@ -707,10 +791,29 @@ export function Atlas({ hub }: { hub?: Hub }) {
   const [triageBusy, setTriageBusy] = useState<string | null>(null)
   const [recordDraft, setRecordDraft] = useState<Partial<Rec> | null>(null)
   const scrollerRef = useRef<HTMLDivElement>(null)
+  const worldRef = useRef<HTMLDivElement>(null)
   const scrollRafRef = useRef<number | null>(null)
+  const introPlayedRef = useRef(false)
+  const landedRef = useRef(initialLanding.ids.length > 0)
 
   useEffect(() => {
+    const unsubCam = subscribeAtlasCamera((camX, camY, phase) => {
+      const w = worldRef.current
+      if (!w) return
+      if (phase === 'done') {
+        w.style.transform = ''
+        w.style.opacity = '1'
+        refreshThreadAnchors()
+      } else if (phase === 'write') {
+        w.style.transform = `translate3d(${-camX}px, ${-camY}px, 0)`
+        w.style.opacity = '0'
+      } else {
+        w.style.transform = `translate3d(${-camX}px, ${-camY}px, 0)`
+        w.style.opacity = '1'
+      }
+    })
     return () => {
+      unsubCam()
       if (scrollRafRef.current != null) cancelAnimationFrame(scrollRafRef.current)
     }
   }, [])
@@ -736,10 +839,12 @@ export function Atlas({ hub }: { hub?: Hub }) {
           setFolderCache({})
           setCacheEpoch((n) => n + 1)
         }
-        setSelectedIds((prev) => {
-          if (prev.length > 0 && !force) return prev
-          return defaultSelectedIds(payload)
-        })
+        if (!landedRef.current || force) {
+          const landing = findActiveSemesterPath(payload, preferredTerm, today())
+          setSelectedIds(landing.ids)
+          setExpandedLeafId(null)
+          landedRef.current = true
+        }
       })
       .catch((e) => {
         const msg = (e as Error).message || 'Could not load Drive tree.'
@@ -753,17 +858,25 @@ export function Atlas({ hub }: { hub?: Hub }) {
     loadTree(false)
   }, [])
 
+  // Play Editorial Italic "Atlas" write-in -> pan camera flow once tree enters view.
+  useEffect(() => {
+    if (!data || introPlayedRef.current) return
+    introPlayedRef.current = true
+    requestAtlasIntro()
+  }, [data])
+
   const { trail, columns } = useMemo(() => {
     if (!miniRoot) return { trail: [] as MiniFolder[], columns: [] }
-    return buildColumnData(miniRoot, selectedIds, folderCache)
-  }, [miniRoot, selectedIds, folderCache])
+    return buildColumnData(miniRoot, selectedIds, folderCache, expandedLeafId)
+  }, [miniRoot, selectedIds, folderCache, expandedLeafId])
 
   const activeLeaf = trail[trail.length - 1] ?? null
+  const isLeafExpanded = !!activeLeaf && expandedLeafId === activeLeaf.id
   const activeLeafListing = activeLeaf ? folderCache[activeLeaf.id] ?? null : null
 
-  // SWR: hydrate files immediately from localStorage cache, then refresh in background
+  // SWR: ONLY fetch folder contents once the user explicitly expands the node (protects Atlas load speed).
   useEffect(() => {
-    if (!activeLeaf) return
+    if (!activeLeaf || !isLeafExpanded) return
     const mem = folderCache[activeLeaf.id]
     const stored = cacheEpoch === 0 ? (mem ?? peekDriveFolder(activeLeaf.id)) : mem
     if (stored && !mem) {
@@ -787,7 +900,7 @@ export function Atlas({ hub }: { hub?: Hub }) {
     return () => {
       alive = false
     }
-  }, [activeLeaf?.id, cacheEpoch])
+  }, [activeLeaf?.id, isLeafExpanded, cacheEpoch])
 
   // Drive the persistent living calligraphic gold Thread along the visible mind-map path!
   const visiblePathIds = useMemo(() => trail.slice(1).map((n) => n.id), [trail])
@@ -799,29 +912,43 @@ export function Atlas({ hub }: { hub?: Hub }) {
       atlasPath: visiblePathIds.length > 0 ? visiblePathIds : ['root'],
     })
     requestAnimationFrame(() => refreshThreadAnchors())
-  }, [visiblePathIds.join('>')])
+  }, [visiblePathIds.join('>'), expandedLeafId])
 
   // Auto-scroll rightmost column gently into view when drilling deeper
   useEffect(() => {
     const sc = scrollerRef.current
-    if (!sc) return
-    sc.scrollTo({ left: sc.scrollWidth, behavior: 'smooth' })
-  }, [selectedIds.length])
+    if (!sc || window.innerWidth < 700) return
+    const id = requestAnimationFrame(() => {
+      sc.scrollTo({ left: sc.scrollWidth, behavior: 'smooth' })
+    })
+    return () => cancelAnimationFrame(id)
+  }, [selectedIds.length, expandedLeafId])
 
   const allFolders = useMemo(() => (data ? flattenFolders(data.tree) : []), [data])
   const recordFolders = useMemo(() => allFolders.filter((f) => f.path.startsWith('Ariadne / Records')), [allFolders])
 
   const selectNodeAtDepth = (depthIdx: number, node: MiniFolder) => {
     haptic()
+    const isSameLeaf = activeLeaf?.id === node.id
+    if (isSameLeaf) {
+      setExpandedLeafId((cur) => (cur === node.id ? null : node.id))
+      return
+    }
     setSelectedIds((prev) => {
       const next = prev.slice(0, depthIdx)
       next.push(node.id)
       return next
     })
+    setExpandedLeafId(node.id)
   }
 
   const pan = (dir: -1 | 1) => {
     scrollerRef.current?.scrollBy({ left: dir * 240, behavior: 'smooth' })
+  }
+
+  const replayIntro = () => {
+    haptic()
+    requestAtlasIntro()
   }
 
   async function doSearch(e: Event) {
@@ -951,6 +1078,7 @@ export function Atlas({ hub }: { hub?: Hub }) {
           ))}
         </div>
         <div class="row" style="gap:6px;flex-shrink:0">
+          <button type="button" class="atlas-pan-btn" aria-label="Replay intro" title="Replay intro" onClick={replayIntro}>↻</button>
           <button type="button" class="atlas-pan-btn" aria-label="Pan left" onClick={() => pan(-1)}>‹</button>
           <button type="button" class="atlas-pan-btn" aria-label="Pan right" onClick={() => pan(1)}>›</button>
         </div>
@@ -1002,7 +1130,7 @@ export function Atlas({ hub }: { hub?: Hub }) {
         </section>
       )}
 
-      {/* Progressive Horizontal Mind Map (Desktop AND iPhone) */}
+      {/* Progressive Mind Map: horizontal on Desktop/iPad, vertical on iPhone */}
       {loading && !data ? (
         <div class="card center" style="padding:48px 16px"><Spinner /></div>
       ) : err && !data ? (
@@ -1011,81 +1139,86 @@ export function Atlas({ hub }: { hub?: Hub }) {
           <button type="button" class="btn primary sm" onClick={() => loadTree(true)}>Retry</button>
         </div>
       ) : data ? (
-        <div
-          ref={scrollerRef}
-          class="atlas-columns-scroll"
-          onScroll={handleColumnsScroll}
-        >
-          {columns.map((col) => (
-            <div key={`${col.depth}-${col.label}`} class="atlas-col">
-              <div class="atlas-col-label">{col.label}</div>
-              {col.items.map((item) => {
-                const active = col.activeId === item.id
-                return (
-                  <button
-                    key={item.id}
-                    type="button"
-                    data-atlas-node={item.id}
-                    class={`atlas-node ${active ? 'active' : ''}`}
-                    onClick={() => selectNodeAtDepth(col.depth, item)}
-                  >
-                    <span class="an-name">{item.name}</span>
-                    <span class="an-meta">{item.direct_files > 0 ? item.direct_files : '›'}</span>
-                  </button>
-                )
-              })}
-            </div>
-          ))}
-
-          {/* Rightmost live files panel for the currently selected folder */}
-          {activeLeaf && (
-            <div class="atlas-files-col" data-atlas-node={`files-${activeLeaf.id}`}>
-              <div class="row between" style="gap:6px">
-                <div style="min-width:0">
-                  <div class="atlas-col-label" style="padding:0">Files</div>
-                  <div class="small" style="font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">{activeLeaf.name}</div>
-                </div>
-                <button type="button" class="btn ghost sm" onClick={() => openLeafInspector()}>
-                  Manage
-                </button>
-              </div>
-              {leafBusy && !activeLeafListing ? (
-                <div class="center" style="padding:18px 0"><Spinner /></div>
-              ) : leafErr && !activeLeafListing ? (
-                <div style="display:grid;gap:8px;padding:6px 0">
-                  <p class="err tiny" style="margin:0">{leafErr}</p>
-                  <button type="button" class="btn sm" onClick={() => setCacheEpoch((n) => n + 1)}>
-                    Retry
-                  </button>
-                </div>
-              ) : activeLeafListing && activeLeafListing.files.length > 0 ? (
-                activeLeafListing.files.map((f) => {
-                  const k = kindBadge(f.kind)
+        <div ref={worldRef} id="atlas-world" class="atlas-world">
+          <div
+            ref={scrollerRef}
+            class="atlas-columns-scroll"
+            onScroll={handleColumnsScroll}
+          >
+            {columns.map((col) => (
+              <div key={`${col.depth}-${col.label}`} class="atlas-col">
+                <div class="atlas-col-label">{col.label}</div>
+                {col.items.map((item) => {
+                  const active = col.activeId === item.id
+                  const isPausedLanding = active && activeLeaf?.id === item.id && !isLeafExpanded
                   return (
-                    <div key={f.id} class="atlas-file-card">
-                      <div class="af-top">
-                        <Icon name={k.icon} size={14} />
-                        <span class="af-name" title={f.name}>{f.name}</span>
-                      </div>
-                      <div class="af-actions">
-                        <a href={f.url} target="_blank" rel="noopener noreferrer">Open</a>
-                        <button type="button" onClick={() => saveFileAsRecord(f)}>+ Record</button>
-                        <button type="button" onClick={() => openLeafInspector(f)}>Move</button>
-                      </div>
-                    </div>
+                    <button
+                      key={item.id}
+                      type="button"
+                      data-atlas-node={item.id}
+                      class={`atlas-node ${active ? 'active' : ''} ${isPausedLanding ? 'is-paused' : ''}`}
+                      onClick={() => selectNodeAtDepth(col.depth, item)}
+                    >
+                      <span class="an-name">{item.name}</span>
+                      <span class="an-meta">
+                        {isPausedLanding ? '▸' : active && expandedLeafId === item.id ? '▾' : item.direct_files > 0 ? item.direct_files : '›'}
+                      </span>
+                    </button>
                   )
-                })
-              ) : (
-                <p class="faint small" style="padding:4px 0">No direct files here.</p>
-              )}
-              <div class="row" style="gap:6px;margin-top:4px">
-                <button type="button" class="btn primary sm grow" onClick={() => openLeafInspector()}>
-                  + Upload / Doc
-                </button>
-                <a class="btn ghost sm" href={activeLeaf.url} target="_blank" rel="noopener noreferrer">Drive</a>
+                })}
               </div>
-            </div>
-          )}
+            ))}
+
+            {/* Rightmost live files panel (loaded only once expanded) */}
+            {activeLeaf && isLeafExpanded && (
+              <div class="atlas-files-col" data-atlas-node={`files-${activeLeaf.id}`}>
+                <div class="row between" style="gap:6px">
+                  <div style="min-width:0">
+                    <div class="atlas-col-label" style="padding:0">Files</div>
+                    <div class="small" style="font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">{activeLeaf.name}</div>
+                  </div>
+                  <button type="button" class="btn ghost sm" onClick={() => openLeafInspector()}>
+                    Manage
+                  </button>
+                </div>
+                {leafBusy && !activeLeafListing ? (
+                  <div class="center" style="padding:18px 0"><Spinner /></div>
+                ) : leafErr && !activeLeafListing ? (
+                  <div style="display:grid;gap:8px;padding:6px 0">
+                    <p class="err tiny" style="margin:0">{leafErr}</p>
+                    <button type="button" class="btn sm" onClick={() => setCacheEpoch((n) => n + 1)}>
+                      Retry
+                    </button>
+                  </div>
+                ) : activeLeafListing && activeLeafListing.files.length > 0 ? (
+                  activeLeafListing.files.map((f) => {
+                    const k = kindBadge(f.kind)
+                    return (
+                      <div key={f.id} class="atlas-file-card">
+                        <div class="af-top">
+                          <Icon name={k.icon} size={14} />
+                          <span class="af-name" title={f.name}>{f.name}</span>
+                        </div>
+                        <div class="af-actions">
+                          <a href={f.url} target="_blank" rel="noopener noreferrer">Open</a>
+                          <button type="button" onClick={() => saveFileAsRecord(f)}>+ Record</button>
+                          <button type="button" onClick={() => openLeafInspector(f)}>Move</button>
+                        </div>
+                      </div>
+                    )
+                  })
+                ) : (
+                  <p class="faint small" style="padding:4px 0">No direct files here.</p>
+                )}
+                <div class="row" style="gap:6px;margin-top:4px">
+                  <button type="button" class="btn primary sm grow" onClick={() => openLeafInspector()}>
+                    + Upload / Doc
+                  </button>
+                  <a class="btn ghost sm" href={activeLeaf.url} target="_blank" rel="noopener noreferrer">Drive</a>
+                </div>
+              </div>
+            )}
+          </div>
         </div>
       ) : null}
 

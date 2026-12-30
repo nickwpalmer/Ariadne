@@ -1,84 +1,19 @@
+import {
+  RESAMPLE_COUNT,
+  buildArc,
+  cubic2,
+  resample,
+  sampleArc,
+  sampleChain,
+  smoothEase,
+  viewportWidthScale,
+  type ArcTable,
+  type CtrlPt,
+  type Seg,
+} from './math'
 import type { PoseResult, ThreadPoint } from './types'
 
-type CtrlPt = { x: number; y: number; l?: number }
-type Seg = [CtrlPt, CtrlPt, CtrlPt, CtrlPt]
-
-export type ArcTable = {
-  pts: ThreadPoint[]
-  cum: number[]
-  total: number
-}
-
-export const RESAMPLE_COUNT = 112
-
-export function cubic2(p0: CtrlPt, p1: CtrlPt, p2: CtrlPt, p3: CtrlPt, t: number): ThreadPoint {
-  const mt = 1 - t
-  const a = mt * mt * mt
-  const b = 3 * mt * mt * t
-  const c = 3 * mt * t * t
-  const d = t * t * t
-  return {
-    x: a * p0.x + b * p1.x + c * p2.x + d * p3.x,
-    y: a * p0.y + b * p1.y + c * p2.y + d * p3.y,
-    layer: a * (p0.l || 0) + b * (p1.l || 0) + c * (p2.l || 0) + d * (p3.l || 0),
-  }
-}
-
-export function sampleChain(segs: Seg[], perSeg = 30): ThreadPoint[] {
-  const raw: ThreadPoint[] = []
-  for (let s = 0; s < segs.length; s++) {
-    const seg = segs[s]!
-    const start = s === 0 ? 0 : 1
-    for (let i = start; i <= perSeg; i++) {
-      raw.push(cubic2(seg[0], seg[1], seg[2], seg[3], i / perSeg))
-    }
-  }
-  return raw
-}
-
-export function buildArc(raw: ThreadPoint[]): ArcTable {
-  const cum = [0]
-  for (let i = 1; i < raw.length; i++) {
-    cum.push(cum[i - 1]! + Math.hypot(raw[i]!.x - raw[i - 1]!.x, raw[i]!.y - raw[i - 1]!.y))
-  }
-  return { pts: raw, cum, total: cum[cum.length - 1] || 1 }
-}
-
-export function sampleArc(tbl: ArcTable, dist: number): ThreadPoint {
-  const { pts, cum, total } = tbl
-  const d = Math.max(0, Math.min(total, dist))
-  let lo = 0
-  let hi = cum.length - 1
-  while (lo < hi - 1) {
-    const m = (lo + hi) >> 1
-    if (cum[m]! <= d) lo = m
-    else hi = m
-  }
-  const f = (d - cum[lo]!) / ((cum[hi]! - cum[lo]!) || 1)
-  const a = pts[lo]!
-  const b = pts[hi]!
-  return {
-    x: a.x + (b.x - a.x) * f,
-    y: a.y + (b.y - a.y) * f,
-    layer: a.layer + (b.layer - a.layer) * f,
-  }
-}
-
-export function resample(raw: ThreadPoint[], count = RESAMPLE_COUNT): { pts: ThreadPoint[]; len: number } {
-  const tbl = buildArc(raw)
-  const out: ThreadPoint[] = []
-  for (let i = 0; i < count; i++) {
-    out.push(sampleArc(tbl, (i / (count - 1)) * tbl.total))
-  }
-  return { pts: out, len: tbl.total }
-}
-
-/** Calm, smooth calligraphic travel ease (no bounce, no sudden ramp). */
-export function smoothEase(x: number): number {
-  const t = Math.max(0, Math.min(1, x))
-  const s = 0.5 - 0.5 * Math.cos(Math.PI * t)
-  return s * 0.78 + t * 0.22
-}
+export { RESAMPLE_COUNT, buildArc, cubic2, resample, sampleArc, sampleChain, smoothEase, type ArcTable }
 
 function getAppRect(W: number, H: number, isMobile: boolean, sideW: number) {
   if (typeof document !== 'undefined') {
@@ -93,254 +28,533 @@ function getAppRect(W: number, H: number, isMobile: boolean, sideW: number) {
   return { left, right: left + width, top: 0, width }
 }
 
-/** Stationary centered calligraphic "A" anchored to #ariadne-home-a-slot inside the 100dvh Home dashboard. */
+/**
+ * Refined Soft Crest Signature "A" (v9 Sign-Off):
+ * - G1-smooth collinear tangents across the top crest and lower-right teardrop loop into the crossbar.
+ * - Zero pinching or thickness jumps; clean layer ramp (0 -> 1) for crossing contact shading.
+ * - When `forMenuTail` is true, reverses direction to start at the left crossbar tip and end
+ *   flowing downward out of the lower-left leg into Menu View's vertical rail.
+ */
+export function generateSoftCrestRaw(cx: number, cy: number, s: number, forMenuTail = false): ThreadPoint[] {
+  const P = (x: number, y: number, l = 0): CtrlPt => ({ x: cx + x * s, y: cy + y * s, l })
+
+  const segs: Seg[] = [
+    // Leftward entry hook -> rising left leg (G1 continuous into upstroke)
+    [P(-0.90, 0.60, 0), P(-0.82, 0.88, 0), P(-0.60, 0.84, 0), P(-0.49, 0.44, 0)],
+    // Rising left leg -> refined rounded Soft Crest apex
+    [P(-0.49, 0.44, 0), P(-0.39, 0.08, 0), P(-0.18, -0.82, 0), P(0.06, -0.84, 0)],
+    // Apex -> descending right leg
+    [P(0.06, -0.84, 0), P(0.28, -0.86, 0), P(0.34, 0.06, 0), P(0.44, 0.56, 0)],
+    // Lower-right teardrop loop bottom (collinear tangent from right leg)
+    [P(0.44, 0.56, 0), P(0.49, 0.805, 0.18), P(0.76, 0.82, 0.58), P(0.81, 0.52, 0.88)],
+    // Outer right cheek curving gracefully into crossbar (collinear tangent from loop bottom)
+    [P(0.81, 0.52, 0.88), P(0.84, 0.34, 0.96), P(0.72, 0.10, 1), P(0.46, 0.13, 1)],
+    // Sweeping horizontal crossbar across both legs (layer 1 over layer 0)
+    [P(0.46, 0.13, 1), P(0.14, 0.17, 1), P(-0.28, 0.14, 1), P(-0.82, 0.18, 1)],
+  ]
+
+  if (!forMenuTail) {
+    return sampleChain(segs, 26)
+  }
+
+  // Menu variant: trace crossbar -> loop -> right leg -> apex -> left leg flowing downward cleanly
+  const menuSegs: Seg[] = [
+    [P(-0.82, 0.18, 1), P(-0.28, 0.14, 1), P(0.14, 0.17, 1), P(0.46, 0.13, 1)],
+    [P(0.46, 0.13, 1), P(0.72, 0.10, 1), P(0.84, 0.34, 0.96), P(0.81, 0.52, 0.88)],
+    [P(0.81, 0.52, 0.88), P(0.76, 0.82, 0.58), P(0.49, 0.805, 0.18), P(0.44, 0.56, 0)],
+    [P(0.44, 0.56, 0), P(0.34, 0.06, 0), P(0.28, -0.86, 0), P(0.06, -0.84, 0)],
+    [P(0.06, -0.84, 0), P(-0.18, -0.82, 0), P(-0.39, 0.08, 0), P(-0.49, 0.44, 0)],
+    // Continue gracefully down-left out of the lower-left leg (collinear entry into vertical menu rail)
+    [P(-0.49, 0.44, 0), P(-0.56, 0.72, 0), P(-0.66, 0.84, 0), P(-0.82, 0.90, 0)],
+  ]
+  return sampleChain(menuSegs, 22)
+}
+
+/** Stationary centered Soft Crest "A" anchored to #ariadne-home-a-slot inside the 100dvh Home dashboard. */
 export function makeHomeAPose(W: number, H: number, isMobile: boolean, sideW: number): PoseResult {
   const slot = typeof document !== 'undefined' ? document.getElementById('ariadne-home-a-slot') : null
   let cx = isMobile ? W * 0.5 : sideW + (W - sideW) * 0.5
-  let cy = H * 0.42
-  let s = isMobile ? 0.96 : 1.12
+  let cy = H * 0.43
+  let s = Math.min(W, H) * (isMobile ? 0.24 : 0.21)
 
   if (slot) {
     const r = slot.getBoundingClientRect()
     if (r.width > 40 && r.height > 40) {
       cx = r.left + r.width * 0.5
-      cy = r.top + r.height * 0.5
+      cy = r.top + r.height * 0.52
       s = isMobile
-        ? Math.max(0.52, Math.min(r.width / 210, r.height / 165, 1.24))
-        : Math.max(0.72, Math.min(r.width / 220, r.height / 172, 1.56))
+        ? Math.max(66, Math.min(r.width * 0.34, r.height * 0.42, 132))
+        : Math.max(82, Math.min(r.width * 0.28, r.height * 0.43, 158))
     }
   }
 
-  const segs: Seg[] = [
-    [
-      { x: cx - 80 * s, y: cy + 54 * s, l: 0 },
-      { x: cx - 48 * s, y: cy + 58 * s, l: 0 },
-      { x: cx - 30 * s, y: cy - 6 * s, l: 0 },
-      { x: cx - 3 * s, y: cy - 62 * s, l: 0 },
-    ],
-    [
-      { x: cx - 3 * s, y: cy - 62 * s, l: 0 },
-      { x: cx + 7 * s, y: cy - 66 * s, l: 0 },
-      { x: cx + 22 * s, y: cy - 2 * s, l: 0 },
-      { x: cx + 48 * s, y: cy + 54 * s, l: 0 },
-    ],
-    [
-      { x: cx + 48 * s, y: cy + 54 * s, l: 0 },
-      { x: cx + 78 * s, y: cy + 58 * s, l: 0.5 },
-      { x: cx + 82 * s, y: cy - 10 * s, l: 1 },
-      { x: cx + 46 * s, y: cy - 4 * s, l: 1 },
-    ],
-    [
-      { x: cx + 46 * s, y: cy - 4 * s, l: 1 },
-      { x: cx + 8 * s, y: cy + 12 * s, l: 1 },
-      { x: cx - 36 * s, y: cy - 14 * s, l: 1 },
-      { x: cx - 72 * s, y: cy + 12 * s, l: 1 },
-    ],
-  ]
-
-  const width = Math.round((isMobile ? 25 : 24) * Math.max(0.84, Math.min(1.24, s)))
+  const base = 24
+  const width = Math.round(base * viewportWidthScale(W) * Math.max(0.76, Math.min(1.08, s / 128)))
 
   return {
-    ...resample(sampleChain(segs, 30), RESAMPLE_COUNT),
+    ...resample(generateSoftCrestRaw(cx, cy, s, false), RESAMPLE_COUNT),
     width,
     key: `home:${isMobile ? 'm' : 'd'}`,
     role: 'home',
   }
 }
 
-/** Tasks sidebar vertical band on desktop, or horizontal wave behind sub-pills on mobile. */
-export function makeSidebarPose(W: number, H: number, isMobile: boolean, sideW: number): PoseResult {
-  if (isMobile) {
-    const bar = typeof document !== 'undefined' ? document.getElementById('ariadne-tasks-bar') : null
-    let y = 132
-    if (bar) {
-      const r = bar.getBoundingClientRect()
-      if (r.height > 12) y = r.top + r.height * 0.5
-    }
-    const segs: Seg[] = [
-      [
-        { x: -16, y: y + 10, l: 0 },
-        { x: W * 0.34, y: y - 14, l: 0 },
-        { x: W * 0.68, y: y + 14, l: 0 },
-        { x: W + 16, y: y - 8, l: 0 },
-      ],
-    ]
-    return {
-      ...resample(sampleChain(segs, 44), RESAMPLE_COUNT),
-      width: 56,
-      key: 'side:tasks:m',
-      role: 'sidebar',
+/**
+ * Menu View pose (replaces old Tasks sidebar band):
+ * Enlarged, legible Soft Crest A at top (no "Ariadne" caption) seamlessly extending downward
+ * from its lower-left tail into an organic vertical gesture beside right-balanced nav pills.
+ */
+export function makeMenuPose(
+  W: number,
+  H: number,
+  isMobile: boolean,
+  sideW: number,
+  focusY: number | null = null,
+): PoseResult {
+  const slot = typeof document !== 'undefined' ? document.getElementById('ariadne-menu-a-slot') : null
+  const effSide = isMobile ? W : Math.max(200, sideW || 248)
+  let cx = isMobile ? W * 0.5 : Math.min(effSide * 0.48, 118)
+  let cy = isMobile ? 96 : 66
+  let s = isMobile ? Math.min(64, Math.max(52, W * 0.155)) : Math.min(46, Math.max(36, effSide * 0.18))
+
+  if (slot) {
+    const r = slot.getBoundingClientRect()
+    if (r.width > 24 && r.height > 24) {
+      cx = r.left + r.width * 0.5
+      cy = r.top + r.height * 0.52
+      s = isMobile
+        ? Math.max(54, Math.min(r.height * 0.44, r.width * 0.30, 68))
+        : Math.max(36, Math.min(r.height * 0.46, r.width * 0.28, 48))
     }
   }
 
-  const effectiveSide = Math.max(88, sideW || 248)
-  const cx = effectiveSide * 0.5
-  const segs: Seg[] = [
+  const aRaw = generateSoftCrestRaw(cx, cy, s, true)
+  const tailStart = aRaw[aRaw.length - 1]!
+  const tailPrev = aRaw[Math.max(0, aRaw.length - 2)]!
+  const tdx = tailStart.x - tailPrev.x
+  const tdy = tailStart.y - tailPrev.y
+  const tLen = Math.hypot(tdx, tdy) || 1
+  const ux = tdx / tLen
+  const uy = tdy / tLen
+
+  const railX = isMobile ? 22 : 26
+  const fy = focusY != null ? Math.max(cy + s + 52, Math.min(H - 84, focusY)) : Math.max(cy + s + 90, H * 0.44)
+  const endY = Math.max(fy + 80, H - (isMobile ? 42 : 28))
+
+  const handle = isMobile
+    ? Math.min(72, Math.max(36, (tailStart.x - railX) * 0.55))
+    : Math.min(54, Math.max(24, (tailStart.x - railX) * 0.65))
+  const pull = focusY != null ? 10 : 4
+  const tailSegs: Seg[] = [
     [
-      { x: cx - 18, y: -32, l: 0 },
-      { x: cx + 32, y: H * 0.28, l: 0 },
-      { x: cx - 28, y: H * 0.66, l: 0 },
-      { x: cx + 16, y: H + 32, l: 0 },
+      { x: tailStart.x, y: tailStart.y, l: 0 },
+      { x: tailStart.x + ux * handle, y: tailStart.y + uy * handle, l: 0 },
+      { x: railX - 4, y: Math.max(tailStart.y + 40, fy - 110), l: 0 },
+      { x: railX + pull, y: fy, l: 0 },
+    ],
+    [
+      { x: railX + pull, y: fy, l: 0 },
+      { x: railX + pull + 14, y: fy + (endY - fy) * 0.34, l: 0 },
+      { x: railX - 10, y: fy + (endY - fy) * 0.72, l: 0 },
+      { x: railX + 6, y: endY, l: 0 },
     ],
   ]
+
+  // Allocate 96 pts to the intricate A and 73 pts (72 unique) to the vertical tail -> 168 total
+  const aRes = resample(aRaw, 96, false)
+  const tRes = resample(sampleChain(tailSegs, 28), 73, false)
+  const width = Math.round(
+    Math.min(isMobile ? 16 : 19, Math.max(12, s * 0.22)) * (isMobile ? 1.0 : Math.min(1.22, viewportWidthScale(W))),
+  )
   return {
-    ...resample(sampleChain(segs, 48), RESAMPLE_COUNT),
-    width: Math.min(170, Math.max(84, effectiveSide * 0.68)),
-    key: 'side:tasks:d',
-    role: 'sidebar',
+    pts: [...aRes.pts, ...tRes.pts.slice(1)],
+    len: aRes.len + tRes.len,
+    width,
+    key: `menu:${isMobile ? 'm' : 'd'}`,
+    role: 'menu',
   }
 }
 
-/** Vertical chronological/reflective calligraphic S-spine for DailyLog, Journal, Review, and Check-In. */
-export function makeSpinePose(W: number, H: number, isMobile: boolean, sideW: number, roomKey = 'journal'): PoseResult {
+/** Backwards-compatible alias for legacy callers. */
+export const makeSidebarPose = makeMenuPose
+
+/**
+ * Dedicated Tasks "Stream" pose:
+ * Sweeps behind the top Tasks view pills (Today / Inbox / Upcoming) with subtle inflection toward
+ * the active tab, then curves organically down beside Quick Add and the priority task queue.
+ */
+export function makeTasksPose(
+  W: number,
+  H: number,
+  isMobile: boolean,
+  sideW: number,
+  activeTabX: number | null = null,
+): PoseResult {
+  const app = getAppRect(W, H, isMobile, sideW)
+  let topY = isMobile ? 128 : 138
+  let barLeft = isMobile ? 12 : app.left - 8
+  let barRight = isMobile ? W - 12 : app.right + 8
+
+  if (typeof document !== 'undefined') {
+    const bar = document.getElementById('ariadne-tasks-bar')
+    if (bar) {
+      const r = bar.getBoundingClientRect()
+      if (r.height > 16) {
+        topY = r.top + r.height * 0.5
+        barLeft = isMobile ? -12 : Math.max(sideW + 4, r.left - 24)
+        barRight = Math.min(W + 18, r.right + 28)
+      }
+    }
+  }
+
+  const span = Math.max(200, barRight - barLeft)
+  const focus = activeTabX != null ? Math.max(barLeft + 36, Math.min(barRight - 36, activeTabX)) : barLeft + span * 0.34
+  const dip = isMobile ? 12 : 16
+  const marginX = isMobile ? 18 : Math.max(sideW + 18, app.left - 18)
+  const streamEndY = Math.min(H - (isMobile ? 108 : 54), topY + (isMobile ? 250 : 340))
+
+  const segs: Seg[] = isMobile
+    ? [
+        [
+          { x: barRight, y: topY - 12, l: 0 },
+          { x: focus + span * 0.24, y: topY + dip, l: 0 },
+          { x: focus - span * 0.16, y: topY - dip * 0.8, l: 0 },
+          { x: marginX + 26, y: topY + 24, l: 0 },
+        ],
+        [
+          { x: marginX + 26, y: topY + 24, l: 0 },
+          { x: marginX - 4, y: topY + 34, l: 0 },
+          { x: marginX - 6, y: topY + 128, l: 0 },
+          { x: marginX + 10, y: streamEndY, l: 0 },
+        ],
+      ]
+    : [
+        [
+          { x: barRight, y: topY - 10, l: 0 },
+          { x: Math.min(barRight - 24, focus + span * 0.22), y: topY + dip * 1.15, l: 0 },
+          { x: Math.max(marginX + 60, focus - span * 0.14), y: topY - dip * 0.9, l: 0 },
+          { x: marginX + 42, y: topY + 14, l: 0 },
+        ],
+        [
+          { x: marginX + 42, y: topY + 14, l: 0 },
+          { x: marginX - 10, y: topY + 24, l: 0 },
+          { x: marginX - 14, y: topY + 140, l: 0 },
+          { x: marginX + 16, y: topY + 215, l: 0 },
+        ],
+        [
+          { x: marginX + 16, y: topY + 215, l: 0 },
+          { x: marginX + 34, y: topY + 258, l: 0 },
+          { x: marginX - 8, y: streamEndY - 40, l: 0 },
+          { x: marginX + 8, y: streamEndY, l: 0 },
+        ],
+      ]
+
+  const width = Math.round((isMobile ? 20 : 22) * viewportWidthScale(W))
+  return {
+    ...resample(sampleChain(segs, 26), RESAMPLE_COUNT),
+    width,
+    key: `tasks:stream:${isMobile ? 'm' : 'd'}`,
+    role: 'tasks',
+  }
+}
+
+/** Artist-drawn vertical calligraphic S-spine along the left editorial margin (no awkward top fold). */
+export function makeSpinePose(
+  W: number,
+  H: number,
+  isMobile: boolean,
+  sideW: number,
+  roomKey = 'journal',
+  focusY: number | null = null,
+): PoseResult {
   const app = getAppRect(W, H, isMobile, sideW)
   const baseKey = roomKey.replace(/^spine:/, '')
-  const sway = baseKey === 'journal' ? 14 : baseKey === 'review' ? -12 : baseKey === 'checkin' ? 18 : 10
+  const sway = baseKey === 'journal' ? 14 : baseKey === 'review' ? -12 : baseKey === 'checkin' ? 16 : baseKey === 'habits' ? 13 : 10
   const xBase = isMobile ? 16 : Math.max(sideW + 22, app.left + 8)
   const y0 = isMobile ? 64 : 74
-  const y1 = Math.max(y0 + 220, H - (isMobile ? 94 : 42))
+  const y1 = Math.max(y0 + 220, H - (isMobile ? 96 : 42))
   const span = y1 - y0
+  const fPull = focusY != null ? Math.max(y0 + 40, Math.min(y1 - 40, focusY)) : y0 + span * 0.5
+  const fOffset = focusY != null ? 10 : 0
 
   const segs: Seg[] = [
     [
-      { x: xBase - sway * 0.35, y: y0, l: 0 },
-      { x: xBase + sway, y: y0 + span * 0.18, l: 0 },
-      { x: xBase - sway * 0.8, y: y0 + span * 0.36, l: 0 },
-      { x: xBase + sway * 0.15, y: y0 + span * 0.52, l: 0 },
+      { x: xBase - sway * 0.25, y: y0, l: 0 },
+      { x: xBase + sway, y: y0 + (fPull - y0) * 0.45, l: 0 },
+      { x: xBase - sway * 0.6, y: fPull - 46, l: 0 },
+      { x: xBase + fOffset, y: fPull, l: 0 },
     ],
     [
-      { x: xBase + sway * 0.15, y: y0 + span * 0.52, l: 0 },
-      { x: xBase + sway * 1.1, y: y0 + span * 0.68, l: 0 },
-      { x: xBase - sway * 0.9, y: y0 + span * 0.86, l: 0 },
-      { x: xBase + sway * 0.25, y: y1, l: 0 },
+      { x: xBase + fOffset, y: fPull, l: 0 },
+      { x: xBase + sway * 0.9 + fOffset * 0.5, y: fPull + (y1 - fPull) * 0.36, l: 0 },
+      { x: xBase - sway * 0.85, y: y1 - (y1 - fPull) * 0.28, l: 0 },
+      { x: xBase + sway * 0.22, y: y1, l: 0 },
     ],
   ]
 
+  const width = Math.round((isMobile ? 16 : 18) * viewportWidthScale(W))
   return {
-    ...resample(sampleChain(segs, 36), RESAMPLE_COUNT),
-    width: isMobile ? 20 : 28,
+    ...resample(sampleChain(segs, 32), RESAMPLE_COUNT),
+    width,
     key: `spine:${baseKey}:${isMobile ? 'm' : 'd'}`,
     role: 'spine',
   }
 }
 
-/** Sweeping upper-mid horizon arc for Calendar, Education, Goals, and Area. */
-export function makeHorizonPose(W: number, H: number, isMobile: boolean, sideW: number, roomKey = 'calendar'): PoseResult {
+/** Sweeping unobstructed horizontal calligraphic gesture for Calendar, Education, Goals, and Area. */
+export function makeHorizonPose(
+  W: number,
+  H: number,
+  isMobile: boolean,
+  sideW: number,
+  roomKey = 'calendar',
+  focusX: number | null = null,
+): PoseResult {
   const baseKey = roomKey.replace(/^hor:/, '')
-  let yAnchor = isMobile ? 118 : 132
+  let yAnchor = isMobile ? 122 : 138
   if (typeof document !== 'undefined') {
     const title = document.querySelector<HTMLElement>('.page-title')
     if (title) {
       const r = title.getBoundingClientRect()
-      if (r.height > 16) yAnchor = Math.min(H * 0.35, r.bottom + (isMobile ? 24 : 38))
+      if (r.height > 16) yAnchor = Math.min(H * 0.35, r.bottom + (isMobile ? 22 : 34))
     }
   }
-  const left = isMobile ? -18 : Math.max(0, sideW - 10)
-  const right = W + 18
+  const left = isMobile ? -16 : Math.max(0, sideW - 6)
+  const right = W + 16
   const span = right - left
-  const apexFrac = baseKey === 'goals' ? 0.6 : baseKey === 'school' ? 0.52 : baseKey === 'area' ? 0.46 : 0.42
-  const arch = isMobile ? 14 : 20
-  const dip = isMobile ? 8 : 12
-  const ax = left + span * apexFrac
+  const defaultApex = baseKey === 'goals' ? 0.58 : baseKey === 'school' ? 0.5 : baseKey === 'area' ? 0.45 : 0.42
+  const ax = focusX != null ? Math.max(left + span * 0.2, Math.min(right - span * 0.2, focusX)) : left + span * defaultApex
+  const arch = isMobile ? 16 : 24
+  const dip = isMobile ? 9 : 13
 
   const segs: Seg[] = [
     [
       { x: left, y: yAnchor + dip, l: 0 },
-      { x: left + span * (apexFrac * 0.48), y: yAnchor - arch * 0.85, l: 0 },
+      { x: left + (ax - left) * 0.46, y: yAnchor - arch * 0.9, l: 0 },
       { x: ax - span * 0.14, y: yAnchor - arch, l: 0 },
-      { x: ax, y: yAnchor - arch * 0.68, l: 0 },
+      { x: ax, y: yAnchor - arch * 0.62, l: 0 },
     ],
     [
-      { x: ax, y: yAnchor - arch * 0.68, l: 0 },
-      { x: ax + span * 0.16, y: yAnchor - arch * 0.35, l: 0 },
-      { x: right - span * 0.18, y: yAnchor + dip * 0.8, l: 0 },
-      { x: right, y: yAnchor - dip * 0.45, l: 0 },
+      { x: ax, y: yAnchor - arch * 0.62, l: 0 },
+      { x: ax + span * 0.15, y: yAnchor - arch * 0.28, l: 0 },
+      { x: right - (right - ax) * 0.42, y: yAnchor + dip * 0.95, l: 0 },
+      { x: right, y: yAnchor - dip * 0.55, l: 0 },
     ],
   ]
 
+  const width = Math.round((isMobile ? 18 : 20) * viewportWidthScale(W))
   return {
-    ...resample(sampleChain(segs, 36), RESAMPLE_COUNT),
-    width: isMobile ? 30 : 36,
+    ...resample(sampleChain(segs, 32), RESAMPLE_COUNT),
+    width,
     key: `hor:${baseKey}:${isMobile ? 'm' : 'd'}`,
     role: 'horizon',
   }
 }
 
-/** Open-loop calligraphic spiral / flourish for Reading, People, Notes, More, and Help. */
-export function makeAmbientPose(W: number, H: number, isMobile: boolean, sideW: number, roomKey = 'more'): PoseResult {
+/** Smooth mathematical curves for Ambient Flourish & Playground 5s Idle Flourish. */
+export const AMBIENT_CURVE_COUNT = 5
+
+export function generateAmbientCurve(
+  idx: number,
+  cx: number,
+  cy: number,
+  R: number,
+  rot = 0,
+  count = RESAMPLE_COUNT,
+): ThreadPoint[] {
+  const raw: ThreadPoint[] = []
+  const N = 160
+  const cosR = Math.cos(rot)
+  const sinR = Math.sin(rot)
+  const kind = ((idx % AMBIENT_CURVE_COUNT) + AMBIENT_CURVE_COUNT) % AMBIENT_CURVE_COUNT
+
+  for (let i = 0; i <= N; i++) {
+    const a = (i / N) * Math.PI * 2
+    let x = 0
+    let y = 0
+    if (kind === 0) {
+      // Rose Curve (3-petal smooth)
+      const r = R * (0.28 + 0.72 * Math.cos(3 * a))
+      x = Math.cos(a) * r
+      y = Math.sin(a) * r
+    } else if (kind === 1) {
+      // Lemniscate of Bernoulli
+      const d = 1 + Math.sin(a) * Math.sin(a)
+      x = (Math.cos(a) / d) * R * 1.25
+      y = ((Math.sin(a) * Math.cos(a)) / d) * R * 1.25
+    } else if (kind === 2) {
+      // Smooth Cardioid (dimpled limacon, strictly smooth)
+      const t = a - Math.PI * 0.5
+      const r = R * 0.54 * (1.28 - 0.72 * Math.sin(t))
+      x = Math.cos(t) * r * 1.04
+      y = Math.sin(t) * r * 1.04 + R * 0.22
+    } else if (kind === 3) {
+      // Epitrochoid
+      x = (3 * Math.cos(a) - Math.cos(4 * a)) * R * 0.26
+      y = (3 * Math.sin(a) - Math.sin(4 * a)) * R * 0.26
+    } else {
+      // Lissajous 3:2
+      x = Math.sin(3 * a + Math.PI * 0.25) * R * 1.08
+      y = Math.sin(2 * a) * R * 0.82
+    }
+    raw.push({
+      x: cx + x * cosR - y * sinR,
+      y: cy + x * sinR + y * cosR,
+      layer: 0,
+    })
+  }
+  return resample(raw, count, true).pts
+}
+
+/** Ambient flourish pose anchored cleanly in an unobstructed margin/stage zone. */
+export function makeAmbientPose(
+  W: number,
+  H: number,
+  isMobile: boolean,
+  sideW: number,
+  roomKey = 'more',
+  curveIdx = 0,
+): PoseResult {
   const baseKey = roomKey.replace(/^amb:/, '')
   const app = getAppRect(W, H, isMobile, sideW)
-  const rBase = isMobile ? 56 : 96
-  const maxCx = W - rBase - 16
-  const minCx = isMobile ? W * 0.56 : sideW + rBase + 140
-  const cx = Math.max(minCx, Math.min(maxCx, app.right - (isMobile ? 58 : 118)))
-  const cy = Math.max(rBase + 22, Math.min(H - rBase - (isMobile ? 96 : 48), isMobile ? 168 : 184))
-
-  const flip = baseKey === 'people' || baseKey === 'help' ? -1 : 1
-  const rot = baseKey === 'notes' ? 0.38 : baseKey === 'reading' ? -0.22 : baseKey === 'more' ? 0.14 : 0
-  const cos = Math.cos(rot)
-  const sin = Math.sin(rot)
-  const pt = (dx: number, dy: number, l: number): CtrlPt => {
-    const rx = dx * rBase * flip
-    const ry = dy * rBase
-    return {
-      x: cx + rx * cos - ry * sin,
-      y: cy + rx * sin + ry * cos,
-      l,
-    }
-  }
-
-  const segs: Seg[] = [
-    [pt(-0.88, -0.34, 0), pt(-0.34, -1.04, 0), pt(0.84, -0.92, 0), pt(0.86, 0.08, 0)],
-    [pt(0.86, 0.08, 0), pt(0.88, 0.94, 0.25), pt(-0.24, 1.02, 0.65), pt(-0.48, 0.22, 1)],
-    [pt(-0.48, 0.22, 1), pt(-0.62, -0.26, 1), pt(-0.08, -0.58, 1), pt(0.46, -0.18, 1)],
-  ]
+  const rBase = isMobile ? 46 : 74
+  const maxCx = W - rBase - 18
+  const minCx = isMobile ? W * 0.58 : sideW + rBase + 140
+  const cx = Math.max(minCx, Math.min(maxCx, app.right - (isMobile ? 46 : 86)))
+  const cy = Math.max(rBase + 20, Math.min(H - rBase - (isMobile ? 96 : 48), isMobile ? 96 : 108))
+  const rot = baseKey === 'notes' ? 0.34 : baseKey === 'reading' ? -0.22 : baseKey === 'more' ? 0.14 : 0
+  const pts = generateAmbientCurve(curveIdx, cx, cy, rBase, rot, RESAMPLE_COUNT)
+  const width = Math.round((isMobile ? 16 : 18) * viewportWidthScale(W))
 
   return {
-    ...resample(sampleChain(segs, 32), RESAMPLE_COUNT),
-    width: isMobile ? 20 : 24,
+    pts,
+    len: buildArc(pts).total,
+    width,
     key: `amb:${baseKey}:${isMobile ? 'm' : 'd'}`,
     role: 'ambient',
   }
 }
 
-/** Integrated horizontal calligraphic header wave anchored behind title + primary CTA (Health, Records, Settings). */
+/**
+ * Upgraded grand calligraphic Header pose (Health, Records, Settings):
+ * Sweeping double-crest wave arcing visibly above, behind, and below the rigid frosted
+ * title pill + CTA so the liquid-gold ribbon and shimmer are never buried under an opaque bar.
+ */
 export function makeHeaderPose(W: number, H: number, isMobile: boolean, sideW: number, keySuffix = 'default'): PoseResult {
   const hdr = typeof document !== 'undefined' ? document.querySelector<HTMLElement>('[data-thread-header]') : null
-  let y = isMobile ? 56 : 62
+  let y = isMobile ? 74 : 84
+  let left = isMobile ? -12 : Math.max(0, sideW)
+  let right = W + 12
+
   if (hdr) {
     const r = hdr.getBoundingClientRect()
-    if (r.height > 16) y = r.top + r.height * 0.5
+    if (r.height > 16) {
+      y = r.top + r.height * 0.5
+      if (!isMobile) {
+        left = Math.max(sideW, r.left - 44)
+        right = Math.min(W + 14, r.right + 44)
+      }
+    }
   } else {
     void H
   }
-  const left = isMobile ? -14 : Math.max(0, sideW)
-  const right = W + 14
-  const span = right - left
+
+  const span = Math.max(220, right - left)
+  const amp = isMobile ? 24 : 30
   const cleanKey = keySuffix.replace(/^hdr:/, '')
+
   const segs: Seg[] = [
     [
-      { x: left, y: y + 9, l: 0 },
-      { x: left + span * 0.33, y: y - 11, l: 0 },
-      { x: left + span * 0.67, y: y + 11, l: 0 },
-      { x: right, y: y - 7, l: 0 },
+      { x: left, y: y + amp * 0.55, l: 0 },
+      { x: left + span * 0.16, y: y - amp * 1.15, l: 0 },
+      { x: left + span * 0.34, y: y - amp * 0.95, l: 0 },
+      { x: left + span * 0.5, y: y + amp * 0.25, l: 0 },
+    ],
+    [
+      { x: left + span * 0.5, y: y + amp * 0.25, l: 0 },
+      { x: left + span * 0.66, y: y + amp * 1.18, l: 0 },
+      { x: left + span * 0.84, y: y - amp * 0.88, l: 0 },
+      { x: right, y: y - amp * 0.15, l: 0 },
     ],
   ]
+
+  const width = Math.round((isMobile ? 24 : 28) * viewportWidthScale(W))
   return {
-    ...resample(sampleChain(segs, 44), RESAMPLE_COUNT),
-    width: isMobile ? 62 : 72,
+    ...resample(sampleChain(segs, 32), RESAMPLE_COUNT),
+    width,
     key: `hdr:${cleanKey}:${isMobile ? 'm' : 'd'}`,
     role: 'header',
   }
 }
 
-/** Atlas progressive mind-map path routed between visible [data-atlas-node] centers. */
+/**
+ * Refined Editorial Italic single-stroke cursive "Atlas" script (v9 Sign-Off):
+ * Consistent typographic baseline, clear character definition for A-t-l-a-s, even kerning,
+ * and a flowing rightward exit tail ready to unspool directly into the Atlas tree.
+ */
+export function generateEditorialAtlasWord(W: number, H: number, offsetX = 0, offsetY = 0): ThreadPoint[] {
+  const cx = W * 0.5 + offsetX
+  const cy = H * 0.5 + offsetY
+  const baseS = Math.min(W * 0.088, 76)
+  const slant = 0.1
+  const xScale = 0.96
+  const yScale = 1.16
+
+  const P = (x: number, y: number, l = 0): CtrlPt => ({
+    x: cx + (x * xScale - y * slant) * baseS,
+    y: cy + y * yScale * baseS,
+    l,
+  })
+
+  const segs: Seg[] = [
+    // Capital 'A' — crisp entry, rounded editorial apex, downstem, sweeping crossbar exit to 't'
+    [P(-2.62, 0.46), P(-2.40, -0.06), P(-2.14, -0.78), P(-1.92, -0.84)],
+    [P(-1.92, -0.84), P(-1.76, -0.86), P(-1.64, -0.08), P(-1.52, 0.46)],
+    [P(-1.52, 0.46), P(-1.46, 0.62), P(-1.30, 0.24), P(-1.44, 0.08)],
+    [P(-1.44, 0.08), P(-1.78, 0.02), P(-2.22, 0.16), P(-1.98, 0.16)],
+    [P(-1.98, 0.16), P(-1.58, 0.16), P(-1.26, 0.44), P(-1.04, 0.44)],
+
+    // Lowercase 't' — tall stem with clean loop + clear horizontal crossbar sweep into 'l'
+    [P(-1.04, 0.44), P(-0.88, 0.22), P(-0.82, -0.70), P(-0.76, -0.76)],
+    [P(-0.76, -0.76), P(-0.70, -0.78), P(-0.76, 0.34), P(-0.58, 0.48)],
+    // Return gently upward along crossbar flourish so the 't' bar reads unmistakably
+    [P(-0.58, 0.48), P(-0.44, 0.50), P(-0.98, -0.14), P(-0.54, -0.16)],
+    [P(-0.54, -0.16), P(-0.34, -0.18), P(-0.24, -0.14), P(-0.14, -0.22)],
+
+    // Lowercase 'l' — crisp open tall ascender loop descending cleanly to baseline
+    [P(-0.14, -0.22), P(-0.02, -0.58), P(0.08, -0.84), P(0.16, -0.80)],
+    [P(0.16, -0.80), P(0.24, -0.74), P(-0.04, 0.40), P(0.22, 0.48)],
+
+    // Lowercase 'a' — clear oval counter bowl + clean right downstem
+    [P(0.22, 0.48), P(0.42, 0.48), P(0.62, -0.12), P(0.84, -0.12)],
+    [P(0.84, -0.12), P(0.98, -0.12), P(0.66, -0.18), P(0.52, 0.06)],
+    [P(0.52, 0.06), P(0.40, 0.28), P(0.52, 0.50), P(0.76, 0.42)],
+    [P(0.76, 0.42), P(0.90, 0.36), P(0.94, -0.10), P(0.92, -0.04)],
+    [P(0.92, -0.04), P(0.90, 0.20), P(0.94, 0.48), P(1.16, 0.48)],
+
+    // Lowercase 's' — distinct peak, rounded belly, flowing exit tail toward the Atlas tree
+    [P(1.16, 0.48), P(1.36, 0.44), P(1.48, -0.08), P(1.60, -0.14)],
+    [P(1.60, -0.14), P(1.82, -0.02), P(1.88, 0.46), P(1.56, 0.50)],
+    [P(1.56, 0.50), P(1.38, 0.50), P(1.40, 0.34), P(1.56, 0.36)],
+    [P(1.56, 0.36), P(1.86, 0.40), P(2.22, 0.22), P(2.60, 0.08)],
+  ]
+
+  return resample(sampleChain(segs, 10), RESAMPLE_COUNT).pts
+}
+
+/**
+ * Atlas progressive mind-map path:
+ * - Desktop/iPad: horizontal organic S-curves left -> right across visible [data-atlas-node] centers.
+ * - iPhone: vertical organic S-curves top -> bottom.
+ */
 export function makeAtlasPathPose(
   W: number,
   H: number,
   isMobile: boolean,
   sideW: number,
   atlasPath: string[] = [],
+  worldOffsetX = 0,
+  worldOffsetY = 0,
 ): PoseResult {
   const anchors: { x: number; y: number }[] = []
   if (typeof document !== 'undefined') {
@@ -350,12 +564,15 @@ export function makeAtlasPathPose(
       if (el) {
         const er = el.getBoundingClientRect()
         if (er.width > 10 && er.height > 10) {
-          anchors.push({ x: er.left + er.width * 0.5, y: er.top + er.height * 0.5 })
+          anchors.push({
+            x: er.left + worldOffsetX + er.width * 0.5,
+            y: er.top + worldOffsetY + er.height * 0.5,
+          })
         }
       }
     }
   }
-  const width = isMobile ? 20 : 24
+  const width = Math.round((isMobile ? 16 : 18) * viewportWidthScale(W))
   const key = `atlas:${atlasPath.join('>')}:${isMobile ? 'm' : 'd'}`
 
   if (anchors.length < 2) {
@@ -378,17 +595,17 @@ export function makeAtlasPathPose(
       const viewRect = view?.getBoundingClientRect()
 
       if (colRect && colRect.width > 40 && colRect.height > 20) {
-        x0 = colRect.left + 20
-        x1 = Math.min(W - 14, Math.max(colRect.right - 16, x0 + span))
-        y = colRect.top + Math.min(colRect.height * 0.35, 88)
+        x0 = colRect.left + worldOffsetX + 20
+        x1 = Math.min(W - 14, Math.max(colRect.right + worldOffsetX - 16, x0 + span))
+        y = colRect.top + worldOffsetY + Math.min(colRect.height * 0.35, 88)
       } else if (scrollRect && scrollRect.width > 40) {
-        x0 = scrollRect.left + 20
+        x0 = scrollRect.left + worldOffsetX + 20
         x1 = Math.min(W - 14, x0 + span)
-        y = scrollRect.top + 78
+        y = scrollRect.top + worldOffsetY + 78
       } else if (viewRect && viewRect.width > 40) {
-        x0 = viewRect.left + 20
+        x0 = viewRect.left + worldOffsetX + 20
         x1 = Math.min(W - 14, x0 + span)
-        y = viewRect.top + (isMobile ? 172 : 188)
+        y = viewRect.top + worldOffsetY + (isMobile ? 172 : 188)
       } else {
         x0 = isMobile ? 24 : Math.max(24, sideW + 36)
         x1 = Math.min(W - 14, x0 + span)
@@ -419,13 +636,23 @@ export function makeAtlasPathPose(
   for (let i = 0; i < anchors.length - 1; i++) {
     const a = anchors[i]!
     const b = anchors[i + 1]!
-    const dx = b.x - a.x
-    segs.push([
-      { x: a.x, y: a.y, l: 0 },
-      { x: a.x + dx * 0.5, y: a.y + (i % 2 ? -12 : 12), l: 0 },
-      { x: a.x + dx * 0.5, y: b.y + (i % 2 ? 12 : -12), l: 0 },
-      { x: b.x, y: b.y, l: 0 },
-    ])
+    if (isMobile) {
+      const dy = (b.y - a.y) * 0.48
+      segs.push([
+        { x: a.x, y: a.y, l: 0 },
+        { x: a.x + (i % 2 ? -10 : 10), y: a.y + dy, l: 0 },
+        { x: b.x + (i % 2 ? 10 : -10), y: b.y - dy, l: 0 },
+        { x: b.x, y: b.y, l: 0 },
+      ])
+    } else {
+      const dx = (b.x - a.x) * 0.48
+      segs.push([
+        { x: a.x, y: a.y, l: 0 },
+        { x: a.x + dx, y: a.y + (i % 2 ? -12 : 12), l: 0 },
+        { x: b.x - dx, y: b.y + (i % 2 ? 12 : -12), l: 0 },
+        { x: b.x, y: b.y, l: 0 },
+      ])
+    }
   }
   return {
     ...resample(sampleChain(segs, 26), RESAMPLE_COUNT),
@@ -437,8 +664,9 @@ export function makeAtlasPathPose(
 }
 
 /**
- * Calligraphic rounded-rectangle border frame around Quick Hub & flourish modals.
- * Uses offsetWidth/offsetHeight centered on the stage so CSS entrance scale never shrinks the border.
+ * Open Organic Oval frame (v9 Sign-Off):
+ * Single open calligraphic circle/oval with natural pinched tips (NO closed loop seam hack)
+ * floating around borderless Quick Hub, Search, Feedback, Capture, and Mood modals.
  */
 export function makeFramePose(
   W: number,
@@ -448,18 +676,22 @@ export function makeFramePose(
   modalEl: HTMLElement | null | undefined,
   modalKey: string,
 ): PoseResult {
-  const width = isMobile ? 14 : 16
-  const pad = 2
-  const edge = Math.ceil(width * 0.5 + 3)
+  const width = Math.round((isMobile ? 14 : 16) * viewportWidthScale(W))
+  const edge = Math.ceil(width * 0.72 + 8)
 
-  let cw = Math.min(W - 48, 480)
-  let ch = Math.min(H - 120, 420)
+  let cw = Math.min(W - 64, 420)
+  let ch = Math.min(H - 150, 320)
   let cx = isMobile ? W * 0.5 : sideW + (W - sideW) * 0.5
-  let cy = H * 0.5
+  let cy = H * 0.49
 
   const isCenteredSheet = !!modalEl?.classList?.contains?.('thread-flourish')
-  if (isCenteredSheet && modalEl && modalEl.offsetWidth > 80 && modalEl.offsetHeight > 80) {
-    // Use final CSS layout center rather than mid-keyframe transform rect so the frame never snaps on open.
+  if (modalKey === 'search') {
+    // Fixed stable oval around Search/Command Palette matching full-viewport .cmd-scrim centering.
+    cw = Math.min(W - 64, isMobile ? 330 : 450)
+    ch = isMobile ? 340 : 370
+    cx = W * 0.5
+    cy = H * 0.5
+  } else if (isCenteredSheet && modalEl && modalEl.offsetWidth > 80 && modalEl.offsetHeight > 80) {
     cw = modalEl.offsetWidth
     ch = modalEl.offsetHeight
     cx = isMobile ? W * 0.5 : sideW + (W - sideW) * 0.5
@@ -482,78 +714,25 @@ export function makeFramePose(
     }
   }
 
-  const left = Math.max(edge, cx - cw * 0.5 - pad)
-  const right = Math.min(W - edge, cx + cw * 0.5 + pad)
-  const top = Math.max(edge, cy - ch * 0.5 - pad)
-  const bottom = Math.min(H - edge, cy + ch * 0.5 + pad)
-  const bw = Math.max(120, right - left)
-  const bh = Math.max(100, bottom - top)
-  const cr = Math.min(30, bw * 0.14, bh * 0.14)
-  const k = cr * 0.5523
-  const knot = isMobile ? 14 : 20
+  const maxRx = Math.max(120, Math.min(cx - edge, W - edge - cx))
+  const maxRy = Math.max(110, Math.min(cy - edge, H - edge - cy))
+  const rx = Math.min(maxRx, Math.max(isMobile ? 154 : 184, cw * 0.61 + 32))
+  const ry = Math.min(maxRy, Math.max(isMobile ? 148 : 162, ch * 0.62 + 34))
 
-  // Continuous clockwise perimeter starting slightly before top-left corner and ending with a subtle over-crossing lap.
-  const segs: Seg[] = [
-    // Top edge into top-right corner
-    [
-      { x: left + cr, y: top, l: 0 },
-      { x: left + bw * 0.35, y: top - 2, l: 0 },
-      { x: right - bw * 0.35, y: top + 2, l: 0 },
-      { x: right - cr, y: top, l: 0 },
-    ],
-    // Top-right corner
-    [
-      { x: right - cr, y: top, l: 0 },
-      { x: right - cr + k, y: top, l: 0 },
-      { x: right, y: top + cr - k, l: 0 },
-      { x: right, y: top + cr, l: 0 },
-    ],
-    // Right edge
-    [
-      { x: right, y: top + cr, l: 0 },
-      { x: right + 2, y: top + bh * 0.38, l: 0 },
-      { x: right - 2, y: bottom - bh * 0.38, l: 0 },
-      { x: right, y: bottom - cr, l: 0 },
-    ],
-    // Bottom-right corner
-    [
-      { x: right, y: bottom - cr, l: 0 },
-      { x: right, y: bottom - cr + k, l: 0 },
-      { x: right - cr + k, y: bottom, l: 0 },
-      { x: right - cr, y: bottom, l: 0 },
-    ],
-    // Bottom edge
-    [
-      { x: right - cr, y: bottom, l: 0 },
-      { x: right - bw * 0.35, y: bottom + 2, l: 0 },
-      { x: left + bw * 0.35, y: bottom - 2, l: 0 },
-      { x: left + cr, y: bottom, l: 0 },
-    ],
-    // Bottom-left corner
-    [
-      { x: left + cr, y: bottom, l: 0 },
-      { x: left + cr - k, y: bottom, l: 0 },
-      { x: left, y: bottom - cr + k, l: 0 },
-      { x: left, y: bottom - cr, l: 0 },
-    ],
-    // Left edge (transitions to layer 1 near top-left so over/under knot renders cleanly)
-    [
-      { x: left, y: bottom - cr, l: 0 },
-      { x: left - 2, y: bottom - bh * 0.38, l: 0.1 },
-      { x: left + 2, y: top + bh * 0.38, l: 0.65 },
-      { x: left, y: top + cr, l: 1 },
-    ],
-    // Top-left corner lap + subtle calligraphic flick across start
-    [
-      { x: left, y: top + cr, l: 1 },
-      { x: left, y: top + cr - k, l: 1 },
-      { x: left + cr - k, y: top, l: 1 },
-      { x: Math.min(right - cr, left + cr + knot), y: top - 1, l: 1 },
-    ],
-  ]
+  // Open artful oval spanning ~338° (1.88 * PI) leaving a ~22° natural breathing gap at upper-right.
+  const startAng = -0.44 * Math.PI
+  const sweepAng = 1.88 * Math.PI
+  const raw: ThreadPoint[] = []
+  const N = 136
+  for (let i = 0; i <= N; i++) {
+    const a = startAng + (i / N) * sweepAng
+    const dx = Math.cos(a) * rx + Math.sin(2 * a + 0.6) * 8.5
+    const dy = Math.sin(a) * ry + Math.cos(3 * a - 0.4) * 6.5
+    raw.push({ x: cx + dx, y: cy + dy, layer: 0 })
+  }
 
   return {
-    ...resample(sampleChain(segs, 18), RESAMPLE_COUNT),
+    ...resample(raw, RESAMPLE_COUNT, false),
     width,
     key: `frame:${modalKey}:${isMobile ? 'm' : 'd'}`,
     role: 'frame',

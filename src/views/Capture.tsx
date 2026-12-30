@@ -7,6 +7,7 @@ import { repeatLabel } from '../lib/repeat'
 import { fmtDay, fmtClock } from '../lib/dates'
 import { Sheet, haptic } from '../ui/kit'
 import { Icon } from '../ui/icons'
+import { beginThreadLoading, endThreadLoading } from '../thread/store'
 
 type Mode = 'task' | 'journal' | 'note'
 
@@ -42,6 +43,8 @@ export function Capture() {
     const t = text.trim()
     if (!t) return
     haptic()
+    beginThreadLoading()
+    let ok = false
     try {
       if (mode === 'task') {
         const lines = t.split('\n').map((s) => s.trim()).filter(Boolean)
@@ -92,11 +95,14 @@ export function Capture() {
         })
         toast(idea ? 'Saved to your ideas' : 'Saved to notes')
       }
+      ok = true
       setText('')
       if (!again) close()
       else ref.current?.focus()
     } catch {
       /* toast already shown */
+    } finally {
+      endThreadLoading(ok)
     }
   }
 

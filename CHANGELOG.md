@@ -7,6 +7,27 @@ This Markdown changelog is kept in sync with the canonical in-app changelog in [
 
 ---
 
+## v5.5.0 — Dec 29, 2026
+
+**Continuous Golden Ribbon (v9 Sign-Off): calligraphic polygon engine, Menu View, Organic Oval, Atlas script & Backyard Playground**
+
+### Ribbon Craft Engine
+- Rebuilt the Canvas 2D renderer with centripetal Catmull-Rom resampling (`168` pts), 5-point smoothed normals, and curvature-clamped variable-width ribbon polygons (`pinched` ends, `hairline` nib) in `src/thread/math.ts`.
+- Locked 4-pass crisp-core layering: behind-core halo aura (`0.60x`), lifted drop shadow + orbiting 5-stop liquid-gold body, clipped organic dual-wave sheen (`0.45` intensity, `0.20` speed), and crisp specular crest (`#FFFEF4`).
+- Disabled pointer breeze outside Playground (`pointerBreeze: 0`), switched to `700ms` tip-first unspool transitions with continuous width interpolation (zero post-arrival pop-widen), and added loading comet + global simultaneous completion shimmer swells wired through `gas.ts`, `sync.ts`, `CommandPalette`, `Feedback`, `Capture`, and `Feel`.
+
+### Signature A, Menu View & Spatial Poses
+- Refined Soft Crest Signature A (`src/thread/poses.ts`) with G1-smooth teardrop loop and crossbar junctions; enlarged A on Menu View with no redundant `"Ariadne"` label.
+- Added full-screen Menu View (`#/menu`, `src/views/MenuView.tsx`) on iPhone with lower-left tail routing, Quick Log actions, hidden mobile TabBar on Home, and `Menu` tab on inner pages.
+- Added `180ms` hover-intent left-rail engagement on Desktop/Mac/iPad, dedicated Tasks Stream pose (`makeTasksPose`), upgraded grand Header wave, continuous 5-curve Ambient morphing, and in-theme gold/navy/ivory/bronze milestone dots (`.ribbon-dot` / `.mh-dot`).
+
+### Organic Oval Modals, Atlas Script & Playground
+- Framed Quick Hub, Search (fixed height, zero jitter), Feedback, Capture, and Mood inside a borderless open Organic Oval over a frosted backdrop scrim while keeping tall editors as scrollable cards/drawers.
+- Added Editorial Italic cursive `"Atlas"` write-in (`0.40x` slender nib) panning smoothly into the live horizontal (Desktop/iPad) or vertical (iPhone) tree and pausing unexpanded on the dynamically detected active semester folder (`findActiveSemesterPath`).
+- Upgraded Backyard Playground (`src/thread/playground.ts`) with enlarged galvanized grey corrugated metal crawl-tube, 6-iteration non-stretching PBD rigid wall collision, 4 trees, red/golden apples (max 4), DE-APPLER reset robot, always-on blinking eyes, and obstacle-aware continuously flowing 5s idle flourish.
+
+---
+
 ## v5.4.0 — Dec 29, 2026
 
 **Thread-on-top modal framing, Education dashboard redesign, offline queue hardening & multi-device polish**

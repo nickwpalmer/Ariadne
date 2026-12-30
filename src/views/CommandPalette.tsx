@@ -7,7 +7,7 @@ import { today, dayKey, fmtShort } from '../lib/dates'
 import type { Task } from '../lib/types'
 import { Icon } from '../ui/icons'
 import { haptic, lockBodyScroll, unlockBodyScroll } from '../ui/kit'
-import { popThreadModal, pushThreadModal, refreshThreadAnchors } from '../thread/store'
+import { beginThreadLoading, endThreadLoading, popThreadModal, pushThreadModal, refreshThreadAnchors } from '../thread/store'
 import { TaskSheet, openTask } from './Tasks'
 
 type CmdItem = {
@@ -43,13 +43,8 @@ function CommandPaletteInner({ onClose, onOpenTask }: { onClose: () => void; onO
     openerRef.current = document.activeElement instanceof HTMLElement ? document.activeElement : null
     lockBodyScroll()
     const el = dialogRef.current
-    let ro: ResizeObserver | null = null
     if (el) {
       pushThreadModal({ id: modalId, key: 'search', el })
-      if (typeof ResizeObserver !== 'undefined') {
-        ro = new ResizeObserver(() => refreshThreadAnchors())
-        ro.observe(el)
-      }
     }
     const raf = requestAnimationFrame(() => {
       inputRef.current?.focus()
@@ -57,7 +52,6 @@ function CommandPaletteInner({ onClose, onOpenTask }: { onClose: () => void; onO
     })
     return () => {
       cancelAnimationFrame(raf)
-      ro?.disconnect()
       popThreadModal(modalId)
       unlockBodyScroll()
       const prev = openerRef.current
@@ -148,9 +142,16 @@ function CommandPaletteInner({ onClose, onOpenTask }: { onClose: () => void; onO
         icon: 'history',
         color: 'var(--mint)',
         go: () => {
+          beginThreadLoading()
           void syncGoogleTasks()
-            .then(([, msg]) => toast(msg))
-            .catch((e) => toast((e as Error).message, 'error'))
+            .then(([, msg]) => {
+              endThreadLoading(true)
+              toast(msg)
+            })
+            .catch((e) => {
+              endThreadLoading(false)
+              toast((e as Error).message, 'error')
+            })
         },
       },
     ]

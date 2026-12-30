@@ -79,7 +79,7 @@ const P: Record<string, JSX.Element> = {
   upload: <><path d="M12 16V4M7 9l5-5 5 5" /><path d="M4 17v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2" /></>,
   file: <><path d="M6 3h8l4 4v14H6z" /><path d="M14 3v4h4" /></>,
   branch: <><circle cx="6" cy="6" r="2.5" /><circle cx="18" cy="7" r="2.5" /><circle cx="18" cy="17" r="2.5" /><path d="M8.5 6H12a2 2 0 0 1 2 2v7a2 2 0 0 0 2 2h-.5M14 7h1.5" /></>,
-  ariadneA: <path d="M4.2 18.8C6.6 19.2 8.2 12.6 11.4 4.8C12.3 4.2 13.7 12.2 16.6 18.8C19.6 19.4 20.1 12.2 16.2 12.8C12.6 14 8.2 11.6 4.8 14.2" />,
+  ariadneA: <path d="M3.2 17.6C4.2 20.4 6.2 19.6 7.4 15.8C9 10.6 10.6 4.4 12.6 4.2C14.6 4 15.2 11.4 16.4 16.8C17.2 19.6 20.8 18.8 20.2 15C19.8 12.4 17.8 11.2 15.6 11.6C12.2 12.2 8.2 11.9 4.2 12.4" />,
 }
 
 export function Icon({ name, size = 22, stroke = 1.9 }: { name: keyof typeof P | string; size?: number; stroke?: number }) {
