@@ -295,7 +295,7 @@ function Overview() {
           <div class="edu-upnext-list">
             {upNext.map((item) => (
               <a key={item.id} class="edu-upnext-row" href={item.href}>
-                <i class="dot" style={`background:${item.accent}`} />
+                <i class="ribbon-dot" />
                 <span class="edu-upnext-course">{item.course}</span>
                 <span class="small ellipsis grow">{item.label}</span>
                 <span class="faint tiny">{item.meta}</span>

@@ -1,4 +1,4 @@
-import type { ThreadDescriptor } from './types'
+import type { PlaygroundHudState, ThreadDescriptor } from './types'
 
 export type ThreadModalEntry = {
   id: string
@@ -16,18 +16,22 @@ export type ThreadPlaygroundTarget = {
   y: number
 } | null
 
+export type AtlasCamPhase = 'write' | 'pan' | 'done'
+
 export type ThreadSnapshot = {
   base: ThreadDescriptor
   modal: ThreadModal
   playground: ThreadPlaygroundTarget
+  menuEngaged: boolean
   paused: boolean
   rev: number
 }
 
-/** Deterministic mapping from route base/sub to Ariadne v5.2 Thread spatial pose. */
+/** Deterministic mapping from route base/sub to Ariadne v5.5 Continuous Golden Ribbon roles. */
 export function roleForRoute(base: string, sub?: string): ThreadDescriptor {
   if (!base || base === 'home' || base === 'today') return { role: 'home', key: 'home' }
-  if (base === 'tasks' || base === 'inbox') return { role: 'sidebar', key: 'tasks' }
+  if (base === 'menu') return { role: 'menu', key: 'menu' }
+  if (base === 'tasks' || base === 'inbox') return { role: 'tasks', key: 'tasks:stream' }
   if (base === 'atlas' || (base === 'records' && sub === 'atlas')) {
     return { role: 'atlas', key: 'atlas:root', atlasPath: ['root'] }
   }
@@ -53,11 +57,23 @@ function readInitialPaused(): boolean {
 
 let modalStack: ThreadModalEntry[] = []
 let homePressLevel = 0
+let menuFocusY: number | null = null
+let tasksTabX: number | null = null
+let focusPoint: { x: number | null; y: number | null } = { x: null, y: null }
+let loadingCount = 0
+let lastHud: PlaygroundHudState = {
+  applesEaten: 0,
+  maxApples: 4,
+  rainbowMode: false,
+  idleFlourish: false,
+  swallowing: false,
+}
 
 let state: ThreadSnapshot = {
   base: { role: 'home', key: 'home' },
   modal: null,
   playground: null,
+  menuEngaged: false,
   paused: readInitialPaused(),
   rev: 0,
 }
@@ -98,6 +114,13 @@ export function setThreadBase(desc: ThreadDescriptor) {
     (prev.atlasPath ?? []).every((v, i) => v === desc.atlasPath?.[i])
   if (prev.role === desc.role && prev.key === desc.key && sameAtlas) return
   state = { ...state, base: desc, rev: state.rev + 1 }
+  emit()
+}
+
+/** Engage/disengage the living ribbon inside the Desktop/iPad persistent left rail. */
+export function setThreadMenuEngaged(engaged: boolean) {
+  if (state.menuEngaged === engaged) return
+  state = { ...state, menuEngaged: engaged, rev: state.rev + 1 }
   emit()
 }
 
@@ -184,6 +207,38 @@ export function refreshThreadAnchors(): void {
   for (const fn of anchorListeners) fn()
 }
 
+export function setThreadMenuFocusY(y: number | null): void {
+  if (menuFocusY === y) return
+  menuFocusY = y
+  refreshThreadAnchors()
+}
+
+export function getThreadMenuFocusY(): number | null {
+  return menuFocusY
+}
+
+export function setThreadTasksTabX(x: number | null): void {
+  if (tasksTabX === x) return
+  tasksTabX = x
+  refreshThreadAnchors()
+}
+
+export function getThreadTasksTabX(): number | null {
+  return tasksTabX
+}
+
+export function setThreadFocus(pt: { x?: number | null; y?: number | null } | null): void {
+  const nx = pt?.x ?? null
+  const ny = pt?.y ?? null
+  if (focusPoint.x === nx && focusPoint.y === ny) return
+  focusPoint = { x: nx, y: ny }
+  refreshThreadAnchors()
+}
+
+export function getThreadFocus(): { x: number | null; y: number | null } {
+  return focusPoint
+}
+
 const playgroundListeners = new Set<(target: ThreadPlaygroundTarget) => void>()
 
 export function subscribePlaygroundTarget(fn: (target: ThreadPlaygroundTarget) => void): () => void {
@@ -206,6 +261,33 @@ export function emitPlaygroundTap(x: number, y: number): void {
   for (const fn of tapListeners) fn(x, y)
 }
 
+const hudListeners = new Set<(hud: PlaygroundHudState) => void>()
+
+export function getPlaygroundHud(): PlaygroundHudState {
+  return lastHud
+}
+
+export function emitPlaygroundHud(hud: PlaygroundHudState): void {
+  if (
+    lastHud.applesEaten === hud.applesEaten &&
+    lastHud.maxApples === hud.maxApples &&
+    lastHud.rainbowMode === hud.rainbowMode &&
+    lastHud.idleFlourish === hud.idleFlourish &&
+    lastHud.swallowing === hud.swallowing
+  ) {
+    return
+  }
+  lastHud = hud
+  for (const fn of hudListeners) fn(hud)
+}
+
+export function subscribePlaygroundHud(fn: (hud: PlaygroundHudState) => void): () => void {
+  hudListeners.add(fn)
+  return () => {
+    hudListeners.delete(fn)
+  }
+}
+
 const shimmerListeners = new Set<(strength: number) => void>()
 
 export function subscribeThreadShimmer(fn: (strength: number) => void): () => void {
@@ -215,8 +297,63 @@ export function subscribeThreadShimmer(fn: (strength: number) => void): () => vo
   }
 }
 
-/** Trigger a gentle satin-champagne shimmer along the Thread (completions & milestones). */
+/** Trigger a simultaneous global satin-champagne shimmer swell across the entire Thread. */
 export function emitThreadShimmer(strength = 1): void {
   for (const fn of shimmerListeners) fn(strength)
 }
 
+const loadingListeners = new Set<(loading: boolean) => void>()
+
+export function isThreadLoading(): boolean {
+  return loadingCount > 0
+}
+
+export function beginThreadLoading(): void {
+  const was = loadingCount > 0
+  loadingCount++
+  if (!was) {
+    for (const fn of loadingListeners) fn(true)
+  }
+}
+
+export function endThreadLoading(completed = true): void {
+  if (loadingCount <= 0) return
+  loadingCount--
+  if (loadingCount === 0) {
+    for (const fn of loadingListeners) fn(false)
+    if (completed) emitThreadShimmer(1.0)
+  }
+}
+
+export function subscribeThreadLoading(fn: (loading: boolean) => void): () => void {
+  loadingListeners.add(fn)
+  return () => {
+    loadingListeners.delete(fn)
+  }
+}
+
+const atlasIntroListeners = new Set<() => void>()
+
+export function requestAtlasIntro(): void {
+  for (const fn of atlasIntroListeners) fn()
+}
+
+export function subscribeAtlasIntro(fn: () => void): () => void {
+  atlasIntroListeners.add(fn)
+  return () => {
+    atlasIntroListeners.delete(fn)
+  }
+}
+
+const atlasCameraListeners = new Set<(camX: number, camY: number, phase: AtlasCamPhase) => void>()
+
+export function emitAtlasCamera(camX: number, camY: number, phase: AtlasCamPhase): void {
+  for (const fn of atlasCameraListeners) fn(camX, camY, phase)
+}
+
+export function subscribeAtlasCamera(fn: (camX: number, camY: number, phase: AtlasCamPhase) => void): () => void {
+  atlasCameraListeners.add(fn)
+  return () => {
+    atlasCameraListeners.delete(fn)
+  }
+}

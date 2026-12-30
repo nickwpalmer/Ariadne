@@ -49,16 +49,22 @@ export function FeelSheet() {
     if (!keys.length || busy) return
     setBusy(true)
     const at = when().toISOString()
+    let ok = false
+    const ts = await import('../thread/store').catch(() => null)
+    ts?.beginThreadLoading()
     try {
       for (const [i, k] of keys.entries()) {
         const m = metricByKey(k)
         if (m) await addTimedLog(m.id, vals[k], null, i === 0 && note.trim() ? note.trim() : null, at)
       }
+      ok = true
       haptic()
-      import('../thread/store').then((m) => m.emitThreadShimmer(0.75)).catch(() => {})
       toast(`Logged for ${fmtTime(at)}`)
       close()
-    } catch { /* shown */ } finally { setBusy(false) }
+    } catch { /* shown */ } finally {
+      ts?.endThreadLoading(ok)
+      setBusy(false)
+    }
   }
   async function drop(g: { items: { id: string }[] }) {
     const removed: { id: string }[] = []

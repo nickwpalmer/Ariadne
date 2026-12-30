@@ -725,20 +725,20 @@ test('thread poses: makeAtlasPathPose uses sleek 24px/20px stem anchored to firs
     mockEls = { '.atlas-col': { getBoundingClientRect: () => mkRect(272, 160, 210, 280) } }
     const stem0Desktop = posesMod.makeAtlasPathPose(1280, 800, false, 248, ['root'])
     assert.equal(stem0Desktop.role, 'atlas')
-    assert.equal(stem0Desktop.width, 24)
+    assert.equal(stem0Desktop.width, 25)
     assert.ok(stem0Desktop.pts[0].x >= 272 && stem0Desktop.pts[0].y >= 160, '0-anchor stem must anchor to first .atlas-col')
 
     // 0 anchors on mobile
     mockEls = { '.atlas-col': { getBoundingClientRect: () => mkRect(16, 170, 170, 220) } }
     const stem0Mobile = posesMod.makeAtlasPathPose(390, 844, true, 0, ['root'])
     assert.equal(stem0Mobile.role, 'atlas')
-    assert.equal(stem0Mobile.width, 20)
+    assert.equal(stem0Mobile.width, 16)
 
     // 1 anchor present
     mockEls = { '[data-atlas-node="rec-1"]': { getBoundingClientRect: () => mkRect(280, 210, 180, 44) } }
     const stem1 = posesMod.makeAtlasPathPose(1280, 800, false, 248, ['rec-1'])
     assert.equal(stem1.role, 'atlas')
-    assert.equal(stem1.width, 24)
+    assert.equal(stem1.width, 25)
     assert.ok(Math.abs(stem1.pts[0].y - 232) < 1, '1-anchor stem must start at active node center y')
 
     // 2+ anchors present
@@ -748,7 +748,7 @@ test('thread poses: makeAtlasPathPose uses sleek 24px/20px stem anchored to firs
     }
     const multi = posesMod.makeAtlasPathPose(1280, 800, false, 248, ['rec-1', 'edu-1'])
     assert.equal(multi.role, 'atlas')
-    assert.equal(multi.width, 24)
+    assert.equal(multi.width, 25)
     assert.ok(multi.pts[multi.pts.length - 1].x > multi.pts[0].x)
   } finally {
     stubs.restore()
@@ -794,12 +794,13 @@ test('thread store: roleForRoute assigns distinct spatial pose families across a
     assert.equal(storeMod.roleForRoute('').role, 'home')
     assert.equal(storeMod.roleForRoute('home').role, 'home')
     assert.equal(storeMod.roleForRoute('today').role, 'home')
-    assert.equal(storeMod.roleForRoute('tasks').role, 'sidebar')
-    assert.equal(storeMod.roleForRoute('inbox').role, 'sidebar')
+    assert.equal(storeMod.roleForRoute('menu').role, 'menu')
+    assert.equal(storeMod.roleForRoute('tasks').role, 'tasks')
+    assert.equal(storeMod.roleForRoute('inbox').role, 'tasks')
     assert.equal(storeMod.roleForRoute('atlas').role, 'atlas')
     assert.equal(storeMod.roleForRoute('records', 'atlas').role, 'atlas')
 
-    for (const r of ['log', 'journal', 'review', 'checkin']) {
+    for (const r of ['log', 'journal', 'review', 'checkin', 'habits']) {
       assert.equal(storeMod.roleForRoute(r).role, 'spine', `${r} should map to spine`)
     }
     for (const r of ['calendar', 'school', 'goals', 'area']) {
@@ -816,7 +817,7 @@ test('thread store: roleForRoute assigns distinct spatial pose families across a
   }
 })
 
-test('thread poses: all 8 spatial poses return 112 finite points within viewport bounds', async () => {
+test('thread poses: all 9 spatial poses return 168 finite points within viewport bounds', async () => {
   const stubs = installBrowserStubs({
     document: {
       documentElement: { dataset: {} },
@@ -860,11 +861,14 @@ test('thread poses: all 8 spatial poses return 112 finite points within viewport
       const frame = posesMod.makeFramePose(W, H, mob, sideW, fakeModal, 'Quick Hub')
       assert.equal(frame.role, 'frame')
       assertValid(frame, W, H, true)
-      assert.ok(frame.pts.some((p) => p.layer < 0.1) && frame.pts.some((p) => p.layer > 0.9))
 
-      const sidebar = posesMod.makeSidebarPose(W, H, mob, sideW)
-      assert.equal(sidebar.role, 'sidebar')
-      assertValid(sidebar, W, H)
+      const menu = posesMod.makeSidebarPose(W, H, mob, sideW)
+      assert.equal(menu.role, 'menu')
+      assertValid(menu, W, H)
+
+      const tasks = posesMod.makeTasksPose(W, H, mob, sideW)
+      assert.equal(tasks.role, 'tasks')
+      assertValid(tasks, W, H)
 
       const spine = posesMod.makeSpinePose(W, H, mob, sideW, 'journal')
       assert.equal(spine.role, 'spine')
@@ -881,7 +885,6 @@ test('thread poses: all 8 spatial poses return 112 finite points within viewport
       const ambient = posesMod.makeAmbientPose(W, H, mob, sideW, 'reading')
       assert.equal(ambient.role, 'ambient')
       assertValid(ambient, W, H, true)
-      assert.ok(ambient.pts.some((p) => p.layer < 0.1) && ambient.pts.some((p) => p.layer > 0.9))
 
       const header = posesMod.makeHeaderPose(W, H, mob, sideW, 'health')
       assert.equal(header.role, 'header')

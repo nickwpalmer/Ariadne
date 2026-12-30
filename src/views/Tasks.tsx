@@ -17,6 +17,7 @@ import { today, inDays, fmtDay, fmtClock, daysUntil, weekStart, dayKey, addDays 
 import type { Task, TaskStatus } from '../lib/types'
 import { Icon } from '../ui/icons'
 import { Sheet, PageHead, burst, haptic, SortBtn, useSort } from '../ui/kit'
+import { setThreadTasksTabX } from '../thread/store'
 import { PeopleText } from './People'
 
 const lowDay = (d: string) => {
@@ -839,11 +840,26 @@ function TaskLists({ initial }: { initial?: View }) {
   const waitingN = tasks.filter((t) => t.status === 'waiting').length
   const [view, setView] = useState<View>(initial ?? 'today')
   const [showAllAnytime, setShowAllAnytime] = useState(false)
+  const barRef = useRef<HTMLDivElement>(null)
+  const syncTabFocus = (v: View) => {
+    requestAnimationFrame(() => {
+      const btn = barRef.current?.querySelector<HTMLElement>(`[data-task-tab="${v}"]`)
+      if (btn) {
+        const r = btn.getBoundingClientRect()
+        if (r.width > 10) setThreadTasksTabX(r.left + r.width * 0.5)
+      }
+    })
+  }
   useEffect(() => {
     if (initial) setView(initial)
   }, [initial])
+  useEffect(() => {
+    syncTabFocus(view)
+    return () => setThreadTasksTabX(null)
+  }, [view])
   const switchView = (v: View) => {
     setView(v)
+    syncTabFocus(v)
     const nextHash = v === 'today' ? '#/tasks' : `#/tasks?view=${v}`
     if (location.hash !== nextHash) location.hash = nextHash
   }
@@ -966,10 +982,10 @@ function TaskLists({ initial }: { initial?: View }) {
   return (
     <>
       <PageHead title="Tasks" icon="tasks" color="var(--gold)" threadHeader={false} action={<GoogleTasksSyncButton />} />
-      <div id="ariadne-tasks-bar" class="tasks-mobile-bar">
+      <div ref={barRef} id="ariadne-tasks-bar" class="tasks-mobile-bar">
         <div class="chips scroll grow" style="margin:0">
           {tabs.map(([v, l, n]) => (
-            <button key={v} type="button" class={`chip ${view === v ? 'on' : ''}`} onClick={() => switchView(v)}>
+            <button key={v} data-task-tab={v} type="button" class={`chip ${view === v ? 'on' : ''}`} onClick={() => switchView(v)}>
               {l}
               {n ? (
                 <span class={`badge ${v === 'inbox' ? '' : 'quiet'}`} style="height:18px;min-width:18px;font-size:11px">

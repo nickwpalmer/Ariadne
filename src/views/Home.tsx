@@ -25,7 +25,13 @@ import { Sheet, ThemeToggle, haptic, lockBodyScroll, unlockBodyScroll } from '..
 import { TaskSheet, openTask } from './Tasks'
 import { useRows } from '../lib/rows'
 import { renewalState, renewalText } from '../lib/renewals'
-import { emitPlaygroundTap, setThreadHomePress, setThreadPlayground } from '../thread/store'
+import {
+  emitPlaygroundTap,
+  getPlaygroundHud,
+  setThreadHomePress,
+  setThreadPlayground,
+  subscribePlaygroundHud,
+} from '../thread/store'
 import type { FeedbackItem, Task } from '../lib/types'
 import type { Rec } from './Records'
 import type { RingDay } from './Ring'
@@ -307,13 +313,16 @@ function QuickHub({ open, onClose }: { open: boolean; onClose: () => void }) {
   )
 }
 
-/** Full-screen finger-following Thread Playground / pet mode entered by long-pressing Home's "A". */
+/** Full-screen Backyard Playground entered by long-pressing Home's Signature "A". */
 function ThreadPlayground({ active, onDone }: { active: boolean; onDone: () => void }) {
   const downAt = useRef<{ x: number; y: number; t: number } | null>(null)
   const doneRef = useRef<HTMLButtonElement>(null)
+  const [hud, setHud] = useState(getPlaygroundHud)
 
   useEffect(() => {
     if (!active) return
+    setHud(getPlaygroundHud())
+    const unsub = subscribePlaygroundHud(setHud)
     lockBodyScroll()
     const onKey = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
@@ -324,6 +333,7 @@ function ThreadPlayground({ active, onDone }: { active: boolean; onDone: () => v
     addEventListener('keydown', onKey)
     requestAnimationFrame(() => doneRef.current?.focus())
     return () => {
+      unsub()
       removeEventListener('keydown', onKey)
       unlockBodyScroll()
     }
@@ -338,12 +348,12 @@ function ThreadPlayground({ active, onDone }: { active: boolean; onDone: () => v
       aria-modal="true"
       aria-label="Thread Playground"
       onPointerDown={(e) => {
-        if ((e.target as HTMLElement).closest('.playground-done')) return
+        if ((e.target as HTMLElement).closest('.playground-done, .pg-hud')) return
         downAt.current = { x: e.clientX, y: e.clientY, t: Date.now() }
         setThreadPlayground({ x: e.clientX, y: e.clientY })
       }}
       onPointerMove={(e) => {
-        if ((e.target as HTMLElement).closest('.playground-done')) return
+        if ((e.target as HTMLElement).closest('.playground-done, .pg-hud')) return
         setThreadPlayground({ x: e.clientX, y: e.clientY })
       }}
       onPointerUp={(e) => {
@@ -356,6 +366,13 @@ function ThreadPlayground({ active, onDone }: { active: boolean; onDone: () => v
         }
       }}
     >
+      <div class="pg-hud" aria-live="polite">
+        <div class="pg-pill">
+          Apples: <strong>{hud.applesEaten} / {hud.maxApples}</strong>
+          {hud.rainbowMode ? ' ✦' : ''}
+        </div>
+        {hud.idleFlourish && <div class="pg-pill">Idle Flourish</div>}
+      </div>
       <button
         ref={doneRef}
         type="button"
@@ -513,7 +530,7 @@ export function Home() {
         <button
           type="button"
           class="home-a-hit"
-          aria-label="Open Quick Hub (hold for Thread Playground)"
+          aria-label="Open menu or Quick Hub"
           aria-haspopup="dialog"
           aria-expanded={hubOpen}
           onContextMenu={(e) => e.preventDefault()}
@@ -552,7 +569,11 @@ export function Home() {
               return
             }
             haptic()
-            setHubOpen(true)
+            if (window.innerWidth < 700) {
+              location.hash = '#/menu'
+            } else {
+              setHubOpen(true)
+            }
           }}
         />
       </div>

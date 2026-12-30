@@ -1,7 +1,7 @@
 /**
  * App version & automatic "What's New" changelog shown once after updates.
  */
-export const APP_VERSION = 'v5.4.0'
+export const APP_VERSION = 'v5.5.0'
 const SEEN_KEY = 'ariadne_seen_version'
 
 export type ChangelogRelease = {
@@ -12,6 +12,37 @@ export type ChangelogRelease = {
 }
 
 export const CHANGELOG: ChangelogRelease[] = [
+  {
+    version: 'v5.5.0',
+    date: 'Dec 29, 2026',
+    headline: 'Continuous Golden Ribbon (v9 Sign-Off): calligraphic polygon engine, Menu View, Organic Oval, Atlas script & Backyard Playground',
+    sections: [
+      {
+        title: 'Ribbon Craft Engine',
+        items: [
+          'Rebuilt the Canvas 2D renderer with centripetal Catmull-Rom resampling (168 pts), 5-point smoothed normals, and curvature-clamped variable-width ribbon polygons (pinched tips, hairline nib).',
+          'Locked 4-pass crisp-core layering: behind-core halo aura, lifted drop shadow + orbiting 5-stop liquid gold, clipped organic dual-wave sheen, and crisp specular crest.',
+          'Removed pointer breeze outside Playground, switched to 700ms tip-first unspool transitions with continuous width interpolation, and added loading comet + global simultaneous completion shimmer swells.',
+        ],
+      },
+      {
+        title: 'Signature A, Menu View & Spatial Poses',
+        items: [
+          'Refined Soft Crest Signature A with G1-smooth teardrop loop and crossbar junctions; enlarged A on Menu View without redundant caption text.',
+          'Added full-screen Menu View (#/menu) on iPhone (lower-left tail routing, Quick Log strip, TabBar hidden on Home, Menu tab on inner pages) and 180ms hover-intent rail engagement on Desktop/iPad.',
+          'Deployed dedicated Tasks Stream pose, upgraded grand Header wave, continuous 5-curve Ambient morphing, and in-theme gold/navy/ivory/bronze milestone dots.',
+        ],
+      },
+      {
+        title: 'Organic Oval Modals, Atlas Script & Playground',
+        items: [
+          'Framed Quick Hub, Search (fixed height, zero jitter), Feedback, Capture, and Mood inside a borderless open Organic Oval over a frosted scrim while keeping tall editors as scrollable cards/drawers.',
+          'Added Editorial Italic cursive "Atlas" write-in (0.40x slender nib) panning smoothly into the live horizontal/vertical tree and pausing unexpanded on the active semester folder.',
+          'Upgraded Backyard Playground with enlarged grey corrugated metal crawl-tube, 6-iteration non-stretching PBD rigid wall collision, 4 trees, red/golden apples, DE-APPLER reset robot, always-on blinking eyes, and obstacle-aware flowing 5s idle flourish.',
+        ],
+      },
+    ],
+  },
   {
     version: 'v5.4.0',
     date: 'Dec 29, 2026',

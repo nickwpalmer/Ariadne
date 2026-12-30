@@ -1,3 +1,5 @@
+import { beginThreadLoading, endThreadLoading } from '../thread/store'
+
 /**
  * Lightweight client for the Google Apps Script Web App backend.
  * Reads endpoint from localStorage override or build-time VITE_GAS_URL; never embeds live deployment URLs or tokens in source.
@@ -10,6 +12,20 @@ const KEY_URL = 'life.gas_url'
 const TIMEOUT_DEFAULT_MS = 25_000
 const TIMEOUT_HEAVY_MS = 60_000
 const HEAVY_ACTIONS = new Set(['drive_upload', 'drive_rebuild_index', 'sync_ring', 'backup_snapshot'])
+const LOADING_ACTIONS = new Set([
+  'insert',
+  'update',
+  'remove',
+  'sync_ring',
+  'sync_tasks',
+  'drive_tree',
+  'drive_folder',
+  'drive_upload',
+  'drive_create_doc',
+  'drive_move',
+  'drive_rebuild_index',
+  'backup_snapshot',
+])
 
 export type GasUrlCheck = { ok: boolean; url: string; warning?: string; error?: string }
 
@@ -111,6 +127,9 @@ export async function gasCallWith<T = Record<string, unknown>>(
   const timeoutMs = HEAVY_ACTIONS.has(action) ? TIMEOUT_HEAVY_MS : TIMEOUT_DEFAULT_MS
   const controller = new AbortController()
   const timer = window.setTimeout(() => controller.abort(), timeoutMs)
+  const trackLoading = LOADING_ACTIONS.has(action)
+  let succeeded = false
+  if (trackLoading) beginThreadLoading()
   let res: Response
   let text: string
   try {
@@ -125,6 +144,7 @@ export async function gasCallWith<T = Record<string, unknown>>(
     })
     text = await res.text()
   } catch (err) {
+    if (trackLoading) endThreadLoading(false)
     if (err instanceof Error && err.name === 'AbortError') {
       throw new Error('Request timed out — please retry.')
     }
@@ -136,11 +156,15 @@ export async function gasCallWith<T = Record<string, unknown>>(
   try {
     data = JSON.parse(text) as Record<string, unknown>
   } catch {
+    if (trackLoading) endThreadLoading(false)
     throw new Error(res.ok ? 'Apps Script returned an unexpected response (not JSON).' : `HTTP ${res.status}`)
   }
   if (!res.ok || data?.ok === false) {
+    if (trackLoading) endThreadLoading(false)
     throw new Error(typeof data?.error === 'string' && data.error ? data.error : `HTTP ${res.status}`)
   }
+  succeeded = true
+  if (trackLoading) endThreadLoading(succeeded)
   return data as T
 }
 

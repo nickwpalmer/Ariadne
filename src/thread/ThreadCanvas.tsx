@@ -1,12 +1,19 @@
 import { useEffect, useRef, useState } from 'preact/hooks'
 import { CalligraphicEngine } from './engine'
-import { getThreadSnapshot, setThreadBase, subscribeThread, subscribeThreadAnchors } from './store'
+import {
+  getThreadSnapshot,
+  setThreadBase,
+  subscribeAtlasCamera,
+  subscribeThread,
+  subscribeThreadAnchors,
+} from './store'
 import type { ThreadRole } from './types'
 
-/** Mounted once in the app shell. Draws the persistent living calligraphic gold stroke across all rooms. */
+/** Mounted once in the app shell. Draws the persistent Continuous Golden Ribbon across all rooms. */
 export function ThreadCanvas() {
   const ref = useRef<HTMLCanvasElement>(null)
   const [snap, setSnap] = useState(getThreadSnapshot)
+  const [atlasIntroActive, setAtlasIntroActive] = useState(false)
 
   useEffect(() => {
     const el = ref.current
@@ -18,6 +25,10 @@ export function ThreadCanvas() {
       setSnap(next)
       document.body.classList.toggle('playground-open', !!next.playground && !next.modal)
       requestAnimationFrame(() => engine.handleStateChange())
+    })
+
+    const unsubAtlas = subscribeAtlasCamera((_cx, _cy, phase) => {
+      setAtlasIntroActive(phase !== 'done')
     })
 
     let lastAnchorRefreshAt = -1
@@ -33,29 +44,26 @@ export function ThreadCanvas() {
     let scrollRaf: number | null = null
     const onScroll = () => {
       const s = getThreadSnapshot()
-      if (s.playground || s.modal) return
+      if (s.playground || s.modal || s.menuEngaged) return
       const role = s.base.role
-      const isMob = window.innerWidth < 700 || window.innerHeight < 500
-      if (role !== 'header' && role !== 'horizon' && role !== 'atlas' && !(isMob && role === 'sidebar')) return
+      if (role !== 'header' && role !== 'horizon' && role !== 'tasks' && role !== 'atlas') return
       if (scrollRaf != null) return
       scrollRaf = requestAnimationFrame(() => {
         scrollRaf = null
         runAnchorRefresh()
       })
     }
-    const onMove = (e: PointerEvent) => engine.setPointer(e.clientX, e.clientY)
-    const onLeave = () => engine.clearPointer()
     const onVis = () => engine.handleVisibilityChange()
 
     const sideEl = document.querySelector<HTMLElement>('.side')
-    const sideObs =
-      typeof ResizeObserver !== 'undefined' && sideEl
+    const rootObs =
+      typeof ResizeObserver !== 'undefined'
         ? new ResizeObserver(() => {
-            engine.syncSidebarWidth()
-            runAnchorRefresh()
+            engine.resize()
           })
         : null
-    if (sideEl && sideObs) sideObs.observe(sideEl)
+    rootObs?.observe(document.documentElement)
+    if (sideEl && rootObs) rootObs.observe(sideEl)
 
     const themeObs = new MutationObserver(() => engine.syncTheme())
     themeObs.observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] })
@@ -66,22 +74,19 @@ export function ThreadCanvas() {
 
     window.addEventListener('resize', onResize, { passive: true })
     window.addEventListener('scroll', onScroll, { passive: true, capture: true })
-    window.addEventListener('pointermove', onMove, { passive: true })
-    window.addEventListener('pointerleave', onLeave, { passive: true })
     document.addEventListener('visibilitychange', onVis)
 
     return () => {
       if (scrollRaf != null) cancelAnimationFrame(scrollRaf)
       document.body.classList.remove('playground-open')
       unsub()
+      unsubAtlas()
       unsubAnchors()
-      sideObs?.disconnect()
+      rootObs?.disconnect()
       themeObs.disconnect()
       mql.removeEventListener?.('change', onMotion)
       window.removeEventListener('resize', onResize)
       window.removeEventListener('scroll', onScroll, true)
-      window.removeEventListener('pointermove', onMove)
-      window.removeEventListener('pointerleave', onLeave)
       document.removeEventListener('visibilitychange', onVis)
       engine.destroy()
     }
@@ -89,12 +94,19 @@ export function ThreadCanvas() {
 
   const isModal = !!snap.modal
   const isPlayground = !!snap.playground && !isModal
-  const activeRole = isModal ? 'frame' : isPlayground ? 'playground' : snap.base.role
+  const isMenuEngaged = !isModal && !isPlayground && snap.menuEngaged
+  const activeRole = isModal
+    ? 'frame'
+    : isPlayground
+      ? 'playground'
+      : isMenuEngaged
+        ? 'menu'
+        : snap.base.role
 
   return (
     <canvas
       ref={ref}
-      class={`thread-canvas role-${activeRole} ${isModal ? 'is-modal' : ''} ${isPlayground ? 'is-playground' : ''}`}
+      class={`thread-canvas role-${activeRole} ${isModal ? 'is-modal' : ''} ${isPlayground ? 'is-playground' : ''} ${isMenuEngaged ? 'is-menu-engaged' : ''} ${atlasIntroActive && activeRole === 'atlas' ? 'is-atlas-intro' : ''}`.trim()}
       aria-hidden="true"
     />
   )

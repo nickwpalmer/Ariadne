@@ -6,13 +6,14 @@ export type ThreadPoint = {
 
 export type ThreadRole =
   | 'home'
+  | 'menu'
   | 'frame'
-  | 'sidebar'
+  | 'tasks'
   | 'spine'
-  | 'atlas'
   | 'horizon'
-  | 'ambient'
+  | 'atlas'
   | 'header'
+  | 'ambient'
   | 'playground'
   | 'hidden'
 
@@ -30,4 +31,12 @@ export type PoseResult = {
   key: string
   role: ThreadRole
   atlasPath?: string[]
+}
+
+export type PlaygroundHudState = {
+  applesEaten: number
+  maxApples: number
+  rainbowMode: boolean
+  idleFlourish: boolean
+  swallowing: boolean
 }

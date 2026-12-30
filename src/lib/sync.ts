@@ -5,6 +5,7 @@ import { loadRows, peekRows, reloadAll } from './rows'
 import { getState, setState, toast } from './store'
 import { gasCall } from './gas'
 import { relTime, fmtShort, daysBetween, today } from './dates'
+import { beginThreadLoading, endThreadLoading } from '../thread/store'
 
 /**
  * Sync with Google Workspace (Sheets, Calendar, Tasks), the Ultrahuman Ring, and GitHub Pages updates.
@@ -115,7 +116,9 @@ export function syncAll(quiet = false) {
   if (!quiet) {
     window.clearTimeout(hideTimer)
     setState({ sync: LABELS.map(([key, label]) => ({ key, label, state: 'wait', detail: 'Checking…' })) })
+    beginThreadLoading()
   }
+  let syncOk = false
   const demo = getState().demo
   const step = async (key: string, f: () => Promise<[SyncState, string]>) => {
     if (quiet && key !== 'data') return
@@ -132,6 +135,7 @@ export function syncAll(quiet = false) {
       await step('tasks', () => syncGoogleTasks(true))
       await step('app', async () => ['ok', 'Latest version'])
       await step('ring', () => syncRing(true))
+      syncOk = true
       return
     }
     let sent = 0
@@ -153,12 +157,14 @@ export function syncAll(quiet = false) {
         return ['ok', sent ? `Up to date · flushed ${sent} queued` : 'Up to date']
       })
       await appCheck
+      syncOk = true
     } else {
       await step('data', async () => {
         sent = await flushQueue().catch(() => 0)
         await Promise.all([bootstrap(true), reloadAll()])
         return ['ok', sent ? `Up to date · flushed ${sent} queued` : 'Up to date']
       })
+      syncOk = true
     }
   })()
     .then(() => {
@@ -171,6 +177,7 @@ export function syncAll(quiet = false) {
       if (!quiet) toast('Couldn’t sync. Check your connection.', 'error')
     })
     .finally(() => {
+      if (!quiet) endThreadLoading(syncOk)
       running = null
     })
   return running

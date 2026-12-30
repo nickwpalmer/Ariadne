@@ -29,7 +29,7 @@ export function Sheet({ open, onClose, children, title, wide, drawer, threadFlou
   onCloseRef.current = onClose
   const modalId = useId()
   const modalKey = title || 'modal'
-  const framed = threadFlourish ?? !drawer
+  const framed = Boolean(threadFlourish)
   useEffect(() => {
     if (open) {
       prevFocusRef.current = document.activeElement instanceof HTMLElement ? document.activeElement : null
