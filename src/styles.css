@@ -1694,7 +1694,7 @@ body:has(.flow) nav.nav, body:has(.flow) .fab { display: none; }
 .faq p { padding: 0 2px 14px; line-height: 1.55; }
 
 /* Hub segmented tabs (ensure all 4 Education tabs fit inside 390px cleanly) */
-.hub-seg { margin: -4px 0 16px; overflow-x: auto; scrollbar-width: none; }
+.hub-seg { margin: -4px 0 34px; overflow-x: auto; scrollbar-width: none; }
 .hub-seg::-webkit-scrollbar { display: none; }
 .hub-seg a { min-width: max-content; padding: 0 10px; font-weight: 600; font-size: 13px; }
 @media (min-width: 520px) { .hub-seg a { padding: 0 14px; font-size: 13.5px; } }

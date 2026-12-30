@@ -559,7 +559,8 @@ export function App() {
     if (!connected || !loaded) return
     setThreadMenuEngaged(false)
     const next = roleForRoute(base, sub)
-    if (next.role === 'atlas' && getThreadSnapshot().base.role === 'atlas') return
+    const prev = getThreadSnapshot().base
+    if (next.role === 'atlas' && prev.role === 'atlas' && prev.key !== 'atlas:root') return
     setThreadBase(next)
   }, [connected, loaded, base, sub])
 
@@ -602,6 +603,7 @@ export function App() {
 
   // Reliably detect soft keyboard on tall iPhones (Pro / Pro Max > 540px tall even with keyboard open).
   useEffect(() => {
+    let kbTimer: number | null = null
     const syncKb = () => {
       const ae = document.activeElement as HTMLElement | null
       const editable = !!ae && (/INPUT|TEXTAREA|SELECT/.test(ae.tagName) || ae.isContentEditable)
@@ -609,11 +611,20 @@ export function App() {
       const vvShrink = window.visualViewport ? window.innerHeight - window.visualViewport.height > 120 : false
       document.documentElement.classList.toggle('kb-open', narrow && (editable || vvShrink))
     }
+    const onFocusOut = () => {
+      if (kbTimer != null) window.clearTimeout(kbTimer)
+      kbTimer = window.setTimeout(() => {
+        kbTimer = null
+        syncKb()
+      }, 60)
+    }
     document.addEventListener('focusin', syncKb)
-    document.addEventListener('focusout', () => setTimeout(syncKb, 60))
+    document.addEventListener('focusout', onFocusOut)
     window.visualViewport?.addEventListener('resize', syncKb)
     return () => {
+      if (kbTimer != null) window.clearTimeout(kbTimer)
       document.removeEventListener('focusin', syncKb)
+      document.removeEventListener('focusout', onFocusOut)
       window.visualViewport?.removeEventListener('resize', syncKb)
       document.documentElement.classList.remove('kb-open')
     }

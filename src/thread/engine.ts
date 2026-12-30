@@ -4,15 +4,17 @@ import {
   LOCKED_CRAFT,
   NIGHT_STOPS,
   RESAMPLE_COUNT,
-  buildSmoothRibbonPolygon,
+  buildPolygonFromCenterline,
   lerp,
   lerpHex,
   pathLength,
+  prepareRibbonCenterline,
   resample,
   rgbCss,
   sampleChain,
   slicePathByDist,
   smoothEase,
+  viewportWidthScale,
   type RibbonPolygon,
 } from './math'
 import {
@@ -58,6 +60,14 @@ import {
 import type { PoseResult, ThreadPoint } from './types'
 
 type Crossing = { fi: number; bj: number; sinT: number }
+
+const AURA_LAYERS = [
+  { m: 2.45, a: 0.025 },
+  { m: 2.05, a: 0.036 },
+  { m: 1.72, a: 0.052 },
+  { m: 1.46, a: 0.074 },
+  { m: 1.24, a: 0.102 },
+] as const
 
 /**
  * Ariadne v5.5 Continuous Golden Ribbon — pure Canvas 2D renderer.
@@ -258,6 +268,16 @@ export class CalligraphicEngine {
     this.crossingsDirty = true
     if (this.inPlayground) {
       layoutPlaygroundWorld(this.pg, this.W, this.H)
+    } else if (this.atlasPhase !== 'done') {
+      const isMob = this.isMobile()
+      if (this.atlasPhase === 'write') {
+        emitAtlasCamera(isMob ? 0 : -this.W, isMob ? -this.H : 0, 'write')
+      } else {
+        const e = smoothEase(this.atlasPhaseT)
+        emitAtlasCamera(isMob ? 0 : lerp(-this.W, 0, e), isMob ? lerp(-this.H, 0, e) : 0, 'pan')
+      }
+      this.renderSingleIfStopped()
+      return
     }
     this.syncPose(true)
     this.renderSingleIfStopped()
@@ -419,7 +439,7 @@ export class CalligraphicEngine {
     if (this.atlasPhase !== 'done') this.setAtlasPhase('done', 0, 0)
     this.poseRole = 'playground'
     this.poseKey = 'playground'
-    this.targetWidth = this.isMobile() ? 20 : Math.round(22 * (this.W < 1200 ? 1.55 : 1.4))
+    this.targetWidth = this.isMobile() ? 20 : Math.round(22 * viewportWidthScale(this.W))
     this.crossingsDirty = true
     emitPlaygroundHud(getPlaygroundHudState(this.pg))
   }
@@ -639,7 +659,7 @@ export class CalligraphicEngine {
     // Atlas Editorial Italic write-in (0.40x slender nib) -> camera pan (swell to 1.0x)
     if (this.atlasPhase !== 'done') {
       const isMob = this.isMobile()
-      const fullW = Math.round((isMob ? 16 : 18) * (this.W < 700 ? 1.0 : this.W < 1200 ? 1.55 : 1.4))
+      const fullW = Math.round((isMob ? 16 : 18) * viewportWidthScale(this.W))
       const slenderW = fullW * 0.4
 
       if (this.atlasPhase === 'write') {
@@ -996,23 +1016,18 @@ export class CalligraphicEngine {
 
     ctx.save()
 
+    const cl = prepareRibbonCenterline(pts, width, 0)
+
     // PASS 1: Concentric Halo Aura strictly BEHIND the crisp ribbon core
-    const auraLayers = [
-      { m: 2.45, a: 0.025 },
-      { m: 2.05, a: 0.036 },
-      { m: 1.72, a: 0.052 },
-      { m: 1.46, a: 0.074 },
-      { m: 1.24, a: 0.102 },
-    ]
-    for (const L of auraLayers) {
+    for (const L of AURA_LAYERS) {
       ctx.fillStyle = rgbCss(AURA_RGB, Math.min(0.42, L.a * auraScale * alpha))
-      this.traceRibbonPoly(ctx, buildSmoothRibbonPolygon(pts, width, L.m, 0, 0))
+      this.traceRibbonPoly(ctx, buildPolygonFromCenterline(cl, width, L.m, 0))
       ctx.fill()
     }
 
     // PASS 2: Offset lifted drop shadow + orbiting 5-stop liquid-gold body polygon
-    const bodyPoly = buildSmoothRibbonPolygon(pts, width, 1.0, 0, 0)
-    const crestPoly = buildSmoothRibbonPolygon(pts, width, 0.16, -0.24, 0)
+    const bodyPoly = buildPolygonFromCenterline(cl, width, 1.0, 0)
+    const crestPoly = buildPolygonFromCenterline(cl, width, 0.16, -0.24)
     const shAlpha = lerp(0.075, 0.18, this.darkMix) * alpha
     for (const s of [
       { dy: width * 0.14, a: shAlpha * 0.5 },

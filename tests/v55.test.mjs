@@ -267,3 +267,62 @@ test('v55 store: loading shimmer ref-counting fires global completion shimmer on
     stubs.restore()
   }
 })
+
+test('v55 math: prepareRibbonCenterline + buildPolygonFromCenterline matches buildSmoothRibbonPolygon exactly', async () => {
+  const math = await loadTs('src/thread/math.ts', { cacheBust: 'v55-cl-1' })
+  const raw = [
+    { x: 10, y: 20, layer: 0 },
+    { x: 90, y: 40, layer: 0 },
+    { x: 150, y: 120, layer: 0.5 },
+    { x: 240, y: 60, layer: 1 },
+    { x: 320, y: 140, layer: 1 },
+  ]
+  const pts = math.resample(raw, math.RESAMPLE_COUNT, false).pts
+  const cl = math.prepareRibbonCenterline(pts, 26, 0)
+  for (const mult of [1.0, 1.46, 0.16]) {
+    const direct = math.buildSmoothRibbonPolygon(pts, 26, mult, mult === 0.16 ? -0.24 : 0, 0)
+    const cached = math.buildPolygonFromCenterline(cl, 26, mult, mult === 0.16 ? -0.24 : 0)
+    assert.deepEqual(cached, direct)
+  }
+})
+
+test('v55 poses: dynamic anchoring clears .hub-seg (horizon), .page-title actions (ambient), and falls back cleanly (tasks/spine)', async () => {
+  const titleRect = { left: 280, right: 1120, top: 24, bottom: 88, width: 840, height: 64 }
+  const hubRect = { left: 280, right: 760, top: 96, bottom: 142, width: 480, height: 46 }
+  const appRect = { left: 320, right: 1240, top: 0, bottom: 900, width: 920, height: 900 }
+  const stubs = installBrowserStubs({
+    document: {
+      documentElement: { dataset: {} },
+      getElementById: () => null,
+      querySelector: (sel) => {
+        if (sel === '.app') return { getBoundingClientRect: () => appRect }
+        if (sel === '.page-title') return { getBoundingClientRect: () => titleRect }
+        if (sel === '.hub-seg') return { getBoundingClientRect: () => hubRect }
+        return null
+      },
+      querySelectorAll: () => [],
+    },
+  })
+  try {
+    const poses = await loadTs('src/thread/poses.ts', { cacheBust: 'v55-anchors-1' })
+
+    const hor = poses.makeHorizonPose(1440, 900, false, 248, 'school')
+    const horAvgY = hor.pts.reduce((s, p) => s + p.y, 0) / hor.pts.length
+    assert.ok(horAvgY > hubRect.bottom, `horizon should sit below .hub-seg (${hubRect.bottom}), got avgY=${horAvgY}`)
+
+    const amb = poses.makeAmbientPose(1440, 900, false, 248, 'reading', 0)
+    const ambAvgY = amb.pts.reduce((s, p) => s + p.y, 0) / amb.pts.length
+    assert.ok(ambAvgY > titleRect.bottom + 24, `ambient center should clear below .page-title actions, got avgY=${ambAvgY}`)
+
+    const tasks = poses.makeTasksPose(1440, 900, false, 248, null)
+    assert.equal(tasks.pts.length, 168)
+    assert.ok(tasks.pts[0].y >= titleRect.bottom, `tasks fallback should anchor below .page-title, got y0=${tasks.pts[0].y}`)
+
+    const spine = poses.makeSpinePose(1440, 900, false, 248, 'journal')
+    const spineAvgX = spine.pts.reduce((s, p) => s + p.x, 0) / spine.pts.length
+    assert.ok(spineAvgX < appRect.left, `desktop spine should breathe in left editorial gutter (< ${appRect.left}), got avgX=${spineAvgX}`)
+  } finally {
+    stubs.restore()
+  }
+})
+

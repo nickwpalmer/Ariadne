@@ -283,21 +283,28 @@ export function computeNibFactor(ang: number): number {
   return 0.44 + 0.56 * Math.abs(Math.sin(ang - 0.7))
 }
 
+export type RibbonCenterline = {
+  pts: ThreadPoint[]
+  normals: { x: number; y: number }[]
+  halfWidths: number[]
+  dThetas: number[]
+  localRadii: number[]
+}
+
 /**
- * Computes a continuous variable-width calligraphic ribbon polygon with:
- * - 5-point smoothed tangent normals
- * - curvature-aware inner-offset clamping (<= 0.82 * localRadius) preventing bowties/creases
- * - pinched ends & hairline thick/thin contrast
+ * Precomputes 5-point smoothed tangent normals, curvature radii, nib factors, and end tapers
+ * once per frame so halo aura layers, shadow, body, and crest can stamp polygons without redoing
+ * trigonometry 7x every frame.
  */
-export function buildSmoothRibbonPolygon(
+export function prepareRibbonCenterline(
   pts: ThreadPoint[],
   baseWidth: number,
-  widthMult = 1.0,
-  offsetNormal = 0,
   closedBlend = 0,
-): RibbonPolygon {
+): RibbonCenterline {
   const n = pts.length
-  if (n < 2) return { left: [], right: [] }
+  if (n < 2) {
+    return { pts, normals: [], halfWidths: [], dThetas: [], localRadii: [] }
+  }
   const isClosed = closedBlend > 0.98
   const rawNormals: { x: number; y: number }[] = new Array(n)
   const angles: number[] = new Array(n)
@@ -312,7 +319,7 @@ export function buildSmoothRibbonPolygon(
     angles[i] = Math.atan2(dy, dx)
   }
 
-  const smoothNormals: { x: number; y: number }[] = new Array(n)
+  const normals: { x: number; y: number }[] = new Array(n)
   for (let i = 0; i < n; i++) {
     let sx = 0
     let sy = 0
@@ -324,19 +331,18 @@ export function buildSmoothRibbonPolygon(
       sy += rawNormals[idx]!.y
     }
     const sl = Math.hypot(sx, sy) || 1
-    smoothNormals[i] = { x: sx / sl, y: sy / sl }
+    normals[i] = { x: sx / sl, y: sy / sl }
   }
 
-  const left: { x: number; y: number }[] = new Array(n)
-  const right: { x: number; y: number }[] = new Array(n)
+  const halfWidths: number[] = new Array(n)
+  const dThetas: number[] = new Array(n)
+  const localRadii: number[] = new Array(n)
   const denom = Math.max(1, n - 1)
 
   for (let i = 0; i < n; i++) {
     const p = pts[i]!
     const pPrev = pts[Math.max(0, i - 1)]!
     const pNext = pts[Math.min(n - 1, i + 1)]!
-    const nx = smoothNormals[i]!.x
-    const ny = smoothNormals[i]!.y
 
     const v1x = p.x - pPrev.x
     const v1y = p.y - pPrev.y
@@ -346,19 +352,59 @@ export function buildSmoothRibbonPolygon(
     const l2 = Math.hypot(v2x, v2y) || 0.001
     const dTheta = Math.atan2(v1x * v2y - v1y * v2x, v1x * v2x + v1y * v2y)
     const kappa = Math.abs(dTheta) / Math.max(0.5, 0.5 * (l1 + l2))
-    const localRadius = kappa > 1e-4 ? 1 / kappa : 9999
-
+    dThetas[i] = dTheta
+    localRadii[i] = kappa > 1e-4 ? 1 / kappa : 9999
     const u = i / denom
-    const hw = baseWidth * 0.5 * widthMult * computeNibFactor(angles[i]!) * computeEndTaper(u, closedBlend)
-    const clampedInner = Math.min(hw, 0.82 * localRadius)
+    halfWidths[i] = baseWidth * 0.5 * computeNibFactor(angles[i]!) * computeEndTaper(u, closedBlend)
+  }
+
+  return { pts, normals, halfWidths, dThetas, localRadii }
+}
+
+/** Stamps a curvature-clamped variable-width polygon from a precomputed RibbonCenterline. */
+export function buildPolygonFromCenterline(
+  cl: RibbonCenterline,
+  baseWidth: number,
+  widthMult = 1.0,
+  offsetNormal = 0,
+): RibbonPolygon {
+  const n = cl.pts.length
+  if (n < 2) return { left: [], right: [] }
+  const left: { x: number; y: number }[] = new Array(n)
+  const right: { x: number; y: number }[] = new Array(n)
+  const off = offsetNormal * baseWidth
+
+  for (let i = 0; i < n; i++) {
+    const p = cl.pts[i]!
+    const norm = cl.normals[i]!
+    const hw = cl.halfWidths[i]! * widthMult
+    const clampedInner = Math.min(hw, 0.82 * cl.localRadii[i]!)
+    const dTheta = cl.dThetas[i]!
     const hwLeft = dTheta > 0 ? clampedInner : hw
     const hwRight = dTheta < 0 ? clampedInner : hw
 
-    const cx = p.x + nx * offsetNormal * baseWidth
-    const cy = p.y + ny * offsetNormal * baseWidth
-    left[i] = { x: cx + nx * hwLeft, y: cy + ny * hwLeft }
-    right[i] = { x: cx - nx * hwRight, y: cy - ny * hwRight }
+    const cx = p.x + norm.x * off
+    const cy = p.y + norm.y * off
+    left[i] = { x: cx + norm.x * hwLeft, y: cy + norm.y * hwLeft }
+    right[i] = { x: cx - norm.x * hwRight, y: cy - norm.y * hwRight }
   }
 
   return { left, right }
+}
+
+/**
+ * Computes a continuous variable-width calligraphic ribbon polygon with:
+ * - 5-point smoothed tangent normals
+ * - curvature-aware inner-offset clamping (<= 0.82 * localRadius) preventing bowties/creases
+ * - pinched ends & hairline thick/thin contrast
+ */
+export function buildSmoothRibbonPolygon(
+  pts: ThreadPoint[],
+  baseWidth: number,
+  widthMult = 1.0,
+  offsetNormal = 0,
+  closedBlend = 0,
+): RibbonPolygon {
+  if (pts.length < 2) return { left: [], right: [] }
+  return buildPolygonFromCenterline(prepareRibbonCenterline(pts, baseWidth, closedBlend), baseWidth, widthMult, offsetNormal)
 }

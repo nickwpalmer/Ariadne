@@ -855,7 +855,21 @@ function TaskLists({ initial }: { initial?: View }) {
   }, [initial])
   useEffect(() => {
     syncTabFocus(view)
-    return () => setThreadTasksTabX(null)
+    const scroller = barRef.current?.querySelector<HTMLElement>('.chips.scroll')
+    let raf: number | null = null
+    const onScroll = () => {
+      if (raf != null) return
+      raf = requestAnimationFrame(() => {
+        raf = null
+        syncTabFocus(view)
+      })
+    }
+    scroller?.addEventListener('scroll', onScroll, { passive: true })
+    return () => {
+      if (raf != null) cancelAnimationFrame(raf)
+      scroller?.removeEventListener('scroll', onScroll)
+      setThreadTasksTabX(null)
+    }
   }, [view])
   const switchView = (v: View) => {
     setView(v)

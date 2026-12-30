@@ -137,26 +137,35 @@ export function makeMenuPose(
   const ux = tdx / tLen
   const uy = tdy / tLen
 
-  const railX = isMobile ? 22 : 26
+  const isFullMenuView =
+    !isMobile && typeof document !== 'undefined' && !!document.querySelector('.menu-view')
+  const menuBody = isFullMenuView ? document.querySelector<HTMLElement>('.menu-view') : null
+  const menuRect = menuBody?.getBoundingClientRect()
+  const railX = isMobile
+    ? 22
+    : isFullMenuView && menuRect && menuRect.width > 120
+      ? Math.max(sideW + 26, menuRect.left + 16)
+      : 26
   const fy = focusY != null ? Math.max(cy + s + 52, Math.min(H - 84, focusY)) : Math.max(cy + s + 90, H * 0.44)
   const endY = Math.max(fy + 80, H - (isMobile ? 42 : 28))
 
   const handle = isMobile
-    ? Math.min(72, Math.max(36, (tailStart.x - railX) * 0.55))
-    : Math.min(54, Math.max(24, (tailStart.x - railX) * 0.65))
-  const pull = focusY != null ? 10 : 4
+    ? Math.min(78, Math.max(40, (tailStart.x - railX) * 0.62))
+    : Math.min(58, Math.max(26, (tailStart.x - railX) * 0.68))
+  const pull = focusY != null ? 11 : 5
+  const tailSpan = endY - fy
   const tailSegs: Seg[] = [
     [
       { x: tailStart.x, y: tailStart.y, l: 0 },
       { x: tailStart.x + ux * handle, y: tailStart.y + uy * handle, l: 0 },
-      { x: railX - 4, y: Math.max(tailStart.y + 40, fy - 110), l: 0 },
+      { x: railX - 6, y: Math.max(tailStart.y + 44, fy - tailSpan * 0.42), l: 0 },
       { x: railX + pull, y: fy, l: 0 },
     ],
     [
       { x: railX + pull, y: fy, l: 0 },
-      { x: railX + pull + 14, y: fy + (endY - fy) * 0.34, l: 0 },
-      { x: railX - 10, y: fy + (endY - fy) * 0.72, l: 0 },
-      { x: railX + 6, y: endY, l: 0 },
+      { x: railX + pull + 16, y: fy + tailSpan * 0.31, l: 0 },
+      { x: railX - 11, y: fy + tailSpan * 0.70, l: 0 },
+      { x: railX + 5, y: endY, l: 0 },
     ],
   ]
 
@@ -204,48 +213,58 @@ export function makeTasksPose(
         barLeft = isMobile ? -12 : Math.max(sideW + 4, r.left - 24)
         barRight = Math.min(W + 18, r.right + 28)
       }
+    } else {
+      const title = document.querySelector<HTMLElement>('.page-title')
+      if (title) {
+        const r = title.getBoundingClientRect()
+        if (r.height > 16) {
+          topY = Math.min(H * 0.34, r.bottom + (isMobile ? 22 : 28))
+          barLeft = isMobile ? -12 : Math.max(sideW + 4, r.left - 24)
+          barRight = Math.min(W + 18, r.right + 28)
+        }
+      }
     }
   }
 
   const span = Math.max(200, barRight - barLeft)
   const focus = activeTabX != null ? Math.max(barLeft + 36, Math.min(barRight - 36, activeTabX)) : barLeft + span * 0.34
-  const dip = isMobile ? 12 : 16
-  const marginX = isMobile ? 18 : Math.max(sideW + 18, app.left - 18)
-  const streamEndY = Math.min(H - (isMobile ? 108 : 54), topY + (isMobile ? 250 : 340))
+  const dip = isMobile ? 14 : 19
+  const marginX = isMobile ? 16 : Math.max(sideW + 18, app.left - 22)
+  const streamEndY = Math.min(H - (isMobile ? 108 : 54), topY + (isMobile ? 268 : 368))
 
   const segs: Seg[] = isMobile
     ? [
         [
           { x: barRight, y: topY - 12, l: 0 },
-          { x: focus + span * 0.24, y: topY + dip, l: 0 },
-          { x: focus - span * 0.16, y: topY - dip * 0.8, l: 0 },
-          { x: marginX + 26, y: topY + 24, l: 0 },
+          { x: focus + span * 0.22, y: topY + dip * 0.95, l: 0 },
+          { x: focus - span * 0.16, y: topY - dip * 0.72, l: 0 },
+          { x: marginX + 12, y: topY + 34, l: 0 },
         ],
         [
-          { x: marginX + 26, y: topY + 24, l: 0 },
-          { x: marginX - 4, y: topY + 34, l: 0 },
-          { x: marginX - 6, y: topY + 128, l: 0 },
-          { x: marginX + 10, y: streamEndY, l: 0 },
+          { x: marginX + 12, y: topY + 34, l: 0 },
+          { x: marginX + 2, y: topY + 76, l: 0 },
+          { x: marginX - 4, y: topY + 158, l: 0 },
+          { x: marginX + 8, y: streamEndY, l: 0 },
         ],
       ]
     : [
         [
-          { x: barRight, y: topY - 10, l: 0 },
-          { x: Math.min(barRight - 24, focus + span * 0.22), y: topY + dip * 1.15, l: 0 },
-          { x: Math.max(marginX + 60, focus - span * 0.14), y: topY - dip * 0.9, l: 0 },
-          { x: marginX + 42, y: topY + 14, l: 0 },
+          { x: barRight, y: topY - 12, l: 0 },
+          { x: Math.min(barRight - 28, focus + span * 0.24), y: topY + dip * 1.18, l: 0 },
+          { x: Math.max(marginX + 64, focus - span * 0.16), y: topY - dip * 0.92, l: 0 },
+          { x: marginX + 46, y: topY + 16, l: 0 },
         ],
         [
-          { x: marginX + 42, y: topY + 14, l: 0 },
-          { x: marginX - 10, y: topY + 24, l: 0 },
-          { x: marginX - 14, y: topY + 140, l: 0 },
-          { x: marginX + 16, y: topY + 215, l: 0 },
+          { x: marginX + 46, y: topY + 16, l: 0 },
+          { x: marginX - 8, y: topY + 32, l: 0 },
+          { x: marginX - 18, y: topY + 152, l: 0 },
+          { x: marginX + 15, y: topY + 228, l: 0 },
         ],
         [
-          { x: marginX + 16, y: topY + 215, l: 0 },
-          { x: marginX + 34, y: topY + 258, l: 0 },
-          { x: marginX - 8, y: streamEndY - 40, l: 0 },
-          { x: marginX + 8, y: streamEndY, l: 0 },
+          { x: marginX + 15, y: topY + 228, l: 0 },
+          { x: marginX + 36, y: topY + 278, l: 0 },
+          { x: marginX - 10, y: streamEndY - 46, l: 0 },
+          { x: marginX + 9, y: streamEndY, l: 0 },
         ],
       ]
 
@@ -269,26 +288,53 @@ export function makeSpinePose(
 ): PoseResult {
   const app = getAppRect(W, H, isMobile, sideW)
   const baseKey = roomKey.replace(/^spine:/, '')
-  const sway = baseKey === 'journal' ? 14 : baseKey === 'review' ? -12 : baseKey === 'checkin' ? 16 : baseKey === 'habits' ? 13 : 10
-  const xBase = isMobile ? 16 : Math.max(sideW + 22, app.left + 8)
-  const y0 = isMobile ? 64 : 74
-  const y1 = Math.max(y0 + 220, H - (isMobile ? 96 : 42))
+  const sway =
+    baseKey === 'journal'
+      ? 24
+      : baseKey === 'review'
+        ? -20
+        : baseKey === 'checkin'
+          ? 22
+          : baseKey === 'habits'
+            ? 20
+            : 17
+
+  // Pair desktop S-spine closely with the actual editorial card edge rather than hugging the sidebar
+  let anchorLeft = app.left
+  if (!isMobile && typeof document !== 'undefined') {
+    const col = document.querySelector<HTMLElement>('.view .card, .view .compose, .view .page-title')
+    if (col) {
+      const cr = col.getBoundingClientRect()
+      if (cr.width > 120 && cr.left > sideW + 36) {
+        anchorLeft = cr.left
+      }
+    }
+  }
+  const xBase = isMobile ? 16 : anchorLeft - sideW > 56 ? anchorLeft - 28 : Math.max(sideW + 22, anchorLeft - 10)
+  const y0 = isMobile ? 62 : baseKey === 'journal' ? 72 : 76
+  const y1 = Math.max(y0 + 220, H - (isMobile ? 96 : baseKey === 'review' ? 56 : 42))
   const span = y1 - y0
-  const fPull = focusY != null ? Math.max(y0 + 40, Math.min(y1 - 40, focusY)) : y0 + span * 0.5
-  const fOffset = focusY != null ? 10 : 0
+  const bias = baseKey === 'habits' ? 0.46 : baseKey === 'checkin' ? 0.54 : 0.49
+  const fPull = focusY != null ? Math.max(y0 + 48, Math.min(y1 - 48, focusY)) : y0 + span * bias
+  const fOffset = focusY != null ? 10 : baseKey === 'journal' ? 4 : -2
+
+  // Strictly G1-collinear join tangent around (jx, fPull) eliminates any mid-height pinch
+  const jx = xBase + fOffset
+  const hY = Math.min(110, Math.max(58, span * 0.16))
+  const hX = sway * 0.58
 
   const segs: Seg[] = [
     [
-      { x: xBase - sway * 0.25, y: y0, l: 0 },
-      { x: xBase + sway, y: y0 + (fPull - y0) * 0.45, l: 0 },
-      { x: xBase - sway * 0.6, y: fPull - 46, l: 0 },
-      { x: xBase + fOffset, y: fPull, l: 0 },
+      { x: xBase - sway * 0.35, y: y0, l: 0 },
+      { x: xBase + sway * 1.15, y: y0 + (fPull - y0) * 0.38, l: 0 },
+      { x: jx - hX, y: fPull - hY, l: 0 },
+      { x: jx, y: fPull, l: 0 },
     ],
     [
-      { x: xBase + fOffset, y: fPull, l: 0 },
-      { x: xBase + sway * 0.9 + fOffset * 0.5, y: fPull + (y1 - fPull) * 0.36, l: 0 },
-      { x: xBase - sway * 0.85, y: y1 - (y1 - fPull) * 0.28, l: 0 },
-      { x: xBase + sway * 0.22, y: y1, l: 0 },
+      { x: jx, y: fPull, l: 0 },
+      { x: jx + hX, y: fPull + hY, l: 0 },
+      { x: xBase - sway * 1.05, y: y1 - (y1 - fPull) * 0.30, l: 0 },
+      { x: xBase + sway * 0.32, y: y1, l: 0 },
     ],
   ]
 
@@ -313,32 +359,35 @@ export function makeHorizonPose(
   const baseKey = roomKey.replace(/^hor:/, '')
   let yAnchor = isMobile ? 122 : 138
   if (typeof document !== 'undefined') {
+    const hub = document.querySelector<HTMLElement>('.hub-seg')
     const title = document.querySelector<HTMLElement>('.page-title')
-    if (title) {
-      const r = title.getBoundingClientRect()
-      if (r.height > 16) yAnchor = Math.min(H * 0.35, r.bottom + (isMobile ? 22 : 34))
+    const hasHub = !!hub && hub.getBoundingClientRect().height > 16
+    const anchorEl = hasHub ? hub : title
+    if (anchorEl) {
+      const r = anchorEl.getBoundingClientRect()
+      if (r.height > 16) yAnchor = Math.min(H * 0.36, r.bottom + (hasHub ? 17 : isMobile ? 22 : 30))
     }
   }
   const left = isMobile ? -16 : Math.max(0, sideW - 6)
   const right = W + 16
   const span = right - left
-  const defaultApex = baseKey === 'goals' ? 0.58 : baseKey === 'school' ? 0.5 : baseKey === 'area' ? 0.45 : 0.42
+  const defaultApex = baseKey === 'goals' ? 0.61 : baseKey === 'school' ? 0.48 : baseKey === 'area' ? 0.44 : 0.39
   const ax = focusX != null ? Math.max(left + span * 0.2, Math.min(right - span * 0.2, focusX)) : left + span * defaultApex
-  const arch = isMobile ? 16 : 24
-  const dip = isMobile ? 9 : 13
+  const arch = isMobile ? 18 : 27
+  const dip = isMobile ? 10 : 15
 
   const segs: Seg[] = [
     [
-      { x: left, y: yAnchor + dip, l: 0 },
-      { x: left + (ax - left) * 0.46, y: yAnchor - arch * 0.9, l: 0 },
-      { x: ax - span * 0.14, y: yAnchor - arch, l: 0 },
-      { x: ax, y: yAnchor - arch * 0.62, l: 0 },
+      { x: left, y: yAnchor + dip * 1.15, l: 0 },
+      { x: left + (ax - left) * 0.42, y: yAnchor - arch * 1.05, l: 0 },
+      { x: ax - span * 0.15, y: yAnchor - arch * 0.92, l: 0 },
+      { x: ax, y: yAnchor - arch * 0.48, l: 0 },
     ],
     [
-      { x: ax, y: yAnchor - arch * 0.62, l: 0 },
-      { x: ax + span * 0.15, y: yAnchor - arch * 0.28, l: 0 },
-      { x: right - (right - ax) * 0.42, y: yAnchor + dip * 0.95, l: 0 },
-      { x: right, y: yAnchor - dip * 0.55, l: 0 },
+      { x: ax, y: yAnchor - arch * 0.48, l: 0 },
+      { x: ax + span * 0.17, y: yAnchor - arch * 0.04, l: 0 },
+      { x: right - (right - ax) * 0.38, y: yAnchor + dip * 1.12, l: 0 },
+      { x: right, y: yAnchor - dip * 0.72, l: 0 },
     ],
   ]
 
@@ -406,7 +455,7 @@ export function generateAmbientCurve(
   return resample(raw, count, true).pts
 }
 
-/** Ambient flourish pose anchored cleanly in an unobstructed margin/stage zone. */
+/** Ambient flourish pose floating freely in unobstructed negative space (never hidden behind cards). */
 export function makeAmbientPose(
   W: number,
   H: number,
@@ -417,14 +466,42 @@ export function makeAmbientPose(
 ): PoseResult {
   const baseKey = roomKey.replace(/^amb:/, '')
   const app = getAppRect(W, H, isMobile, sideW)
-  const rBase = isMobile ? 46 : 74
+  const rightGutter = W - app.right
+  const hasOpenRightMargin = !isMobile && rightGutter >= 110
+  const rBase = isMobile ? 36 : hasOpenRightMargin ? Math.min(72, Math.max(46, rightGutter * 0.38)) : 62
   const maxCx = W - rBase - 18
   const minCx = isMobile ? W * 0.58 : sideW + rBase + 140
-  const cx = Math.max(minCx, Math.min(maxCx, app.right - (isMobile ? 46 : 86)))
-  const cy = Math.max(rBase + 20, Math.min(H - rBase - (isMobile ? 96 : 48), isMobile ? 96 : 108))
-  const rot = baseKey === 'notes' ? 0.34 : baseKey === 'reading' ? -0.22 : baseKey === 'more' ? 0.14 : 0
+  const cx = hasOpenRightMargin
+    ? Math.max(minCx, Math.min(maxCx, app.right + rightGutter * 0.48))
+    : Math.max(minCx, Math.min(maxCx, app.right - (isMobile ? 42 : 76)))
+
+  let cyBase = hasOpenRightMargin ? H * 0.24 : isMobile ? 104 : 158
+  if (typeof document !== 'undefined') {
+    const title = document.querySelector<HTMLElement>('.page-title')
+    if (title) {
+      const r = title.getBoundingClientRect()
+      if (r.height > 16) {
+        cyBase = hasOpenRightMargin
+          ? Math.max(r.bottom + rBase * 0.85, H * 0.24)
+          : isMobile
+            ? Math.max(rBase + 18, r.top + r.height * 0.52)
+            : r.bottom + rBase * 0.72 + 16
+      }
+    }
+  }
+  const cy = Math.max(rBase + 20, Math.min(H - rBase - (isMobile ? 104 : 52), cyBase))
+  const rot =
+    baseKey === 'notes'
+      ? 0.38
+      : baseKey === 'reading'
+        ? -0.26
+        : baseKey === 'people'
+          ? 0.21
+          : baseKey === 'help'
+            ? -0.18
+            : 0.14
   const pts = generateAmbientCurve(curveIdx, cx, cy, rBase, rot, RESAMPLE_COUNT)
-  const width = Math.round((isMobile ? 16 : 18) * viewportWidthScale(W))
+  const width = Math.round((isMobile ? 14 : 17) * viewportWidthScale(W))
 
   return {
     pts,
@@ -437,8 +514,8 @@ export function makeAmbientPose(
 
 /**
  * Upgraded grand calligraphic Header pose (Health, Records, Settings):
- * Sweeping double-crest wave arcing visibly above, behind, and below the rigid frosted
- * title pill + CTA so the liquid-gold ribbon and shimmer are never buried under an opaque bar.
+ * Asymmetric sweeping double-crest wave arcing visibly above, behind, and below the rigid frosted
+ * title pill + CTA so the liquid-gold ribbon and shimmer feel hand-flourished and never buried.
  */
 export function makeHeaderPose(W: number, H: number, isMobile: boolean, sideW: number, keySuffix = 'default'): PoseResult {
   const hdr = typeof document !== 'undefined' ? document.querySelector<HTMLElement>('[data-thread-header]') : null
@@ -451,8 +528,8 @@ export function makeHeaderPose(W: number, H: number, isMobile: boolean, sideW: n
     if (r.height > 16) {
       y = r.top + r.height * 0.5
       if (!isMobile) {
-        left = Math.max(sideW, r.left - 44)
-        right = Math.min(W + 14, r.right + 44)
+        left = Math.max(sideW, r.left - 48)
+        right = Math.min(W + 14, r.right + 48)
       }
     }
   } else {
@@ -460,21 +537,21 @@ export function makeHeaderPose(W: number, H: number, isMobile: boolean, sideW: n
   }
 
   const span = Math.max(220, right - left)
-  const amp = isMobile ? 24 : 30
+  const amp = isMobile ? 25 : 32
   const cleanKey = keySuffix.replace(/^hdr:/, '')
 
   const segs: Seg[] = [
     [
-      { x: left, y: y + amp * 0.55, l: 0 },
-      { x: left + span * 0.16, y: y - amp * 1.15, l: 0 },
-      { x: left + span * 0.34, y: y - amp * 0.95, l: 0 },
-      { x: left + span * 0.5, y: y + amp * 0.25, l: 0 },
+      { x: left, y: y + amp * 0.62, l: 0 },
+      { x: left + span * 0.15, y: y - amp * 1.24, l: 0 },
+      { x: left + span * 0.35, y: y - amp * 0.88, l: 0 },
+      { x: left + span * 0.52, y: y + amp * 0.28, l: 0 },
     ],
     [
-      { x: left + span * 0.5, y: y + amp * 0.25, l: 0 },
-      { x: left + span * 0.66, y: y + amp * 1.18, l: 0 },
-      { x: left + span * 0.84, y: y - amp * 0.88, l: 0 },
-      { x: right, y: y - amp * 0.15, l: 0 },
+      { x: left + span * 0.52, y: y + amp * 0.28, l: 0 },
+      { x: left + span * 0.68, y: y + amp * 0.96, l: 0 },
+      { x: left + span * 0.86, y: y - amp * 0.78, l: 0 },
+      { x: right, y: y - amp * 0.10, l: 0 },
     ],
   ]
 
@@ -618,8 +695,8 @@ export function makeAtlasPathPose(
     const stemSegs: Seg[] = [
       [
         { x: x0, y, l: 0 },
-        { x: x0 + dx * 0.35, y: y + 9, l: 0 },
-        { x: x0 + dx * 0.68, y: y - 9, l: 0 },
+        { x: x0 + dx * 0.30, y: y + 13, l: 0 },
+        { x: x0 + dx * 0.68, y: y - 12, l: 0 },
         { x: x0 + dx, y, l: 0 },
       ],
     ]
@@ -716,18 +793,24 @@ export function makeFramePose(
 
   const maxRx = Math.max(120, Math.min(cx - edge, W - edge - cx))
   const maxRy = Math.max(110, Math.min(cy - edge, H - edge - cy))
-  const rx = Math.min(maxRx, Math.max(isMobile ? 154 : 184, cw * 0.61 + 32))
-  const ry = Math.min(maxRy, Math.max(isMobile ? 148 : 162, ch * 0.62 + 34))
+  const rx =
+    modalKey === 'search'
+      ? Math.min(maxRx, Math.max(isMobile ? 164 : 210, cw * 0.67 + 44))
+      : Math.min(maxRx, Math.max(isMobile ? 156 : 192, cw * 0.63 + 38))
+  const ry =
+    modalKey === 'search'
+      ? Math.min(maxRy, Math.max(isMobile ? 158 : 186, ch * 0.66 + 44))
+      : Math.min(maxRy, Math.max(isMobile ? 150 : 168, ch * 0.64 + 38))
 
-  // Open artful oval spanning ~338° (1.88 * PI) leaving a ~22° natural breathing gap at upper-right.
-  const startAng = -0.44 * Math.PI
+  // Open artful oval spanning ~338° (1.88 * PI) leaving a ~22° natural breathing gap centered near top.
+  const startAng = -0.45 * Math.PI
   const sweepAng = 1.88 * Math.PI
   const raw: ThreadPoint[] = []
   const N = 136
   for (let i = 0; i <= N; i++) {
     const a = startAng + (i / N) * sweepAng
-    const dx = Math.cos(a) * rx + Math.sin(2 * a + 0.6) * 8.5
-    const dy = Math.sin(a) * ry + Math.cos(3 * a - 0.4) * 6.5
+    const dx = Math.cos(a) * rx + Math.sin(2 * a) * 6.5
+    const dy = Math.sin(a) * ry + Math.cos(3 * a) * 5.2
     raw.push({ x: cx + dx, y: cy + dy, layer: 0 })
   }
 
