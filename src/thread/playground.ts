@@ -1,8 +1,14 @@
+import {
+  PLAYGROUND_FLOURISH_PROFILE,
+  PLAYGROUND_HEAD_PROFILE,
+  PLAYGROUND_TAIL_PROFILE,
+  stepSecondOrder2D,
+} from './dynamics'
 import { lerp, rgbCss } from './math'
 import { AMBIENT_CURVE_COUNT, generateAmbientCurve } from './poses'
 import type { PlaygroundHudState, ThreadPoint } from './types'
 
-export type PgNode = { x: number; y: number; vx: number; vy: number }
+export type PgNode = { x: number; y: number; vx: number; vy: number; prevTx?: number; prevTy?: number }
 export type PgTree = { x: number; y: number; r: number; isApple: boolean }
 export type PgApple = { x: number; y: number; r: number; bob: number; isGolden: boolean }
 export type PgRect = { x: number; y: number; w: number; h: number }
@@ -177,7 +183,7 @@ export function initPlaygroundChain(pg: PlaygroundWorld, W: number, H: number, s
       y: H * 0.42,
     }))
   }
-  pg.nodes = seed.map((p) => ({ x: p.x, y: p.y, vx: 0, vy: 0 }))
+  pg.nodes = seed.map((p) => ({ x: p.x, y: p.y, vx: 0, vy: 0, prevTx: p.x, prevTy: p.y }))
   pg.idleSec = 0
   pg.flourishBlend = 0
   pg.flourishCurveTimer = 0
@@ -371,12 +377,18 @@ export function stepPlaygroundWorld(
     if (da.timer <= 0) {
       pg.applesEaten = 0
       pg.rainbowMode = false
-      pg.nodes = Array.from({ length: pg.baseNodes }, (_, i) => ({
-        x: da.x - da.w * 0.65 - i * 4,
-        y: da.y,
-        vx: i === 0 ? -10 : 0,
-        vy: i === 0 ? -2.5 : 0,
-      }))
+      pg.nodes = Array.from({ length: pg.baseNodes }, (_, i) => {
+        const nx = da.x - da.w * 0.65 - i * 4
+        const ny = da.y
+        return {
+          x: nx,
+          y: ny,
+          vx: i === 0 ? -520 : 0,
+          vy: i === 0 ? -140 : 0,
+          prevTx: nx,
+          prevTy: ny,
+        }
+      })
       da.state = 'idle'
       da.cooldown = 1.8
       onShimmer(1.0)
@@ -385,9 +397,21 @@ export function stepPlaygroundWorld(
     return
   }
 
+  // Length sync with apples eaten before target generation
+  const desiredCount = pg.baseNodes + pg.applesEaten * 8
+  while (nodes.length < desiredCount) {
+    const tail = nodes[nodes.length - 1]!
+    nodes.push({ x: tail.x, y: tail.y, vx: 0, vy: 0, prevTx: tail.x, prevTy: tail.y })
+  }
+  while (nodes.length > desiredCount) {
+    nodes.pop()
+  }
+
+  const safeDt = Math.max(0.001, Math.min(0.05, dt))
+
   // Continuously flowing, obstacle-aware 5-second idle flourish
   if (pointer.active) pg.idleSec = Math.max(0, clock - pointer.lastMoveTime)
-  else pg.idleSec += dt
+  else pg.idleSec += safeDt
 
   const wantFlourish = pg.idleSec >= 5.0
   if (wantFlourish && pg.flourishBlend < 0.05) {
@@ -396,11 +420,12 @@ export function stepPlaygroundWorld(
     pg.flourishTargetSpot = { x: sp.x, y: sp.y, scale: sp.scale }
     pg.flourishCurveTimer = 0
   }
-  pg.flourishBlend = lerp(pg.flourishBlend, wantFlourish ? 1 : 0, Math.min(1, dt * (wantFlourish ? 1.8 : 6.0)))
+  pg.flourishBlend = lerp(pg.flourishBlend, wantFlourish ? 1 : 0, Math.min(1, safeDt * (wantFlourish ? 1.8 : 6.0)))
 
+  let flourishTargets: { x: number; y: number }[] | null = null
   if (pg.flourishBlend > 0.02) {
-    pg.flourishPhase += dt * 0.42
-    pg.flourishCurveTimer += dt
+    pg.flourishPhase += safeDt * 0.42
+    pg.flourishCurveTimer += safeDt
     if (pg.flourishCurveTimer > 6.5) {
       pg.flourishCurveTimer = 0
       pg.flourishCurveIdx = (pg.flourishCurveIdx + 1) % AMBIENT_CURVE_COUNT
@@ -409,9 +434,9 @@ export function stepPlaygroundWorld(
     }
 
     // Smoothly glide between obstacle-free yard spots and cross-morph curve shapes
-    pg.flourishSpot.x = lerp(pg.flourishSpot.x, pg.flourishTargetSpot.x, Math.min(1, dt * 0.85))
-    pg.flourishSpot.y = lerp(pg.flourishSpot.y, pg.flourishTargetSpot.y, Math.min(1, dt * 0.85))
-    pg.flourishSpot.scale = lerp(pg.flourishSpot.scale, pg.flourishTargetSpot.scale, Math.min(1, dt * 0.85))
+    pg.flourishSpot.x = lerp(pg.flourishSpot.x, pg.flourishTargetSpot.x, Math.min(1, safeDt * 0.85))
+    pg.flourishSpot.y = lerp(pg.flourishSpot.y, pg.flourishTargetSpot.y, Math.min(1, safeDt * 0.85))
+    pg.flourishSpot.scale = lerp(pg.flourishSpot.scale, pg.flourishTargetSpot.scale, Math.min(1, safeDt * 0.85))
 
     const floatX = Math.cos(clock * 0.55) * 6
     const floatY = Math.sin(clock * 0.9) * 7
@@ -429,6 +454,7 @@ export function stepPlaygroundWorld(
     const morphT = Math.min(1, Math.max(0, (pg.flourishCurveTimer - 4.2) / 2.3))
     const smoothM = 0.5 - 0.5 * Math.cos(Math.PI * morphT)
 
+    flourishTargets = new Array(nodes.length)
     for (let i = 0; i < nodes.length; i++) {
       // Continuously stream the ribbon along the closed mathematical curve like floating silk
       const phaseShift = ((i / nodes.length + pg.flourishPhase * 0.22) % 1) * (nodes.length - 1)
@@ -440,36 +466,51 @@ export function stepPlaygroundWorld(
       const bx = lerp(nextCurve[k0]!.x, nextCurve[k1]!.x, f)
       const by = lerp(nextCurve[k0]!.y, nextCurve[k1]!.y, f)
       const wave = Math.sin(i * 0.45 - clock * 2.1) * 2.4
-      const tx = lerp(ax, bx, smoothM) + wave * Math.cos(rot + i * 0.2)
-      const ty = lerp(ay, by, smoothM) + wave * Math.sin(rot + i * 0.2)
-      nodes[i]!.x = lerp(nodes[i]!.x, tx, Math.min(1, pg.flourishBlend * dt * 8))
-      nodes[i]!.y = lerp(nodes[i]!.y, ty, Math.min(1, pg.flourishBlend * dt * 8))
+      flourishTargets[i] = {
+        x: lerp(ax, bx, smoothM) + wave * Math.cos(rot + i * 0.2),
+        y: lerp(ay, by, smoothM) + wave * Math.sin(rot + i * 0.2),
+      }
     }
 
-    // Blink even during idle flourish
-    pg.blinkTimer -= dt
-    if (pg.blinkTimer <= 0) {
-      pg.blinkVal = 1
-      pg.blinkTimer = 2.4 + Math.random() * 2.8
-    } else if (pg.blinkVal > 0) {
-      pg.blinkVal = Math.max(0, pg.blinkVal - dt * 7)
-    }
-    if (pg.flourishBlend > 0.85) return
-  }
+    if (pg.flourishBlend > 0.85) {
+      const denom = Math.max(1, nodes.length - 1)
+      const lead = PLAYGROUND_FLOURISH_PROFILE.leadMult ?? 1.16
+      const tail = PLAYGROUND_FLOURISH_PROFILE.tailMult ?? 0.84
+      for (let i = 0; i < nodes.length; i++) {
+        const node = nodes[i]!
+        const ft = flourishTargets[i]!
+        const u = i / denom
+        const freq = PLAYGROUND_FLOURISH_PROFILE.f * lerp(lead, tail, u)
+        stepSecondOrder2D(
+          node,
+          ft.x,
+          ft.y,
+          safeDt,
+          freq,
+          PLAYGROUND_FLOURISH_PROFILE.zeta,
+          PLAYGROUND_FLOURISH_PROFILE.r,
+          PLAYGROUND_FLOURISH_PROFILE.maxStepPx,
+          PLAYGROUND_FLOURISH_PROFILE.maxVel,
+        )
+        node.x = Math.max(16, Math.min(W - 16, node.x))
+        node.y = Math.max(skyH + 8, Math.min(H - 16, node.y))
+      }
 
-  // Length sync with apples eaten
-  const desiredCount = pg.baseNodes + pg.applesEaten * 8
-  while (nodes.length < desiredCount) {
-    const tail = nodes[nodes.length - 1]!
-    nodes.push({ x: tail.x, y: tail.y, vx: 0, vy: 0 })
-  }
-  while (nodes.length > desiredCount) {
-    nodes.pop()
+      // Blink even during idle flourish
+      pg.blinkTimer -= safeDt
+      if (pg.blinkTimer <= 0) {
+        pg.blinkVal = 1
+        pg.blinkTimer = 2.4 + Math.random() * 2.8
+      } else if (pg.blinkVal > 0) {
+        pg.blinkVal = Math.max(0, pg.blinkVal - safeDt * 7)
+      }
+      return
+    }
   }
 
   const prevPositions = nodes.map((n) => ({ x: n.x, y: n.y }))
 
-  // Gentle capped follow-the-finger physics (prevents erratic whipping on iPhone touch)
+  // Framerate-independent Second-Order Dynamics pointer following (px/s, gentle cap on mobile)
   let tx = pointer.x
   let ty = pointer.y
   if (!pointer.active) {
@@ -478,39 +519,83 @@ export function stepPlaygroundWorld(
     ty = H * 0.42 + Math.sin(t * 2) * Math.min(H * 0.1, 64)
   }
 
+  const maxSpeed = W < 700 ? 540 : 750
   const head = nodes[0]!
-  const dtScale = Math.min(2.0, dt * 60)
-  let ax = (tx - head.x) * 0.09
-  let ay = (ty - head.y) * 0.09
-  const aMag = Math.hypot(ax, ay)
-  if (aMag > 1.55) {
-    ax = (ax / aMag) * 1.55
-    ay = (ay / aMag) * 1.55
-  }
-  head.vx = (head.vx + ax * dtScale) * Math.pow(0.8, dtScale)
-  head.vy = (head.vy + ay * dtScale) * Math.pow(0.8, dtScale)
-  const maxSpeed = W < 700 ? 9.0 : 12.5
-  const sp = Math.hypot(head.vx, head.vy)
-  if (sp > maxSpeed) {
-    head.vx = (head.vx / sp) * maxSpeed
-    head.vy = (head.vy / sp) * maxSpeed
-  }
-  head.x = Math.max(16, Math.min(W - 16, head.x + head.vx * dtScale))
-  head.y = Math.max(skyH + 8, Math.min(H - 16, head.y + head.vy * dtScale))
+  const headTx = flourishTargets ? lerp(tx, flourishTargets[0]!.x, pg.flourishBlend) : tx
+  const headTy = flourishTargets ? lerp(ty, flourishTargets[0]!.y, pg.flourishBlend) : ty
+  stepSecondOrder2D(
+    head,
+    headTx,
+    headTy,
+    safeDt,
+    PLAYGROUND_HEAD_PROFILE.f,
+    PLAYGROUND_HEAD_PROFILE.zeta,
+    PLAYGROUND_HEAD_PROFILE.r,
+    PLAYGROUND_HEAD_PROFILE.maxStepPx,
+    maxSpeed,
+  )
+  head.x = Math.max(16, Math.min(W - 16, head.x))
+  head.y = Math.max(skyH + 8, Math.min(H - 16, head.y))
 
-  // Follow-the-leader chain
+  // Cascading Second-Order Dynamics tail chain with subtle airy wave sway
+  const denom = Math.max(1, nodes.length - 1)
+  const tailLead = PLAYGROUND_TAIL_PROFILE.leadMult ?? 1.24
+  const tailEnd = PLAYGROUND_TAIL_PROFILE.tailMult ?? 0.76
   for (let i = 1; i < nodes.length; i++) {
     const prev = nodes[i - 1]!
     const cur = nodes[i]!
     const dx = cur.x - prev.x
     const dy = cur.y - prev.y
     const d = Math.hypot(dx, dy) || 0.001
-    cur.x = lerp(cur.x, prev.x + (dx / d) * spacing, Math.min(1, 0.56 * dtScale))
-    cur.y = lerp(cur.y, prev.y + (dy / d) * spacing, Math.min(1, 0.56 * dtScale))
+    let dirX = dx / d
+    let dirY = dy / d
+    const sway = Math.sin(clock * 1.9 - i * 0.35) * 0.05
+    const sx = dirX - dirY * sway
+    const sy = dirY + dirX * sway
+    const sLen = Math.hypot(sx, sy) || 1
+    dirX = sx / sLen
+    dirY = sy / sLen
+
+    let slotX = prev.x + dirX * spacing
+    let slotY = prev.y + dirY * spacing
+    if (flourishTargets) {
+      const ft = flourishTargets[i]!
+      slotX = lerp(slotX, ft.x, pg.flourishBlend)
+      slotY = lerp(slotY, ft.y, pg.flourishBlend)
+    }
+
+    const u = i / denom
+    const freq = Math.max(1.25, PLAYGROUND_TAIL_PROFILE.f * lerp(tailLead, tailEnd, u))
+    stepSecondOrder2D(
+      cur,
+      slotX,
+      slotY,
+      safeDt,
+      freq,
+      PLAYGROUND_TAIL_PROFILE.zeta,
+      PLAYGROUND_TAIL_PROFILE.r,
+      PLAYGROUND_TAIL_PROFILE.maxStepPx,
+      Math.min(maxSpeed * 1.04, PLAYGROUND_TAIL_PROFILE.maxVel ?? 780),
+    )
   }
 
   // Coupled rigid full-chain collision + non-stretching constraints
   solveChainConstraints(nodes, prevPositions, spacing, pg.tube, pg.playStruct, W, H, skyH)
+
+  // Reconcile ODE velocities after rigid constraint pushout so wall impacts damp naturally
+  for (let i = 0; i < nodes.length; i++) {
+    const node = nodes[i]!
+    const prev = prevPositions[i]!
+    const rvx = (node.x - prev.x) / safeDt
+    const rvy = (node.y - prev.y) / safeDt
+    node.vx = lerp(node.vx, rvx, 0.72)
+    node.vy = lerp(node.vy, rvy, 0.72)
+    const sp = Math.hypot(node.vx, node.vy)
+    if (sp > maxSpeed) {
+      node.vx = (node.vx / sp) * maxSpeed
+      node.vy = (node.vy / sp) * maxSpeed
+    }
+  }
 
   // Eat apples + Golden Apple
   if (pg.applesEaten < pg.maxApples) {

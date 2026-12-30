@@ -120,6 +120,7 @@ Ariadne is a calm personal life OS and Google Workspace archive. Its signature e
   2. **Lifted Drop Shadow + Liquid-Gold Body:** 2 offset dark shadow passes beneath the orbiting 5-stop liquid-gold gradient polygon (smoothly lerped `darkMix` 0↔1 over `280ms` with a `0.4` shimmer pulse on theme toggle).
   3. **Clipped Organic Dual-Wave Sheen (`0.45`, speed `0.20`):** Incommensurate smooth radial luminance waves clipped to the body polygon. Also hosts the **Loading Shimmer** traveling comet during active sync/writes and the **Global Completion Shimmer** simultaneous luminous swell across the entire ribbon upon completion.
   4. **Crisp Specular Crest:** Subtle `#FFFEF4` highlight polygon along the ridge.
+- **Second-Order Dynamics Motion:** Pose morphs, live anchor glides, tip-first arrival settle, Home A press-charge, ribbon width, and Backyard Playground motion use pole-clamped `(f, ζ, r)` second-order ODEs (`src/thread/dynamics.ts`) paired with the Playground's rigid non-stretching tube constraints.
 - **Calm Idle & Zero Pointer Breeze:** Gentle normal-direction breathing (`pointerBreeze: 0` everywhere outside Playground). `ResizeObserver` keeps canvas sizing synchronously aligned with viewport and sidebar changes.
 - **Motion & Accessibility:** `prefers-reduced-motion` and Settings Pause Motion freeze transitions cleanly; DPR capped at 2; `rAF` pauses when hidden.
 
