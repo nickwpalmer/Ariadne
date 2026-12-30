@@ -1,4 +1,12 @@
 import {
+  HOME_PRESS_PROFILE,
+  RIBBON_PROFILES,
+  SecondOrderRibbon,
+  SecondOrderScalar,
+  WIDTH_PROFILE,
+  type RibbonProfileKey,
+} from './dynamics'
+import {
   AURA_RGB,
   DAY_STOPS,
   LOCKED_CRAFT,
@@ -121,15 +129,13 @@ export class CalligraphicEngine {
   private transFromW = 24
   private transToW = 24
 
-  // In-family & LCA morph state
-  private morphing = false
-  private morphFrom: ThreadPoint[] = []
-  private morphTo: ThreadPoint[] = []
-  private morphPivotU = 0
-  private morphT = 0
-  private morphDur = 0.5
-  private morphFromW = 24
-  private morphToW = 24
+  // Second-Order Dynamics state (replaces linear morph/lerp easing)
+  private ribbonDyn = new SecondOrderRibbon(RESAMPLE_COUNT)
+  private widthDyn = new SecondOrderScalar(24)
+  private homePressDyn = new SecondOrderScalar(0)
+  private dynActive = false
+  private dynProfile: RibbonProfileKey = 'morph'
+  private dynPivotU = 0
 
   // Ambient continuous curve morph state
   private ambientTimer = 0
@@ -215,7 +221,12 @@ export class CalligraphicEngine {
       this.startOrRenderSingle()
     })
 
-    this.syncTheme()
+    const nextDark = document.documentElement.dataset.theme !== 'light'
+    this.isDark = nextDark
+    this.darkMix = nextDark ? 1 : 0
+    this.darkMixStart = this.darkMix
+    this.darkMixTarget = this.darkMix
+    this.darkMixT = 1
     this.themeInitialized = true
     this.resize()
     this.syncPose(true)
@@ -261,11 +272,24 @@ export class CalligraphicEngine {
     this.W = Math.max(280, r.width || window.innerWidth)
     this.H = Math.max(320, r.height || window.innerHeight)
     this.DPR = Math.min(window.devicePixelRatio || 1, 2)
-    this.canvas.width = Math.round(this.W * this.DPR)
-    this.canvas.height = Math.round(this.H * this.DPR)
+    const nextBufW = Math.round(this.W * this.DPR)
+    const nextBufH = Math.round(this.H * this.DPR)
+    const bufferResized = this.canvas.width !== nextBufW || this.canvas.height !== nextBufH
+    if (bufferResized) {
+      this.canvas.width = nextBufW
+      this.canvas.height = nextBufH
+    }
     this.ctx.setTransform(this.DPR, 0, 0, this.DPR, 0, 0)
     this.syncSidebarWidth()
     this.crossingsDirty = true
+    const paintIfNeeded = () => {
+      if ((bufferResized || this.lastDrawAt === 0 || this.rafId == null) && !this.destroyed && !document.hidden) {
+        const now = performance.now()
+        this.lastTime = now
+        this.lastDrawAt = now
+        this.drawFrame(0.016)
+      }
+    }
     if (this.inPlayground) {
       layoutPlaygroundWorld(this.pg, this.W, this.H)
     } else if (this.atlasPhase !== 'done') {
@@ -276,11 +300,11 @@ export class CalligraphicEngine {
         const e = smoothEase(this.atlasPhaseT)
         emitAtlasCamera(isMob ? 0 : lerp(-this.W, 0, e), isMob ? lerp(-this.H, 0, e) : 0, 'pan')
       }
-      this.renderSingleIfStopped()
+      paintIfNeeded()
       return
     }
     this.syncPose(true)
-    this.renderSingleIfStopped()
+    paintIfNeeded()
   }
 
   public handleVisibilityChange() {
@@ -298,6 +322,20 @@ export class CalligraphicEngine {
     this.startOrRenderSingle()
   }
 
+  /** Checks whether two pose arrays differ meaningfully (> eps px or layer jump). */
+  private posesDiffer(a: ThreadPoint[], b: ThreadPoint[], eps = 0.25): boolean {
+    if (a.length !== b.length) return true
+    const epsSq = eps * eps
+    for (let i = 0; i < a.length; i++) {
+      const p = a[i]!
+      const q = b[i]!
+      const dx = p.x - q.x
+      const dy = p.y - q.y
+      if (dx * dx + dy * dy > epsSq || Math.abs(p.layer - q.layer) > 0.02) return true
+    }
+    return false
+  }
+
   /** Synchronously update anchor geometry during scroll, resize, Atlas pan, or hover-focus changes. */
   public refreshAnchors() {
     if (this.inPlayground || this.atlasPhase !== 'done') return
@@ -305,29 +343,47 @@ export class CalligraphicEngine {
     if (!next) {
       this.pose = []
       this.currentPts = []
+      this.dynActive = false
+      this.transActive = false
       this.crossingsDirty = true
       this.renderSingleIfStopped()
       return
     }
     if (next.key === this.poseKey) {
-      if (!this.transActive && !this.morphing) {
-        if (Math.abs(this.poseSpan(next.pts) - this.poseSpan(this.pose)) > 1) {
-          this.crossingsDirty = true
-        }
+      if (this.isStaticMode()) {
         this.pose = next.pts
         this.currentPts = next.pts
+        this.width = next.width
         this.targetWidth = next.width
+        this.ribbonDyn.snap(next.pts)
+        this.widthDyn.snap(next.width)
+        this.dynActive = false
+      } else if (!this.transActive) {
+        if (this.posesDiffer(next.pts, this.pose) || Math.abs(next.width - this.targetWidth) > 0.1) {
+          if (Math.abs(this.poseSpan(next.pts) - this.poseSpan(this.pose)) > 1) {
+            this.crossingsDirty = true
+          }
+          this.pose = next.pts
+          this.targetWidth = next.width
+          // Preserve in-progress ambient/atlas/settle profile if one is already running
+          if (!this.dynActive) {
+            this.dynProfile = 'anchor'
+            this.dynPivotU = 0
+            this.dynActive = true
+          }
+        }
       } else if (
         next.role === 'menu' ||
         next.role === 'tasks' ||
         next.role === 'spine' ||
         next.role === 'horizon' ||
-        next.role === 'atlas'
+        next.role === 'atlas' ||
+        next.role === 'frame'
       ) {
         this.pose = next.pts
         this.targetWidth = next.width
-        if (this.morphing) this.morphTo = next.pts
-        if (this.transActive) this.transToPts = next.pts
+        this.transToPts = next.pts
+        this.transToW = next.width
       }
     } else {
       this.syncPose(false)
@@ -372,7 +428,7 @@ export class CalligraphicEngine {
     }
     this.atlasIntroPending = false
     this.transActive = false
-    this.morphing = false
+    this.dynActive = false
     this.poseRole = 'atlas'
     this.poseKey = 'atlas:intro'
     this.atlasPhaseT = 0
@@ -435,7 +491,8 @@ export class CalligraphicEngine {
     }
     this.inPlayground = true
     this.transActive = false
-    this.morphing = false
+    this.dynActive = false
+    this.widthDyn.snap(this.width)
     if (this.atlasPhase !== 'done') this.setAtlasPhase('done', 0, 0)
     this.poseRole = 'playground'
     this.poseKey = 'playground'
@@ -456,6 +513,8 @@ export class CalligraphicEngine {
       this.currentPts = []
       this.poseKey = 'hidden'
       this.poseRole = 'hidden'
+      this.transActive = false
+      this.dynActive = false
       return
     }
     this.poseKey = next.key
@@ -464,10 +523,16 @@ export class CalligraphicEngine {
     this.targetWidth = next.width
     this.crossingsDirty = true
     if (!this.isStaticMode() && curPts.length >= 4) {
+      this.ribbonDyn.snap(curPts)
+      this.widthDyn.snap(this.width)
       this.launchTipFirstTransition(curPts, next.pts, this.width, next.width, 0.7)
     } else {
       this.currentPts = next.pts
       this.width = next.width
+      this.ribbonDyn.snap(next.pts)
+      this.widthDyn.snap(next.width)
+      this.transActive = false
+      this.dynActive = false
     }
   }
 
@@ -494,6 +559,8 @@ export class CalligraphicEngine {
       this.currentPts = []
       this.poseKey = 'hidden'
       this.poseRole = 'hidden'
+      this.transActive = false
+      this.dynActive = false
       this.crossingsDirty = true
       return
     }
@@ -505,20 +572,34 @@ export class CalligraphicEngine {
       this.poseRole = next.role
       this.width = next.width
       this.targetWidth = next.width
+      this.ribbonDyn.snap(next.pts)
+      this.widthDyn.snap(next.width)
+      this.homePressDyn.snap(this.isStaticMode() ? 0 : this.homePressTarget)
       this.transActive = false
-      this.morphing = false
+      this.dynActive = false
       this.crossingsDirty = true
       if (next.atlasPath) this.prevAtlasPath = next.atlasPath
       return
     }
 
     if (next.key === this.poseKey) {
-      if (Math.abs(this.poseSpan(next.pts) - this.poseSpan(this.pose)) > 1) {
-        this.crossingsDirty = true
+      if (this.posesDiffer(next.pts, this.pose) || Math.abs(next.width - this.targetWidth) > 0.1) {
+        if (Math.abs(this.poseSpan(next.pts) - this.poseSpan(this.pose)) > 1) {
+          this.crossingsDirty = true
+        }
+        this.pose = next.pts
+        this.targetWidth = next.width
+        if (!this.transActive) {
+          if (!this.dynActive) {
+            this.dynProfile = 'anchor'
+            this.dynPivotU = 0
+            this.dynActive = true
+          }
+        } else {
+          this.transToPts = next.pts
+          this.transToW = next.width
+        }
       }
-      this.pose = next.pts
-      this.targetWidth = next.width
-      if (!this.transActive && !this.morphing) this.currentPts = next.pts
       return
     }
 
@@ -549,14 +630,9 @@ export class CalligraphicEngine {
 
     if (sameMorphFamily) {
       this.transActive = false
-      this.morphing = true
-      this.morphFrom = curPts
-      this.morphTo = next.pts
-      this.morphPivotU = 0
-      this.morphT = 0
-      this.morphDur = 0.5
-      this.morphFromW = curW
-      this.morphToW = next.width
+      this.dynProfile = next.role === 'ambient' ? 'ambient' : 'morph'
+      this.dynPivotU = 0
+      this.dynActive = true
       return
     }
 
@@ -569,14 +645,9 @@ export class CalligraphicEngine {
       this.prevAtlasPath = nextPath
 
       this.transActive = false
-      this.morphing = true
-      this.morphFrom = curPts
-      this.morphTo = next.pts
-      this.morphPivotU = Math.max(0, (shared - 1) / denom)
-      this.morphT = 0
-      this.morphDur = 0.52
-      this.morphFromW = curW
-      this.morphToW = next.width
+      this.dynProfile = 'atlas'
+      this.dynPivotU = Math.max(0, (shared - 1) / denom)
+      this.dynActive = true
       return
     }
 
@@ -623,8 +694,13 @@ export class CalligraphicEngine {
     this.transToW = toW
     this.transT = 0
     this.transDur = Math.max(0.25, durSec)
+    // Preserve momentum without introducing a frame-0 derivative spike on the bridge swap
+    this.ribbonDyn.syncPrevTargets(oldPts)
+    this.widthDyn.syncPrevTarget(fromW)
     this.transActive = true
-    this.morphing = false
+    this.dynProfile = 'flight'
+    this.dynPivotU = 0
+    this.dynActive = true
   }
 
   private stepMotion(dt: number) {
@@ -652,7 +728,13 @@ export class CalligraphicEngine {
         this.pg.nodes.map((n) => ({ x: n.x, y: n.y, layer: 0 })),
         RESAMPLE_COUNT,
       ).pts
-      this.width = lerp(this.width, this.targetWidth, Math.min(1, dt * 8))
+      if (this.isStaticMode()) {
+        this.widthDyn.snap(this.targetWidth)
+        this.width = this.targetWidth
+      } else {
+        this.widthDyn.step(dt, this.targetWidth, WIDTH_PROFILE, 0.05, 0.3)
+        this.width = Math.max(2, this.widthDyn.y)
+      }
       return
     }
 
@@ -668,6 +750,7 @@ export class CalligraphicEngine {
         const count = Math.max(2, Math.floor(smoothEase(this.atlasPhaseT) * word.length))
         this.currentPts = resample(word.slice(0, count), RESAMPLE_COUNT).pts
         this.width = lerp(this.width, slenderW, Math.min(1, dt * 16))
+        this.widthDyn.snap(this.width)
         if (this.atlasPhaseT >= 1) {
           this.atlasPhaseT = 0
           this.setAtlasPhase('pan', isMob ? 0 : -this.W, isMob ? -this.H : 0)
@@ -692,6 +775,7 @@ export class CalligraphicEngine {
         const sliced = slicePathByDist(bridge, lerp(0, Math.max(0, total - lenB), e), lerp(lenA, total, e), RESAMPLE_COUNT)
         this.currentPts = sliced.map((p) => ({ x: p.x - camX, y: p.y - camY, layer: p.layer }))
         this.width = lerp(slenderW, targetTree.width, e)
+        this.widthDyn.snap(this.width)
 
         if (this.atlasPhaseT >= 1) {
           const settled = makeAtlasPathPose(
@@ -704,12 +788,14 @@ export class CalligraphicEngine {
             camY,
           )
           this.transActive = false
-          this.morphing = false
+          this.dynActive = false
           this.pose = settled.pts
           this.currentPts = settled.pts
           this.poseKey = settled.key
           this.width = settled.width
           this.targetWidth = settled.width
+          this.ribbonDyn.snap(settled.pts)
+          this.widthDyn.snap(settled.width)
           this.prevAtlasPath = settled.atlasPath ?? []
           this.setAtlasPhase('done', 0, 0)
         }
@@ -718,21 +804,18 @@ export class CalligraphicEngine {
     }
 
     // Continuous Ambient curve morphing across the 5 mathematical shapes
-    if (this.poseRole === 'ambient' && !this.transActive && !this.morphing && !this.isStaticMode()) {
+    if (this.poseRole === 'ambient' && !this.transActive && !this.dynActive && !this.isStaticMode()) {
       this.ambientTimer += dt
       if (this.ambientTimer >= 7.5) {
         this.ambientTimer = 0
         this.ambientCurveIdx = (this.ambientCurveIdx + 1) % AMBIENT_CURVE_COUNT
         const nextPose = makeAmbientPose(this.W, this.H, this.isMobile(), this.getSidebarWidth(), this.poseKey, this.ambientCurveIdx)
-        this.morphing = true
-        this.morphFrom = this.currentPts.map((p) => ({ ...p }))
-        this.morphTo = nextPose.pts
         this.pose = nextPose.pts
-        this.morphPivotU = 0
-        this.morphT = 0
-        this.morphDur = 1.65
-        this.morphFromW = this.width
-        this.morphToW = nextPose.width
+        this.targetWidth = nextPose.width
+        this.dynProfile = 'ambient'
+        this.dynPivotU = 0
+        this.dynActive = true
+        this.crossingsDirty = true
       }
     }
 
@@ -741,44 +824,41 @@ export class CalligraphicEngine {
       const e = smoothEase(this.transT)
       const startD = lerp(0, Math.max(0, this.transTotalLen - this.transToLen), e)
       const endD = lerp(this.transFromLen, this.transTotalLen, Math.pow(e, 0.84))
-      this.currentPts = slicePathByDist(this.transBridge, startD, endD, RESAMPLE_COUNT)
+      const slicePts = slicePathByDist(this.transBridge, startD, endD, RESAMPLE_COUNT)
+      this.ribbonDyn.step(dt, slicePts, RIBBON_PROFILES.flight, 0, true)
+      this.currentPts = this.ribbonDyn.getPoints()
       // Continuous width interpolation during unspool (zero post-arrival pop-widen)
-      this.width = lerp(this.transFromW, this.transToW, e)
+      this.widthDyn.step(dt, lerp(this.transFromW, this.transToW, e), WIDTH_PROFILE, 0.05, 0.3)
+      this.width = Math.max(2, this.widthDyn.y)
       if (this.transT >= 1) {
         this.transActive = false
-        this.currentPts = this.transToPts
-        this.width = this.transToW
+        this.pose = this.transToPts
+        this.targetWidth = this.transToW
+        // Carry arrival momentum smoothly into a calligraphic settle
+        this.dynProfile = 'settle'
+        this.dynPivotU = 0
+        this.dynActive = true
       }
       return
     }
 
-    if (this.morphing && this.morphFrom.length === RESAMPLE_COUNT && this.morphTo.length === RESAMPLE_COUNT) {
-      this.morphT = Math.min(1, this.morphT + dt / this.morphDur)
-      const baseP = smoothEase(this.morphT)
-      const out: ThreadPoint[] = new Array(RESAMPLE_COUNT)
-      for (let i = 0; i < RESAMPLE_COUNT; i++) {
-        const u = i / (RESAMPLE_COUNT - 1)
-        const lag = Math.max(0, (u - this.morphPivotU) * 0.2)
-        const p = smoothEase(Math.min(1, Math.max(0, (baseP - lag) / Math.max(0.25, 1 - lag))))
-        const a = this.morphFrom[i]!
-        const b = this.morphTo[i]!
-        out[i] = {
-          x: lerp(a.x, b.x, p),
-          y: lerp(a.y, b.y, p),
-          layer: lerp(a.layer, b.layer, p),
-        }
-      }
-      this.currentPts = out
-      this.width = lerp(this.morphFromW, this.morphToW, baseP)
-      if (this.morphT >= 1) {
-        this.morphing = false
-        this.currentPts = this.morphTo
-        this.width = this.morphToW
+    if (this.dynActive && this.pose.length === RESAMPLE_COUNT) {
+      const settled = this.ribbonDyn.step(dt, this.pose, RIBBON_PROFILES[this.dynProfile], this.dynPivotU, false)
+      this.widthDyn.step(dt, this.targetWidth, WIDTH_PROFILE, 0.05, 0.3)
+      this.currentPts = this.ribbonDyn.getPoints()
+      this.width = Math.max(2, this.widthDyn.y)
+      if (settled) {
+        this.dynActive = false
+        this.currentPts = this.pose
+        this.crossingsDirty = true
       }
       return
     }
 
-    this.width = lerp(this.width, this.targetWidth, Math.min(1, dt * 8))
+    if (!this.widthDyn.isSettled(0.05, 0.3)) {
+      this.widthDyn.step(dt, this.targetWidth, WIDTH_PROFILE, 0.05, 0.3)
+    }
+    this.width = Math.max(2, this.widthDyn.y)
     if (this.pose.length) this.currentPts = this.pose
   }
 
@@ -919,9 +999,9 @@ export class CalligraphicEngine {
   ) {
     const cacheKey = `${this.poseKey}:${this.W}x${this.H}:${pts.length}`
     let hits: Crossing[]
-    if (this.transActive || this.morphing || this.crossingsDirty || this.cachedCrossingsKey !== cacheKey) {
+    if (this.transActive || this.dynActive || this.crossingsDirty || this.cachedCrossingsKey !== cacheKey) {
       hits = this.findCrossings(pts)
-      if (!this.transActive && !this.morphing) {
+      if (!this.transActive && !this.dynActive) {
         this.cachedCrossings = hits
         this.cachedCrossingsKey = cacheKey
         this.crossingsDirty = false
@@ -1127,13 +1207,13 @@ export class CalligraphicEngine {
       this.darkMix = lerp(this.darkMixStart, this.darkMixTarget, smoothEase(this.darkMixT))
     }
 
-    // Home A press-charge smoothing
+    // Home A press-charge second-order smoothing
     if (this.isStaticMode()) {
       this.homePress = 0
-    } else if (Math.abs(this.homePress - this.homePressTarget) > 0.002) {
-      this.homePress += (this.homePressTarget - this.homePress) * Math.min(1, dt * 14)
+      this.homePressDyn.snap(0)
     } else {
-      this.homePress = this.homePressTarget
+      this.homePressDyn.step(dt, this.homePressTarget, HOME_PRESS_PROFILE, 0.002, 0.01)
+      this.homePress = Math.max(0, Math.min(1.08, this.homePressDyn.y))
     }
 
     // Global Completion Shimmer decay
@@ -1164,7 +1244,8 @@ export class CalligraphicEngine {
   }
 
   private needsHighRefresh(): boolean {
-    if (this.transActive || this.morphing || this.inPlayground || this.atlasPhase !== 'done') return true
+    if (this.transActive || this.dynActive || this.inPlayground || this.atlasPhase !== 'done') return true
+    if (!this.widthDyn.isSettled(0.05, 0.3) || !this.homePressDyn.isSettled(0.002, 0.01)) return true
     if (this.loading || this.compActive || this.homePress > 0.01 || this.homePressTarget > 0.01) return true
     if (this.darkMixT < 1) return true
     return false
