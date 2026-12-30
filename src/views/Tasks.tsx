@@ -365,7 +365,7 @@ export function TaskSheet({ task, onClose }: { task: Task | null; onClose: () =>
         <div class="row" style="gap:8px">
           <input
             class="input grow"
-            style="min-height:40px;padding:8px 12px"
+            style="min-height:44px;padding:8px 12px"
             placeholder="Add #tag or class code…"
             value={tagIn}
             onInput={(e) => setTagIn((e.target as HTMLInputElement).value)}
@@ -470,7 +470,7 @@ function Subtasks({ task }: { task: Task }) {
                   <span class="grow">{k.title}</span>
                   {k.due_date && <span class="faint tiny">{fmtDay(k.due_date)}</span>}
                 </button>
-                <button type="button" class="faint" aria-label={`Remove ${k.title}`} onClick={() => remove('tasks', k.id).catch(() => {})}>
+                <button type="button" class="icon-btn sm faint" aria-label={`Remove ${k.title}`} onClick={() => remove('tasks', k.id).catch(() => {})}>
                   <Icon name="x" size={14} />
                 </button>
               </div>
@@ -489,7 +489,7 @@ function Subtasks({ task }: { task: Task }) {
             addTask({ title: t, parent_id: task.id, area_id: task.area_id, tags: task.tags ?? [], status: 'open' }).catch(() => {})
           }}
         >
-          <input class="input" style="min-height:38px;height:38px;font-size:14px" placeholder="+ Add a step" value={v} onInput={(e) => setV((e.target as HTMLInputElement).value)} />
+          <input class="input" style="min-height:44px;font-size:16px" placeholder="+ Add a step" value={v} onInput={(e) => setV((e.target as HTMLInputElement).value)} />
         </form>
       )}
     </div>

@@ -24,6 +24,10 @@ jobs:
           node-version: 22
           cache: npm
       - run: npm ci
+      - name: Type-check
+        run: npx tsc --noEmit
+      - name: Run automated tests and guardrails
+        run: npm test
       - run: npm run build
         env:
           VITE_GAS_URL: ${{ secrets.VITE_GAS_URL }}

@@ -86,7 +86,7 @@ export function LogRow({ m, day, onTimed }: { m: Metric; day: string; onTimed: (
     ctrl = (
       <input
         class="input num-in"
-        style="width:150px !important;text-align:left"
+        style="width:min(148px, 44vw);text-align:left"
         key={day}
         defaultValue={dayEntries(m.id, day).daily?.value_text ?? ''}
         onChange={(e) => setDaily(m, day, null, (e.target as HTMLInputElement).value || null)}
@@ -256,7 +256,7 @@ function Vitals({ day, ringDays, onTimed }: { day: string; ringDays: RingDay[]; 
       </div>
       {synced.length > 0 && (
         <div class="row tiny faint" style="margin-top:8px;justify-content:flex-end">
-          <button type="button" class="faint tiny" onClick={() => setEdit(!edit)}>
+          <button type="button" class="faint small" style="min-height:32px;padding:4px 10px" onClick={() => setEdit(!edit)}>
             {edit ? 'Done' : 'Fix a number'}
           </button>
         </div>

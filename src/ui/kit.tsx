@@ -362,7 +362,7 @@ export function PageHead({ title, sub, back, action, icon, color, hub, threadHea
   const [routeBase, routeSub] = p.split('/')
   const useThreadHeader = threadHeader ?? roleForRoute(routeBase || 'home', routeSub).role === 'header'
   // A merged page is one place: its views are siblings, so Back leaves the page rather than stepping through them.
-  if (hub) { title = hub.title; icon = hub.icon; color = hub.color; back = '#/more' }
+  if (hub) { title = hub.title; icon = hub.icon; color = hub.color; back = '#/menu' }
   const showBack = hub ? !isTabRoot(p.split('/')[0]) : back || !isTabRoot()
   // With a sidebar, top-level pages need no back arrow; pages a level down (a car, a day) keep one.
   const deep = !hub && p.includes('/') && !/^(health|review|records\/things|school|calendar|help)/.test(p)
@@ -398,7 +398,7 @@ export function PageHead({ title, sub, back, action, icon, color, hub, threadHea
 }
 
 /** Kept for older screens. */
-export function BackHeader({ title, href = '#/more', action }: { title: string; href?: string; action?: ComponentChildren }) {
+export function BackHeader({ title, href = '#/menu', action }: { title: string; href?: string; action?: ComponentChildren }) {
   return <PageHead title={title} back={href} action={action} />
 }
 

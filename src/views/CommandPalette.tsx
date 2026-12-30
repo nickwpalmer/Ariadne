@@ -1,3 +1,4 @@
+import { createPortal } from 'preact/compat'
 import { useEffect, useId, useMemo, useRef, useState } from 'preact/hooks'
 import { useStore, setState, toast } from '../lib/store'
 import { useRows } from '../lib/rows'
@@ -236,18 +237,17 @@ function CommandPaletteInner({ onClose, onOpenTask }: { onClose: () => void; onO
     it.go()
   }
 
-  return (
-    <div
-      class="cmd-scrim"
-      role="dialog"
-      aria-modal="true"
-      aria-label="Global search and command palette"
-      onKeyDown={onDialogKeyDown}
-      onClick={(e) => {
-        if (e.target === e.currentTarget) onClose()
-      }}
-    >
-      <div class="cmd-box" ref={dialogRef}>
+  return createPortal(
+    <>
+      <div class="cmd-scrim" onClick={onClose} />
+      <div
+        class="cmd-box"
+        ref={dialogRef}
+        role="dialog"
+        aria-modal="true"
+        aria-label="Global search and command palette"
+        onKeyDown={onDialogKeyDown}
+      >
         <div class="cmd-top">
           <Icon name="search" size={18} />
           <input
@@ -303,7 +303,8 @@ function CommandPaletteInner({ onClose, onOpenTask }: { onClose: () => void; onO
           )}
         </div>
       </div>
-    </div>
+    </>,
+    document.body,
   )
 }
 

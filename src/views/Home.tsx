@@ -569,13 +569,14 @@ export function Home() {
               return
             }
             haptic()
-            if (window.innerWidth < 700) {
+            if (window.innerWidth < 700 || window.innerHeight < 500) {
               location.hash = '#/menu'
             } else {
               setHubOpen(true)
             }
           }}
         />
+        <span class="home-a-cue" aria-hidden="true">Tap for Menu</span>
       </div>
 
       <section class="home-v52-deck" aria-label="Today at a glance">

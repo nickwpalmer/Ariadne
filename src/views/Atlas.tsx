@@ -1035,7 +1035,7 @@ export function Atlas({ hub }: { hub?: Hub }) {
       <PageHead
         hub={hub}
         title="Atlas"
-        back="#/more"
+        back="#/menu"
         icon="branch"
         color="var(--gold)"
         threadHeader={false}
@@ -1079,8 +1079,8 @@ export function Atlas({ hub }: { hub?: Hub }) {
         </div>
         <div class="row" style="gap:6px;flex-shrink:0">
           <button type="button" class="atlas-pan-btn" aria-label="Replay intro" title="Replay intro" onClick={replayIntro}>↻</button>
-          <button type="button" class="atlas-pan-btn" aria-label="Pan left" onClick={() => pan(-1)}>‹</button>
-          <button type="button" class="atlas-pan-btn" aria-label="Pan right" onClick={() => pan(1)}>›</button>
+          <button type="button" class="atlas-pan-btn hide-sm" aria-label="Pan left" onClick={() => pan(-1)}>‹</button>
+          <button type="button" class="atlas-pan-btn hide-sm" aria-label="Pan right" onClick={() => pan(1)}>›</button>
         </div>
       </div>
 
@@ -1088,7 +1088,7 @@ export function Atlas({ hub }: { hub?: Hub }) {
         <input
           class="input grow"
           aria-label="Search files"
-          style="border-radius:999px;min-height:40px"
+          style="border-radius:999px;min-height:44px"
           placeholder="Search files…"
           value={query}
           onInput={(e) => {

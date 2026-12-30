@@ -3,7 +3,28 @@
 All notable changes to **Ariadne** are documented in this file.
 This Markdown changelog is kept in sync with the canonical in-app changelog in [`src/lib/changelog.ts`](src/lib/changelog.ts) (newest first).
 
-> Note: `package.json` remains at `5.0.0` while the v5.0 overnight audit & hardening patch is tracked as `v5.0.1` in `src/lib/changelog.ts` and below.
+> Note: `package.json`, `src/lib/changelog.ts`, `DESIGN.md`, `AGENTS.md`, and `README.md` are kept in version parity (`v5.6.0`).
+
+---
+
+## v5.6.0 — Dec 30, 2026
+
+**iPhone usability overhaul, Ribbon-framed glass vessels, PWA reliability & WebKit E2E CI**
+
+### iPhone & Touch Fixes
+- Fixed the haptics proxy focus bug that tripped `html.kb-open` and hid bottom navigation, FAB, and feedback bubble after taps.
+- Eliminated iOS Safari auto-zoom by raising mobile inputs (including Command Palette and subtask quick-add) to `>= 16px`, and ensured primary chrome, Home icons, and habit grids stay comfortably tappable (`2×7` mobile habit grid).
+- Restored missing component styles (`.weekhead`, `.stackbar`, `.srow`, `.med-ring`, `.med-timer`, `.tchecks`, `.tcheck`, `.tbox`, `.subtasks`, `.plink`, `.w5`, `.w6`, `.sleep-notes`, `.passed-date`, `.rec-tag`, `.big-chart`, global `.hide-sm`).
+- Fixed Calendar `.suggest-card` clipping, narrow-phone month cells, scrollable 5-tab `.seg` bars, universal multi-field `.row` stacking, `>= 11px` typography floor, and `public/bedside.html` narrow-phone overflow.
+
+### Continuous Golden Ribbon UX
+- Upgraded Ribbon-framed overlays (Quick Hub, Search, Capture, Feedback) to sculpted frosted glass vessels centered via `visualViewport` (`--vv-h`, `--vv-top`) with the Open Organic Oval Ribbon (`z-index: 41`) wrapping cleanly outside their perimeter.
+- Moved tall editors (`FeelSheet`, `JournalEditor`) and `ChangelogModal` to clean scrollable bottom sheets.
+- Added a visible Search trigger and touch Ribbon inflection to Menu View (`#/menu`), widened mobile menu rows, unified `Menu` navigation labels, and added a subtle `Tap for Menu` cue on mobile Home.
+
+### Reliability, Customizations & Automated QA
+- Switched service worker updates to strictly prompt-based (`registerType: 'prompt'`, `skipWaiting: false`, `clientsClaim: false`) with non-disruptive `UpdateBanner`, single-shot `vite:preloadError` stale-chunk recovery, and centralized `?demo` boot registrations (`src/lib/demo-rows.ts`).
+- Added a 61-test Playwright WebKit + Chromium mobile E2E suite (`tests/e2e/mobile_e2e.py`), expanded `tests/guardrails.test.mjs`, enabled CI on `push: [main]` with WebKit E2E + deploy gating, and added repo-tracked `.agents/skills/` and `.agents/hooks.json`.
 
 ---
 

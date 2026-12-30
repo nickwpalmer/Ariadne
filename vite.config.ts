@@ -33,9 +33,9 @@ export default defineConfig({
         // Never cache API traffic or intercept standalone bedside.html.
         navigateFallbackDenylist: [/bedside\.html/],
         runtimeCaching: [],
-        // A new version takes over at once; the page itself decides when to reload (src/lib/update.ts).
-        skipWaiting: true,
-        clientsClaim: true
+        // Keep updates strictly prompt-based so the app never reloads mid-interaction (src/lib/update.ts).
+        skipWaiting: false,
+        clientsClaim: false
       }
     })
   ]

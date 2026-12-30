@@ -103,11 +103,11 @@ export function Insights({ hub }: { hub?: Hub }) {
   return (
     <>
       <PageHead hub={hub} title="Insights" icon="chart" color="var(--teal)" />
-      <div class="row between" style="margin:-4px 2px 12px">
+      <div class="row between" style="margin:-4px 2px 12px;flex-wrap:wrap;gap:8px">
         <span class="muted small">Patterns over time</span>
-        <div class="chips" style="flex-wrap:nowrap">
+        <div class="chips">
           {[7, 30, 90].map((n) => (
-            <button type="button" class={`chip ${range === n ? 'on' : ''}`} style="height:30px" onClick={() => setRange(n)}>
+            <button type="button" class={`chip ${range === n ? 'on' : ''}`} onClick={() => setRange(n)}>
               {n} days
             </button>
           ))}

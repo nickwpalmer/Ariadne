@@ -6,7 +6,7 @@ import { setThreadPaused } from '../thread/store'
 export type Prefs = {
   /** When each hero on Home starts, as HH:MM. Morning runs until log starts, log until night, night until morning. */
   windows: { morning: string; log: string; night: string }
-  /** The three middle slots of the bottom bar. Home and More are always there. */
+  /** The three middle slots of the bottom bar. Home and Menu are always there. */
   tabs: string[]
   theme: 'dark' | 'light' | 'auto'
   logo: LogoKey
@@ -128,7 +128,6 @@ export function applyTheme(theme: Prefs['theme']) {
   const light = theme === 'light' || (theme === 'auto' && mql.matches)
   document.documentElement.dataset.theme = light ? 'light' : 'dark'
   document.querySelector('meta[name=theme-color]')?.setAttribute('content', light ? '#f6f1e7' : '#08101f')
-  document.querySelector('meta[name=apple-mobile-web-app-status-bar-style]')?.setAttribute('content', light ? 'default' : 'black-translucent')
 }
 
 export const LOGOS: { key: LogoKey; name: string }[] = [

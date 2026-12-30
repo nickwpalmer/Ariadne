@@ -1,7 +1,7 @@
 ---
 name: Ariadne Design System
-version: 5.5
-status: locked-visual-direction   # v5.5 locked 2026-12-29 (v9 Continuous Golden Ribbon Sign-Off)
+version: 5.6
+status: locked-visual-direction   # v5.6 updated 2026-12-30 (iPhone Ribbon Glass Vessels & Mobile Cohesion)
 modes:
   - dark    # "Night" (Default) — Midnight Navy & Gold
   - light   # "Daylight" — Aegean Marble & Gold
@@ -129,7 +129,7 @@ Ariadne is a calm personal life OS and Google Workspace archive. Its signature e
 |---|---|---|
 | **Home** (`#/home`) | `home` | Stationary centered **Soft Crest A** (`100dvh`, TabBar hidden on mobile). iPhone short tap → **Menu View**; Desktop click → **Quick Hub**; 420ms press-and-hold → **Backyard Playground**. |
 | **Menu View** (`#/menu` + desktop rail hover) | `menu` | Enlarged Soft Crest A (no `"Ariadne"` label) extending downward from its **lower-left tail** beside right-balanced nav chips. Includes Quick Log strip on iPhone. Desktop/iPad engages after 180ms deliberate rail hover. |
-| **Floating Frame** (Quick Hub, Search, Feedback, Capture, Mood) | `frame` | Borderless floating content over frosted scrim framed by an **open Organic Oval** (~338° arc, pinched ends). Search holds fixed height so typing never jitters the oval. Tall editors (`TaskSheet`, `CourseSheet`, `RecordEditor`, drawers) remain clean scrollable cards/drawers. |
+| **Floating Frame** (Quick Hub, Search, Feedback, Capture) | `frame` | Sculpted frosted glass vessel (`var(--surface-glass)`, `border-radius: 26px`, `var(--shadow-modal)`) over frosted scrim (`z-index: 40`), framed outside its perimeter by an **open Organic Oval** (~338° arc, pinched ends, `z-index: 41`, dialog `z-index: 42`). Tracks `--vv-h`/`--vv-top` on iOS keyboard open. Tall editors (`FeelSheet`, `JournalEditor`, `ChangelogModal`, `TaskSheet`, `CourseSheet`, `RecordEditor`) remain clean scrollable cards/bottom sheets. |
 | **Tasks, Inbox** (`#/tasks`, `#/inbox`) | `tasks` | Dedicated **Stream** pose sweeping behind the view tabs (subtly inflecting toward the active tab) and curving organically down beside Quick Add and the priority queue. |
 | **Atlas** (`#/atlas`) | `atlas` | **Editorial Italic** single-stroke cursive `"Atlas"` write-in (`0.40×` nib) panning seamlessly into the horizontal (Desktop/iPad) or vertical (iPhone) tree while swelling to `1.0×`. Dynamically lands paused & unexpanded on the active semester folder under `Records / Education`. |
 | **Daily Log, Journal, Habits, Review, Check-In** | `spine` | Artist-drawn vertical S-gesture along the left editorial margin (no awkward top fold). |

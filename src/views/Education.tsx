@@ -367,7 +367,7 @@ function Overview() {
 export function Education({ tab }: { tab?: string }) {
   const schools = useRows<School>('edu_schools')
   if (tab?.startsWith('c-')) return <ClassPage slug={tab.slice(2)} />
-  const t = tab === 'degree' || tab === 'money' || tab === 'history' ? tab : 'overview'
+  const t = tab === 'degree' || tab === 'history' ? tab : tab === 'money' || tab === 'scholarships' ? 'money' : 'overview'
   const cur = schools?.find((x) => !x.ended) ?? schools?.[schools.length - 1]
   const sub = cur ? [cur.name, cur.credential].filter(Boolean).join(' · ') : 'Classes, degree, history'
   return (

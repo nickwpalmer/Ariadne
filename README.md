@@ -7,11 +7,11 @@ Installable web app (PWA) for iPhone and desktop, plus a standalone Echo Show 5 
 - Live PWA: `https://nickwpalmer.github.io/Ariadne/`
 - Bedside Display: `https://nickwpalmer.github.io/Ariadne/bedside.html`
 
-## Architecture (v5.0 — Unified Google Workspace)
+## Architecture (v5.6 — Unified Google Workspace)
 
 - **Front end:** Vite 7 + Preact 10 + TypeScript 5.9 + `vite-plugin-pwa`, deployed to GitHub Pages via `.github/workflows/deploy.yml` (set optional `VITE_GAS_URL` repository secret to pre-populate the Web App endpoint at build time).
-- **Backend:** Google Apps Script Web App (`gas/Code.js` v5.0) bound to `Ariadne DB` inside `My Drive / Ariadne/`:
-  - **Google Sheets (`Ariadne DB`, 24 tabs):** `Config`, `Areas`, `Metrics` (includes `icon`), `Tasks` (includes `estimate_min`, `external_id`), `Logs`, `Checkins` (`created_at`, `updated_at`), `Goals` (`suggested`, `created_at`, `updated_at`), `Journal`, `Notes`, `Records`, `Assets`, `Asset_Logs`, `Books` (`cover_url`, `isbn`), `People`, `Inventories`, `Courses`, `Degree_Reqs` (`grp`, `code`, `term`, `grade`), `Scholarships` (`sponsor`, `amount_note`, `requirements`, `renewable`), `Key_Dates` (`course`, `area_key`, `source`), `Edu_Schools` (`started`, `ended`, `credential`, `honors`, `credits`), `Edu_Courses` (`note`), `Ring_Days`, `Feedback`, `File_Redundancies`.
+- **Backend:** Google Apps Script Web App (`gas/Code.js` v5.6) bound to `Ariadne DB` inside `My Drive / Ariadne/`:
+  - **Google Sheets (`Ariadne DB`, 26 tabs):** `Config`, `Areas`, `Metrics` (includes `icon`), `Tasks` (includes `estimate_min`, `external_id`), `Logs`, `Checkins` (`created_at`, `updated_at`), `Goals` (`suggested`, `created_at`, `updated_at`), `Journal`, `Notes`, `Records` (includes `auto_renew`, `upcoming_policy`, `copy_link`), `Assets`, `Asset_Logs`, `Books` (`cover_url`, `isbn`), `People`, `Inventories`, `Courses`, `Degree_Reqs` (`grp`, `code`, `term`, `grade`), `Scholarships` (`sponsor`, `amount_note`, `requirements`, `renewable`), `Key_Dates` (`course`, `area_key`, `source`), `Edu_Schools` (`started`, `ended`, `credential`, `honors`, `credits`), `Edu_Courses` (`note`), `Ring_Days`, `Feedback`, `File_Redundancies`, `Habits`, `Habit_Logs`.
   - **Google Drive (`My Drive / Ariadne/`):** Unified archive (`Inbox/`, `Records/`, `Libraries/`, `System & Admin/`). Atlas browses folders in a nested Mind Map or mobile Tree, uploads files (`<= 8 MB`), creates standalone reference Google Docs, triages `Inbox` drops, and auto-regenerates `System & Admin / System Index.md` on every change (strictly zero auto-deletes).
   - **Additive Backups (`backupAriadneDbSnapshot()`):** Exports timestamped JSON snapshots (`schema: 'ariadne-db-snapshot-v1'`) to `My Drive / Ariadne / System & Admin / Backups/` without auto-deleting prior snapshots. Runnable manually from Settings (`Save DB Snapshot`) or weekly via the trigger installed by `setupAutoSync()`.
   - **Yearly Journal:** Mirrors entries into `Ariadne / Records / Journal / <YYYY> Journal` (auto-rolling over on Jan 1 in `America/Detroit`) and returns `doc_synced` / `doc_error` status to the client.
@@ -51,9 +51,12 @@ npm run build          # type-check + production PWA build (dist/)
 node --check gas/Code.js
 bash -n scripts/gas-setup.sh
 python3 -m py_compile scripts/logos.py
+python3 tests/e2e/mobile_e2e.py --dist dist --browser webkit   # real WebKit mobile E2E suite
 ```
 
-- **PR CI (`.github/workflows/ci.yml`):** Runs `npm ci`, `npx tsc --noEmit`, `npm test`, `npm run build`, and syntax checks for `gas/Code.js`, `scripts/gas-setup.sh`, and `scripts/logos.py` on pull requests to `main`.
+- **CI (`.github/workflows/ci.yml`):** Runs `npm ci`, `npx tsc --noEmit`, `npm test`, `npm run build`, syntax checks (`gas/Code.js`, `scripts/gas-setup.sh`, `scripts/logos.py`, `.agents/hooks/ariadne_hooks.py`), and a Playwright WebKit mobile E2E job (`tests/e2e/mobile_e2e.py`) on both pull requests and pushes to `main`.
+- **Pages Deploy (`.github/workflows/deploy.yml`):** Gates GitHub Pages deploys on `npx tsc --noEmit`, `npm test`, and `npm run build`.
+- **Antigravity Customizations (`.agents/`):** Tracks workspace skills (`mobile-qa`, `ariadne-release` under `.agents/skills/`) and lifecycle hooks (`.agents/hooks.json`, `.agents/hooks/ariadne_hooks.py`). Local teamwork metadata in `.agents/teamwork/` is gitignored.
 - **Apps Script Setup & Push:** `npm run gas:setup` runs `scripts/gas-setup.sh` to create a local gitignored `gas/.clasp.json` (never committed at repo root). `npm run gas:push` pushes `gas/` using `clasp -P gas push --force`. Automated pushes on `main` touching `gas/**` run via `.github/workflows/deploy-gas.yml`.
 - **Check-in Rollover:** Both backend and frontend use `4:00 AM` (`CHECKIN_ROLLOVER_HOUR = 4`) in `America/Detroit`.
 
@@ -65,10 +68,13 @@ python3 -m py_compile scripts/logos.py
 - `src/lib/drive.ts` — Ariadne Drive Vault, Atlas folder graph, uploads, Inbox triage, `System Index.md`, `clearDriveCache()`, and yearly Journal Doc client.
 - `src/lib/dates.ts` — Canonical `America/Detroit` date/hour/year helpers, DST-safe `fromKey()`/`weekStart()`, and 4 AM rollover logic.
 - `src/lib/sync.ts` — Sequential `syncAll()` (`flushQueue` → `syncGoogleTasks` → `syncRing` → `bootstrap`), live calendar, and update checks.
-- `src/lib/rows.ts` — Lazy-loaded tables (`records`, `assets`, `books`, `courses`, `degree_reqs`, `scholarships`, `ring_days`, etc.).
-- `src/lib/changelog.ts` — Canonical in-app release changelog (`APP_VERSION = 'v5.0.1'`).
+- `src/lib/rows.ts` — Lazy-loaded tables (`records`, `assets`, `books`, `courses`, `degree_reqs`, `scholarships`, `ring_days`, `habits`, `habit_logs`, etc.).
+- `src/lib/demo.ts` / `src/lib/demo-rows.ts` — Synthetic, PII-free `?demo` dataset and boot-time `RowTable` demo registrations.
+- `src/lib/changelog.ts` — Canonical in-app release changelog (`APP_VERSION = 'v5.6.0'`).
 - `src/thread/` — Framework-free Calligraphic Gold Thread Canvas 2D engine (`engine.ts`) and poses.
-- `src/views/` — App rooms (`Today`, `Tasks`, `Calendar`, `Education`, `Health`, `Journal`, `Notes`, `Records`, `Atlas`, `Settings`, etc.).
+- `src/views/` — App rooms (`Home`, `MenuView`, `Tasks`, `Habits`, `Calendar`, `Education`, `Health`, `Journal`, `Notes`, `Records`, `Atlas`, `Settings`, etc.).
 - `public/bedside.html` — Standalone Echo Show 5 (960×480) touch display with user-configured URL/coordinates, Open-Meteo weather, commute leave-by alerts, quick-tap morning/night check-ins, night auto-dimming, and 4 AM OTA reload.
 - `gas/` — Google Apps Script backend (`Code.js`, `appsscript.json`) managed via `@google/clasp -P gas`.
-- `tests/` — Zero-dependency Node 22 `node:test` suite (`lib.test.mjs`, `gas.test.mjs`, `guardrails.test.mjs`) using existing `esbuild`.
+- `tests/` — Zero-dependency Node 22 `node:test` suite (`lib.test.mjs`, `gas.test.mjs`, `guardrails.test.mjs`, etc.) using existing `esbuild`.
+- `tests/e2e/` — Python Playwright WebKit/Chromium mobile E2E suite (`mobile_e2e.py`) testing real touch viewports (`320–430px`, landscape, keyboard-open) and `bedside.html`.
+- `.agents/` — Tracked Antigravity workspace customizations (`skills/mobile-qa`, `skills/ariadne-release`, `hooks.json`, `hooks/ariadne_hooks.py`).

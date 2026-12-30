@@ -1,7 +1,7 @@
 /**
  * App version & automatic "What's New" changelog shown once after updates.
  */
-export const APP_VERSION = 'v5.5.0'
+export const APP_VERSION = 'v5.6.0'
 const SEEN_KEY = 'ariadne_seen_version'
 
 export type ChangelogRelease = {
@@ -12,6 +12,37 @@ export type ChangelogRelease = {
 }
 
 export const CHANGELOG: ChangelogRelease[] = [
+  {
+    version: 'v5.6.0',
+    date: 'Dec 30, 2026',
+    headline: 'iPhone usability overhaul, Ribbon-framed glass vessels, PWA reliability & WebKit E2E CI',
+    sections: [
+      {
+        title: 'iPhone & Touch Fixes',
+        items: [
+          'Fixed the haptics proxy focus bug that tripped html.kb-open and hid bottom navigation, FAB, and feedback bubble after taps.',
+          'Eliminated iOS Safari auto-zoom by raising mobile inputs (including Command Palette and subtask quick-add) to >= 16px, and ensured primary chrome, Home icons, and habit grids stay comfortably tappable.',
+          'Restored missing component styles (.weekhead, .stackbar, .srow, .med-ring, .med-timer, .tchecks, .tcheck, .tbox, .subtasks, .plink, .sleep-notes, .passed-date, .rec-tag, .big-chart, .hide-sm).',
+          'Fixed Calendar suggestion card clipping, narrow-phone month cells, scrollable 5-tab segmented bars, multi-field form row wrapping, typography >= 11px floor, and bedside.html phone overflow.',
+        ],
+      },
+      {
+        title: 'Continuous Golden Ribbon UX',
+        items: [
+          'Upgraded Ribbon-framed overlays (Quick Hub, Search, Capture, Feedback) to sculpted frosted glass vessels centered via visualViewport with the Open Organic Oval Ribbon wrapping outside their perimeter.',
+          'Moved tall editors (Log Mood, Journal Editor) and What’s New to clean scrollable bottom sheets.',
+          'Added a visible Search trigger and touch Ribbon inflection to Menu View (#/menu), widened mobile menu rows, and added a subtle Tap for Menu cue on mobile Home.',
+        ],
+      },
+      {
+        title: 'Reliability, Customizations & Automated QA',
+        items: [
+          'Switched service worker updates to strictly prompt-based (no mid-session auto-reload) with single-shot vite:preloadError lazy-chunk recovery and centralized cold-boot ?demo row registrations.',
+          'Added a 61-test Playwright WebKit + Chromium mobile E2E suite, expanded guardrails (schema/version/demo/PWA/input-zoom parity), updated CI/deploy gating, and added repo-tracked Antigravity skills & hooks.',
+        ],
+      },
+    ],
+  },
   {
     version: 'v5.5.0',
     date: 'Dec 29, 2026',

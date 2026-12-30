@@ -9,3 +9,6 @@ dist
 gas/.clasp.json
 __pycache__/
 *.pyc
+
+# Agent orchestration metadata (keep .agents/skills/ and .agents/hooks* tracked)
+.agents/teamwork/

@@ -2,34 +2,53 @@ import { registerSW } from 'virtual:pwa-register'
 
 /**
  * App updates via VitePWA service worker.
- * A new version reloads gently when available or when requested by Sync now.
+ * Never force-reloads mid-session: notifies the UI so the user chooses when to refresh.
  */
-let pending = false
 let waiting = false
+let available = false
+let installed = false
 let update: ((reload?: boolean) => Promise<void>) | null = null
+const listeners = new Set<(ready: boolean) => void>()
 
-function tryApply() {
-  if (!pending) return
-  pending = false
-  if (waiting && update) update(true).catch(() => location.reload())
-  else location.reload()
+function emit(ready: boolean) {
+  available = ready
+  listeners.forEach((fn) => fn(ready))
+}
+
+export const hasWaitingUpdate = () => available
+
+export function onUpdateAvailable(fn: (ready: boolean) => void): () => void {
+  listeners.add(fn)
+  fn(available)
+  return () => { listeners.delete(fn) }
+}
+
+export function notifyUpdateAvailable() {
+  if (!available) emit(true)
+}
+
+export function dismissUpdateBanner() {
+  emit(false)
 }
 
 export function installUpdates() {
-  const sw = navigator.serviceWorker
-  if (sw?.controller) sw.addEventListener('controllerchange', () => { pending = true; setTimeout(tryApply, 400) })
+  if (installed) return
+  installed = true
   update = registerSW({
     immediate: true,
     onNeedRefresh() {
       waiting = true
-      pending = true
-      setTimeout(tryApply, 400)
+      emit(true)
     },
   })
 }
 
-/** Apply a waiting version now (Sync now uses this). */
+/** Apply a waiting version now — call only on explicit user action. */
 export function applyUpdateSoon() {
-  pending = true
-  tryApply()
+  emit(false)
+  if (waiting && update) {
+    update(true).catch(() => location.reload())
+  } else {
+    location.reload()
+  }
 }

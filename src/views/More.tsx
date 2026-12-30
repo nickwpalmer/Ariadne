@@ -30,7 +30,7 @@ export function More() {
   )
   return (
     <>
-      <PageHead title="Everything" icon="grid" color="var(--lilac)" />
+      <PageHead title="Menu" icon="grid" color="var(--lilac)" />
       <section class="card">
         <div class="menu">
           {row('#/checkin/morning', 'sun', 'Morning check-in', 'Sleep, mood, today’s focus', 'var(--orange)')}

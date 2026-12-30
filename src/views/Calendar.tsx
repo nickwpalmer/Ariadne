@@ -344,6 +344,9 @@ function Month({ events }: { events: CalEvent[] }) {
                   ))}
                 </span>
                 <span class="pips">
+                  {ev.slice(0, 2).map((e) => (
+                    <i class="pip-early" style={`--c:${calColor(e.calendar_name)}`} />
+                  ))}
                   {ev.slice(2, 5).map((e) => (
                     <i style={`--c:${calColor(e.calendar_name)}`} />
                   ))}

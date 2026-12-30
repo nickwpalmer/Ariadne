@@ -259,7 +259,7 @@ registerDemo('courses', () => [
     grade: null,
     sort: 3,
     meta: {
-      color: '#7cb4e8',
+      color: 'var(--sky)',
       room: 'Hall 201',
       building: 'Main Academic Hall',
       section: '002',
@@ -298,7 +298,7 @@ registerDemo('courses', () => [
     grade: null,
     sort: 4,
     meta: {
-      color: '#e6b84c',
+      color: 'var(--gold)',
       room: 'Science 110',
       building: 'Science Center',
       section: '010',
@@ -338,7 +338,7 @@ registerDemo('courses', () => [
     grade: null,
     sort: 5,
     meta: {
-      color: '#5eead4',
+      color: 'var(--mint)',
       room: 'Lab 308',
       sessions: [{ day: 'Mon', start: '15:00', end: '17:50', type: 'Lab', room: 'Lab 308' }],
       prepChecklist: [{ id: 'ch120-p1', text: 'Confirm safety glasses and lab notebook', done: false }],
@@ -358,7 +358,7 @@ registerDemo('courses', () => [
     grade: null,
     sort: 6,
     meta: {
-      color: '#f29cb5',
+      color: 'var(--lilac)',
       room: 'Room 320',
       linkedBooks: ['Sample Reading'],
       sessions: [

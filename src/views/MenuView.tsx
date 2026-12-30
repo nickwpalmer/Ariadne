@@ -49,6 +49,19 @@ export function MenuView() {
       </div>
 
       <div class="menu-view-body">
+        <button
+          type="button"
+          class="menu-search-btn"
+          aria-label="Search"
+          onClick={() => {
+            haptic()
+            setState({ searchOpen: true })
+          }}
+        >
+          <Icon name="search" size={17} />
+          <span>Search tasks, classes, notes…</span>
+        </button>
+
         <section class="menu-quick-log" aria-label="Quick log">
           <button
             type="button"
@@ -113,6 +126,7 @@ export function MenuView() {
                 href={`#/${n.r}`}
                 class="menu-view-item"
                 onPointerEnter={(e) => engageItem(e.currentTarget)}
+                onPointerDown={(e) => engageItem(e.currentTarget)}
                 onFocus={(e) => engageItem(e.currentTarget)}
                 onClick={(e) => {
                   engageItem(e.currentTarget)

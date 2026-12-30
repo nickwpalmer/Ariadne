@@ -508,6 +508,57 @@ body.peek #shift { filter: brightness(0.76); }
 .sbtn:disabled { opacity: 0.5; }
 .shint { font-size: 3.2vh; color: var(--dim); margin-left: auto; }
 .shint a { color: var(--gold); text-decoration: none; }
+
+/* Responsive narrow phone fallback (keeps 960x480 Echo Show 5 untouched) */
+@media (max-width: 640px) {
+  html, body {
+    overflow-x: hidden;
+    overflow-y: auto;
+  }
+  #shift {
+    height: auto;
+    min-height: 100dvh;
+  }
+  #app {
+    position: relative;
+    inset: auto;
+    min-height: 100dvh;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 16px;
+    padding: calc(env(safe-area-inset-top, 0px) + 20px) 18px calc(env(safe-area-inset-bottom, 0px) + 20px);
+  }
+  #left { gap: 14px; }
+  #clockRow { justify-content: flex-start; }
+  #clock { font-size: clamp(56px, 19vw, 108px); }
+  #ampm { font-size: clamp(18px, 5vw, 28px); margin-left: 8px; }
+  #dateRow { gap: 10px; margin-top: 8px; }
+  #date { font-size: clamp(20px, 6vw, 30px); }
+  #wx { width: 100%; gap: 12px; }
+  #wxMeta { white-space: normal; }
+  #right { gap: 14px; }
+  #next { min-height: 140px; }
+  #nWhen { white-space: normal; }
+  #ci {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    gap: 10px;
+  }
+  .btn {
+    min-width: 0;
+    padding: 12px 10px;
+    font-size: 14.5px;
+    white-space: normal;
+    line-height: 1.2;
+  }
+  body.night #app {
+    min-height: 100dvh;
+    padding: 24px 16px;
+  }
+  body.night #clock { font-size: clamp(60px, 21vw, 132px); }
+  body.night #ampm { font-size: clamp(18px, 5vw, 28px); margin-left: 8px; }
+  #setupHead, #setup p, #setupForm { max-width: 100%; }
+  .srow { grid-template-columns: minmax(0, 1fr); }
+  .sfield input, .txt input { font-size: 16px; }
+}
 </style>
 </head>
 <body>

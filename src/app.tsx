@@ -17,13 +17,14 @@ import { AuthScreen } from './views/Auth'
 import { Home } from './views/Home'
 import { Tasks } from './views/Tasks'
 import { FeelSheet } from './views/Feel'
-import { GlobalPersonSheet } from './views/People'
+import { GlobalPersonSheet, People } from './views/People'
 import { Capture } from './views/Capture'
 import { usePrefs, applyTheme, applyLogo } from './lib/prefs'
 import { syncAll } from './lib/sync'
 import { MOVED, reviewHub, recordsHub } from './lib/hubs'
 import { track, setTabs, tabTap, onTabReset, installEdgeSwipe } from './lib/nav'
 import { installHaptics } from './lib/haptics'
+import { applyUpdateSoon, dismissUpdateBanner, onUpdateAvailable } from './lib/update'
 import { ThreadCanvas } from './thread/ThreadCanvas'
 import {
   getThreadSnapshot,
@@ -40,7 +41,6 @@ const MenuView = lazy(() => import('./views/MenuView').then((m) => ({ default: m
 const DailyLog = lazy(() => import('./views/DailyLog').then((m) => ({ default: m.DailyLog })))
 const Journal = lazy(() => import('./views/Journal').then((m) => ({ default: m.Journal })))
 const Insights = lazy(() => import('./views/Insights').then((m) => ({ default: m.Insights })))
-const More = lazy(() => import('./views/More').then((m) => ({ default: m.More })))
 const Notes = lazy(() => import('./views/Notes').then((m) => ({ default: m.Notes })))
 const Records = lazy(() => import('./views/Records').then((m) => ({ default: m.Records })))
 const Things = lazy(() => import('./views/Records').then((m) => ({ default: m.Things })))
@@ -53,7 +53,6 @@ const CheckinView = lazy(() => import('./views/Checkin').then((m) => ({ default:
 const Goals = lazy(() => import('./views/Goals').then((m) => ({ default: m.Goals })))
 const WeeklyReview = lazy(() => import('./views/Review').then((m) => ({ default: m.WeeklyReview })))
 const AreaView = lazy(() => import('./views/Area').then((m) => ({ default: m.AreaView })))
-const People = lazy(() => import('./views/People').then((m) => ({ default: m.People })))
 const Health = lazy(() => import('./views/Health').then((m) => ({ default: m.Health })))
 const Habits = lazy(() => import('./views/Habits').then((m) => ({ default: m.Habits })))
 const Education = lazy(() => import('./views/Education').then((m) => ({ default: m.Education })))
@@ -230,7 +229,7 @@ function useRoute() {
   const get = () => {
     const r = location.hash.replace(/^#\/?/, '') || 'home'
     const [p, q] = r.split('?')
-    const to = MOVED[p!] ?? (p!.startsWith('substances') ? 'health' : null)
+    const to = p === 'more' ? 'menu' : (MOVED[p!] ?? (p!.startsWith('substances') ? 'health' : null))
     if (to) {
       history.replaceState(null, '', `${location.pathname}${location.search}#/${to}${q ? `?${q}` : ''}`)
       return to
@@ -276,7 +275,7 @@ export const NAV: NavItem[] = [
 ]
 export const navItem = (r: string) => NAV.find((n) => n.r === (MOVED[r]?.split('/')[0] ?? r))
 export const tabPicks = (t: string[]) => {
-  const valid = [...new Set(t.map((r) => MOVED[r]?.split('/')[0] ?? r))].filter((r) => !!navItem(r) && !['home', 'today', 'more', 'settings', 'help'].includes(r))
+  const valid = [...new Set(t.map((r) => MOVED[r]?.split('/')[0] ?? r))].filter((r) => !!navItem(r) && !['home', 'today', 'menu', 'more', 'settings', 'help'].includes(r))
   return valid.length === 3 ? valid : ['tasks', 'atlas', 'journal']
 }
 
@@ -524,6 +523,46 @@ function useShortcuts() {
   }, [])
 }
 
+const TEXT_INPUT_TYPES = new Set(['text', 'search', 'email', 'url', 'tel', 'password', 'number', ''])
+
+function isKeyboardTextElement(el: Element | null): boolean {
+  if (!el || !(el instanceof HTMLElement)) return false
+  if (el.dataset.hapticProxy === 'true' || el.getAttribute('aria-hidden') === 'true') return false
+  if (el.closest('[data-haptic-proxy="true"], [aria-hidden="true"]')) return false
+  if (el.getClientRects().length === 0) return false
+  if (el.isContentEditable) return true
+  if (el.tagName === 'TEXTAREA') {
+    const ta = el as HTMLTextAreaElement
+    return !ta.readOnly && !ta.disabled
+  }
+  if (el.tagName === 'INPUT') {
+    const inp = el as HTMLInputElement
+    if (inp.readOnly || inp.disabled) return false
+    const t = (inp.getAttribute('type') || inp.type || '').toLowerCase()
+    return TEXT_INPUT_TYPES.has(t)
+  }
+  return false
+}
+
+function UpdateBanner() {
+  const [avail, setAvail] = useState(false)
+  useEffect(() => onUpdateAvailable(setAvail), [])
+  if (!avail) return null
+  return (
+    <div class="update-banner" role="status" aria-live="polite">
+      <span>Update available</span>
+      <div class="row" style="gap:6px">
+        <button type="button" class="btn primary sm" onClick={() => applyUpdateSoon()}>
+          Update
+        </button>
+        <button type="button" class="btn ghost sm" onClick={() => dismissUpdateBanner()}>
+          Later
+        </button>
+      </div>
+    </div>
+  )
+}
+
 export function App() {
   const connected = useStore((s) => s.connected)
   const ready = useStore((s) => s.ready)
@@ -571,16 +610,34 @@ export function App() {
         setState({ searchOpen: !getState().searchOpen })
       }
     }
-    window.addEventListener('keydown', onKey)
-    if (isDemo) {
-      import('./lib/demo').then(({ demoData }) => {
-        setState({ ...demoData(), demo: true, loaded: true, ready: true, connected: true })
-      })
-      return () => window.removeEventListener('keydown', onKey)
+    const onPreloadError = (e: Event) => {
+      try {
+        const key = 'ariadne:chunk-reload-ts'
+        const last = Number(sessionStorage.getItem(key) || '0')
+        if (Date.now() - last > 30_000) {
+          sessionStorage.setItem(key, String(Date.now()))
+          e.preventDefault()
+          location.reload()
+        }
+      } catch {
+        /* private mode — ErrorBoundary fallback remains available */
+      }
     }
-    installRefresh()
+    window.addEventListener('keydown', onKey)
+    window.addEventListener('vite:preloadError', onPreloadError)
     installHaptics()
     installEdgeSwipe()
+    if (isDemo) {
+      Promise.all([import('./lib/demo'), import('./lib/demo-rows')]).then(([{ demoData }, { registerAllDemoRows }]) => {
+        registerAllDemoRows()
+        setState({ ...demoData(), demo: true, loaded: true, ready: true, connected: true })
+      })
+      return () => {
+        window.removeEventListener('keydown', onKey)
+        window.removeEventListener('vite:preloadError', onPreloadError)
+      }
+    }
+    installRefresh()
     installQueueFlush()
     if (isConfigured()) {
       hydrateFromCache()
@@ -598,18 +655,26 @@ export function App() {
     } else {
       setState({ connected: false, ready: true })
     }
-    return () => window.removeEventListener('keydown', onKey)
+    return () => {
+      window.removeEventListener('keydown', onKey)
+      window.removeEventListener('vite:preloadError', onPreloadError)
+    }
   }, [])
 
-  // Reliably detect soft keyboard on tall iPhones (Pro / Pro Max > 540px tall even with keyboard open).
+  // Track visualViewport (--vv-h, --vv-top) and detect soft keyboard reliably on iOS Safari.
   useEffect(() => {
     let kbTimer: number | null = null
+    const root = document.documentElement
     const syncKb = () => {
-      const ae = document.activeElement as HTMLElement | null
-      const editable = !!ae && (/INPUT|TEXTAREA|SELECT/.test(ae.tagName) || ae.isContentEditable)
+      const vv = window.visualViewport
+      const vvH = Math.round(vv ? vv.height : window.innerHeight)
+      const vvTop = Math.round(vv ? vv.offsetTop : 0)
+      root.style.setProperty('--vv-h', `${vvH}px`)
+      root.style.setProperty('--vv-top', `${vvTop}px`)
+      const editable = isKeyboardTextElement(document.activeElement)
       const narrow = window.innerWidth < 700
-      const vvShrink = window.visualViewport ? window.innerHeight - window.visualViewport.height > 120 : false
-      document.documentElement.classList.toggle('kb-open', narrow && (editable || vvShrink))
+      const vvShrink = vv ? window.innerHeight - vv.height > 120 : false
+      root.classList.toggle('kb-open', narrow && (editable || vvShrink))
     }
     const onFocusOut = () => {
       if (kbTimer != null) window.clearTimeout(kbTimer)
@@ -618,15 +683,20 @@ export function App() {
         syncKb()
       }, 60)
     }
+    syncKb()
     document.addEventListener('focusin', syncKb)
     document.addEventListener('focusout', onFocusOut)
+    window.addEventListener('resize', syncKb)
     window.visualViewport?.addEventListener('resize', syncKb)
+    window.visualViewport?.addEventListener('scroll', syncKb)
     return () => {
       if (kbTimer != null) window.clearTimeout(kbTimer)
       document.removeEventListener('focusin', syncKb)
       document.removeEventListener('focusout', onFocusOut)
+      window.removeEventListener('resize', syncKb)
       window.visualViewport?.removeEventListener('resize', syncKb)
-      document.documentElement.classList.remove('kb-open')
+      window.visualViewport?.removeEventListener('scroll', syncKb)
+      root.classList.remove('kb-open')
     }
   }, [])
 
@@ -687,7 +757,7 @@ export function App() {
         view = <Journal />
         break
       case 'more':
-        view = <More />
+        view = <MenuView />
         break
       case 'notes':
         view = <Notes />
@@ -734,6 +804,7 @@ export function App() {
 
   const isHome = !base || base === 'home'
   const isMenu = base === 'menu'
+  const isFlow = base === 'checkin' || (base === 'review' && sub !== 'patterns')
   const isEditorial = ['log', 'journal', 'habits', 'notes', 'settings'].includes(base)
   return (
     <>
@@ -773,8 +844,8 @@ export function App() {
           </ErrorBoundary>
         </main>
       </div>
-      {base !== 'checkin' && !isHome && !isMenu && <Fab />}
-      <FeedbackBubble hidden={base === 'checkin' || isHome || isMenu} />
+      {!isFlow && !isHome && !isMenu && <Fab />}
+      <FeedbackBubble hidden={isFlow || isHome || isMenu} />
       {!isHome && <TabBar base={base} />}
       <Capture />
       <FeelSheet />
@@ -784,6 +855,7 @@ export function App() {
       <ChangelogModal ready={ready} />
       <PullToSync />
       <SyncPanel />
+      <UpdateBanner />
       <Toast />
     </>
   )

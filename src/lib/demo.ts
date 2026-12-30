@@ -194,7 +194,21 @@ export function demoData(): Data {
     if (wd === 3) events.push(ev(d, 19, 'Dinner with Sam', 'Main', 2, true))
   }
   return {
-    profile: { id: 'demo', display_name: 'Jordan', timezone: 'America/Detroit', settings: {} },
+    profile: {
+      id: 'demo',
+      display_name: 'Jordan',
+      timezone: 'America/Detroit',
+      settings: {
+        currentTerm: 'Winter 2027',
+        prefs: {
+          tabs: ['tasks', 'atlas', 'journal'],
+          windows: { morning: '04:30', log: '09:00', night: '20:00' },
+          theme: 'dark',
+          logo: 'classic',
+          pauseMotion: false,
+        },
+      },
+    },
     areas,
     metrics,
     tasks,

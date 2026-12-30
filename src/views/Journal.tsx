@@ -129,7 +129,7 @@ export function JournalEditor({ open, entry, onClose }: { open: boolean; entry: 
     }
   }
   return (
-    <Sheet open={open} onClose={dismiss} wide title={entry ? 'Edit entry' : 'New entry'} threadFlourish>
+    <Sheet open={open} onClose={dismiss} wide title={entry ? 'Edit entry' : 'New entry'}>
       {confirmDiscard && (
         <div class="alert-banner" role="alert" style="flex-direction:column;align-items:stretch;gap:8px;margin-top:0">
           <div class="small w6">You have unsaved edits to this entry.</div>

@@ -191,7 +191,7 @@ export function Degree() {
             <p class="muted small" style="margin-top:2px">
               {total - done} cr left{projectedFinish ? ` · target finish ${projectedFinish}` : ''}
             </p>
-            <div class="sbar" style="margin:10px 0 8px">
+            <div class="sbar stackbar" style="margin:10px 0 8px">
               {[
                 [done, 'var(--mint)'],
                 [inprog, 'var(--sky)'],

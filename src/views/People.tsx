@@ -18,14 +18,14 @@ function BirthdayInput({ value, onChange }: { value: string | null; onChange: (v
     onChange(/^\d{4}$/.test(yy) ? `${yy}-${md}` : md)
   }
   return (
-    <div class="row" style="gap:8px">
-      <select class="input grow" aria-label="Birthday month" value={m} onChange={(e) => put(y, (e.target as HTMLSelectElement).value, d || '1')}>
+    <div class="row" style="gap:8px;flex-wrap:wrap">
+      <select class="input grow" style="min-width:124px" aria-label="Birthday month" value={m} onChange={(e) => put(y, (e.target as HTMLSelectElement).value, d || '1')}>
         <option value="">Month</option>{MONTHS.map((n, i) => <option value={String(i + 1).padStart(2, '0')}>{n}</option>)}
       </select>
-      <select class="input" style="width:84px" aria-label="Birthday day" value={d} onChange={(e) => put(y, m || '01', (e.target as HTMLSelectElement).value)}>
+      <select class="input" style="flex:1 1 80px;min-width:80px" aria-label="Birthday day" value={d} onChange={(e) => put(y, m || '01', (e.target as HTMLSelectElement).value)}>
         <option value="">Day</option>{Array.from({ length: 31 }, (_, i) => String(i + 1).padStart(2, '0')).map((n) => <option value={n}>{Number(n)}</option>)}
       </select>
-      <input class="input" style="width:96px" inputMode="numeric" placeholder="Year" aria-label="Birth year (optional)" value={y} onChange={(e) => put((e.target as HTMLInputElement).value.trim(), m, d)} />
+      <input class="input" style="flex:1 1 92px;min-width:92px" inputMode="numeric" placeholder="Year" aria-label="Birth year (optional)" value={y} onChange={(e) => put((e.target as HTMLInputElement).value.trim(), m, d)} />
       {value && <button class="icon-btn sm" aria-label="Clear birthday" onClick={() => onChange(null)}><Icon name="x" size={14} /></button>}
     </div>
   )

@@ -432,7 +432,7 @@ function AboutYou() {
 function TabPicker() {
   const p = usePrefs()
   const [slot, setSlot] = useState(0)
-  const opts = NAV.filter((n) => !['home', 'today', 'settings', 'help', 'more'].includes(n.r))
+  const opts = NAV.filter((n) => !['home', 'today', 'settings', 'help', 'more', 'menu'].includes(n.r))
   const put = (r: string) => {
     const tabs = [...p.tabs]
     const at = tabs.indexOf(r)
@@ -448,7 +448,7 @@ function TabPicker() {
         <h2>Bottom bar</h2>
       </div>
       <p class="faint small" style="margin-bottom:10px">
-        Tap a spot in the middle, then pick what goes there. Home and Everything stay put.
+        Tap a spot in the middle, then pick what goes there. Home and Menu stay put.
       </p>
       <div class="tabbar-preview pick">
         <span class="fixed">
@@ -466,7 +466,7 @@ function TabPicker() {
         })}
         <span class="fixed">
           <Icon name="grid" size={18} />
-          Everything
+          Menu
         </span>
       </div>
       <div class="chips" style="margin-top:12px">

@@ -762,12 +762,33 @@ export function makeFramePose(
   let cy = H * 0.49
 
   const isCenteredSheet = !!modalEl?.classList?.contains?.('thread-flourish')
+  const liveRect = modalEl?.getBoundingClientRect?.()
+  const useLiveRect =
+    !!liveRect &&
+    liveRect.width > 40 &&
+    liveRect.height > 40 &&
+    liveRect.top >= 0 &&
+    liveRect.left >= 0 &&
+    liveRect.left + liveRect.width <= W + 4
+
   if (modalKey === 'search') {
-    // Fixed stable oval around Search/Command Palette matching full-viewport .cmd-scrim centering.
-    cw = Math.min(W - 64, isMobile ? 330 : 450)
-    ch = isMobile ? 340 : 370
-    cx = W * 0.5
-    cy = H * 0.5
+    if (useLiveRect) {
+      cw = liveRect!.width
+      ch = liveRect!.height
+      cx = liveRect!.left + liveRect!.width * 0.5
+      cy = liveRect!.top + liveRect!.height * 0.5
+    } else {
+      // Stable oval around Search/Command Palette matching full-viewport .cmd-scrim centering.
+      cw = Math.min(W - 44, isMobile ? 346 : 460)
+      ch = isMobile ? 340 : 370
+      cx = W * 0.5
+      cy = H * 0.5
+    }
+  } else if (useLiveRect) {
+    cw = liveRect!.width
+    ch = liveRect!.height
+    cx = liveRect!.left + liveRect!.width * 0.5
+    cy = liveRect!.top + liveRect!.height * 0.5
   } else if (isCenteredSheet && modalEl && modalEl.offsetWidth > 80 && modalEl.offsetHeight > 80) {
     cw = modalEl.offsetWidth
     ch = modalEl.offsetHeight
@@ -776,31 +797,29 @@ export function makeFramePose(
   } else if (modalEl && modalEl.offsetWidth > 80 && modalEl.offsetHeight > 80) {
     cw = modalEl.offsetWidth
     ch = modalEl.offsetHeight
-    const r = modalEl.getBoundingClientRect()
-    if (r.width > 40 && r.height > 40) {
-      cx = r.left + r.width * 0.5
-      cy = r.top + r.height * 0.5
+    if (liveRect && liveRect.width > 40 && liveRect.height > 40) {
+      cx = liveRect.left + liveRect.width * 0.5
+      cy = liveRect.top + liveRect.height * 0.5
     }
-  } else if (modalEl) {
-    const r = modalEl.getBoundingClientRect()
-    if (r.width > 80 && r.height > 80) {
-      cw = r.width
-      ch = r.height
-      cx = r.left + r.width * 0.5
-      cy = r.top + r.height * 0.5
-    }
+  } else if (liveRect && liveRect.width > 80 && liveRect.height > 80) {
+    cw = liveRect.width
+    ch = liveRect.height
+    cx = liveRect.left + liveRect.width * 0.5
+    cy = liveRect.top + liveRect.height * 0.5
   }
 
   const maxRx = Math.max(120, Math.min(cx - edge, W - edge - cx))
   const maxRy = Math.max(110, Math.min(cy - edge, H - edge - cy))
+  const padX = isMobile ? 16 : 28
+  const padY = isMobile ? 18 : 28
   const rx =
     modalKey === 'search'
-      ? Math.min(maxRx, Math.max(isMobile ? 164 : 210, cw * 0.67 + 44))
-      : Math.min(maxRx, Math.max(isMobile ? 156 : 192, cw * 0.63 + 38))
+      ? Math.min(maxRx, Math.max(isMobile ? 164 : 220, cw * 0.5 + padX))
+      : Math.min(maxRx, Math.max(isMobile ? 156 : 204, cw * 0.5 + padX))
   const ry =
     modalKey === 'search'
-      ? Math.min(maxRy, Math.max(isMobile ? 158 : 186, ch * 0.66 + 44))
-      : Math.min(maxRy, Math.max(isMobile ? 150 : 168, ch * 0.64 + 38))
+      ? Math.min(maxRy, Math.max(isMobile ? 158 : 196, ch * 0.5 + padY))
+      : Math.min(maxRy, Math.max(isMobile ? 150 : 176, ch * 0.5 + padY))
 
   // Open artful oval spanning ~338° (1.88 * PI) leaving a ~22° natural breathing gap centered near top.
   const startAng = -0.45 * Math.PI

@@ -1,4 +1,4 @@
-import { applyUpdateSoon } from './update'
+import { notifyUpdateAvailable } from './update'
 import { bootstrap } from './db'
 import { flushQueue } from './queue'
 import { loadRows, peekRows, reloadAll } from './rows'
@@ -29,7 +29,7 @@ function put(key: string, state: SyncState, detail: string) {
   setState({ sync: items })
 }
 
-/** Ask GitHub Pages for a newer version of the app. If there is one, the app reloads itself into it. */
+/** Ask GitHub Pages for a newer version of the app. If available, the UI prompts before reloading. */
 export async function checkAppUpdate(): Promise<'new' | 'latest' | 'none'> {
   if (!('serviceWorker' in navigator)) return 'none'
   const reg = await navigator.serviceWorker.getRegistration()
@@ -144,8 +144,8 @@ export function syncAll(quiet = false) {
       const appCheck = step('app', async () => {
         const u = await checkAppUpdate()
         if (u === 'new') {
-          setTimeout(applyUpdateSoon, 2500)
-          return ['ok', 'New version found. Reloading…']
+          notifyUpdateAvailable()
+          return ['warn', 'New version ready — tap Update to refresh']
         }
         return ['ok', 'Latest version']
       })

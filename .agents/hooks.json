@@ -1,0 +1,25 @@
+{
+  "ariadne-safety-gate": {
+    "PreToolUse": [
+      {
+        "matcher": "run_command",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python3 ./hooks/ariadne_hooks.py pre-tool-use",
+            "timeout": 5
+          }
+        ]
+      }
+    ]
+  },
+  "ariadne-mobile-qa-reminder": {
+    "Stop": [
+      {
+        "type": "command",
+        "command": "python3 ./hooks/ariadne_hooks.py stop",
+        "timeout": 5
+      }
+    ]
+  }
+}

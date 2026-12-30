@@ -1,4 +1,4 @@
-# Writing to Ariadne's Data: Rules for AI Assistants (v5.0)
+# Writing to Ariadne's Data: Rules for AI Assistants (v5.6)
 
 Ariadne (`nickwpalmer/Ariadne`) is a personal life & archive app. Its code lives in this public repository; its **data lives in Google Workspace** (`My Drive / Ariadne/` + `Ariadne DB` Google Sheet + Google Calendar + Google Tasks) and never in this repo.
 
@@ -25,21 +25,22 @@ Ariadne (`nickwpalmer/Ariadne`) is a personal life & archive app. Its code lives
 - `System & Admin/` — Audit logs, automation scripts, `Backups/` (additive `ariadne-db-snapshot-YYYY-MM-DD_HHmmss.json` files created by `backupAriadneDbSnapshot()`), and the single auto-generated `System Index.md` (updated automatically whenever Ariadne creates, uploads, or moves files).
 - Root files: `Ariadne DB` (Google Sheet) and `Ariadne System Overview` (Google Doc).
 
-## Google Sheets Tabs (`Ariadne DB` — v5.0 Reconciled Schema)
+## Google Sheets Tabs (`Ariadne DB` — v5.6 Reconciled Schema, 26 Tabs)
 
 | Tab | Key Headers / Purpose | Notes |
 |---|---|---|
 | `Config` | `id`, `display_name`, `timezone`, `settings` | Single row (client fallback `id: 'default'`); `settings` JSON merges safely |
 | `Areas` | `id`, `key`, `name`, `color`, `icon`, `sort`, `archived` | Life areas (`education`, `mental`, `health`, `work`, `relationships`, `growth`, `home`) |
-| `Metrics` | `id`, `area_id`, `key`, `name`, `kind`, `unit`, `role`, `target`, `target_period`, `higher_is_better`, `icon`, `sort`, `active`, `show_today` | Trackers & habits (`mood`, `anxiety`, `energy`, `focus`, `sleep_hours`, etc.) |
+| `Metrics` | `id`, `area_id`, `key`, `name`, `kind`, `unit`, `role`, `target`, `target_period`, `higher_is_better`, `icon`, `sort`, `active`, `show_today` | Trackers & metrics (`mood`, `anxiety`, `energy`, `focus`, `sleep_hours`, etc.) |
 | `Tasks` | `id`, `area_id`, `goal_id`, `parent_id`, `title`, `notes`, `status`, `priority`, `due_date`, `due_time`, `scheduled_for`, `recurrence`, `tags`, `source`, `estimate_min`, `external_id`, `completed_at`, `created_at`, `updated_at` | Synced two-way with Google Tasks (`Ariadne` list) |
 | `Logs` | `id`, `metric_id`, `value_num`, `value_text`, `occurred_at`, `note`, `source`, `external_id` | `source='daily'` at local noon, `'app'` timed, `'ring'` / `'fixed'` |
 | `Checkins` | `id`, `kind`, `day`, `mood`, `energy`, `stress`, `focus`, `sleep_quality`, `intention`, `top_three`, `gratitude`, `win`, `lesson`, `reflection`, `data`, `created_at`, `updated_at` | Upserted by `(kind, day)` (`morning`, `night`, `weekly`) |
 | `Goals` | `id`, `area_id`, `title`, `why`, `status`, `target_date`, `suggested`, `next_step`, `progress`, `sort`, `horizon`, `created_at`, `updated_at` | Linked tasks via `tasks.goal_id` |
 | `Journal` | `id`, `area_id`, `title`, `body`, `mood`, `tags`, `author`, `occurred_at`, `created_at`, `updated_at` | Schema `author`: `'nick'` or `'gemini'`; mirrors to `<YYYY> Journal` |
 | `Notes` | `id`, `area_id`, `title`, `body`, `pinned`, `tags`, `created_at`, `updated_at` | Quick reference notes, ideas, cited `knowledge` notes |
-| `Records` | `id`, `asset_id`, `name`, `category`, `issuer`, `details`, `location`, `link`, `login_hint`, `expires_on`, `renews`, `pinned`, `notes` | Link directly to real files/folders in `Ariadne / Records/` |
-| `Assets` / `Asset_Logs` | `Assets`: `id`, `name`, `kind`, `tag`, `details`, `inventory_list`, `notes`, `sort`, `meta` · `Asset_Logs`: `id`, `asset_id`, `done_on`, `what`, `miles`, `cost`, `where_done`, `notes` | Linked by `asset_id` and `tasks.tags` |
+| `Records` | `id`, `asset_id`, `name`, `category`, `issuer`, `details`, `location`, `link`, `login_hint`, `expires_on`, `renews`, `pinned`, `notes`, `auto_renew`, `upcoming_policy`, `copy_link` | Link directly to real files/folders in `Ariadne / Records/` |
+| `Assets` | `id`, `name`, `kind`, `tag`, `details`, `inventory_list`, `notes`, `sort`, `meta` | Linked by `asset_id` and `tasks.tags` |
+| `Asset_Logs` | `id`, `asset_id`, `done_on`, `what`, `miles`, `cost`, `where_done`, `notes` | Service & maintenance timeline linked to `Assets` |
 | `Books` | `id`, `title`, `author`, `status`, `rating`, `pages`, `current_page`, `cover_url`, `isbn`, `started_on`, `finished_on`, `notes`, `sort`, `created_at`, `updated_at` | Reading list (`reading`, `to_read`, `paused`, `done`) |
 | `People` | `id`, `name`, `relation`, `birthday`, `contact_every_days`, `last_contact`, `notes`, `phone`, `email`, `org`, `created_at`, `updated_at` | Birthdays stored as `YYYY-MM-DD` or `MM-DD` |
 | `Inventories` | `id`, `list`, `name`, `qty`, `category`, `location`, `value`, `acquired_on`, `notes`, `created_at`, `updated_at` | Categorized item lists |
@@ -52,6 +53,20 @@ Ariadne (`nickwpalmer/Ariadne`) is a personal life & archive app. Its code lives
 | `Ring_Days` | `id`, `day`, `source`, `vals`, `fetched_at` | Normalized Ultrahuman Ring daily snapshots |
 | `Feedback` | `id`, `status`, `kind`, `route`, `context`, `message`, `resolution`, `created_at`, `updated_at` | In-app bug/feature feedback queue |
 | `File_Redundancies` | `id`, `logged_at`, `source_location`, `source_name`, `source_url`, `copy_location`, `copy_name`, `copy_url`, `category`, `status`, `notes` | Manual-review log (protected from unforced delete) |
+| `Habits` | `id`, `name`, `mode`, `area_id`, `cadence`, `target_per_week`, `days_of_week`, `tiny_version`, `milestones`, `status`, `sort`, `notes`, `created_at`, `updated_at` | Build/break habits (`days_of_week` and `milestones` JSON) |
+| `Habit_Logs` | `id`, `habit_id`, `day`, `status`, `value`, `trigger_tag`, `note`, `occurred_at`, `created_at` | Daily habit completions, slips, and trigger tags |
+
+## Frontend, iPhone, PWA & Release Rules
+
+1. **No iOS Safari auto-zoom:** Text-entry `<input>`, `<textarea>`, and `<select>` elements MUST keep `font-size >= 16px` on mobile (CSS and inline styles).
+2. **Coarse-pointer touch targets:** Primary controls, header icon buttons, and interactive rows MUST stay `>= 44×44px` on `@media (pointer: coarse)`. Later `@media` blocks (e.g., `max-width: 390px` or `max-height: 540px`) must never shrink them below `44px`.
+3. **Focus & keyboard safety:** Hidden/proxy elements (such as haptics `<input type="checkbox" switch>`) MUST never hold focus or trip `html.kb-open` / `body:has(input:focus)` chrome hiding. Mark proxy elements with `data-haptic-proxy="true"` and `aria-hidden="true"`, and restrict `kb-open` detection to visible text-entry inputs.
+4. **Viewport & iOS keyboard layout:** Use `dvh` instead of raw `vh` for app viewport sizing. Track `window.visualViewport` (`--vv-h`, `--vv-top`) for keyboard-safe overlays and modals — iOS Safari ignores `interactive-widget=resizes-content`.
+5. **PWA updates & lazy-chunk recovery:** Keep `vite-plugin-pwa` `registerType` consistent with Workbox `skipWaiting`/`clientsClaim` (`registerType: 'prompt'` with `skipWaiting: false`, `clientsClaim: false`). Never force-reload mid-session; retain `vite:preloadError` stale-chunk recovery with a single-shot `sessionStorage` guard.
+6. **Mobile compositing budget:** Keep `backdrop-filter` bounded over the animated fixed Canvas 2D on `<700px` viewports so iOS WebKit scrolling stays responsive.
+7. **Complete `?demo` boot:** Register all `RowTable` demo generators centrally at `?demo` boot (`src/lib/demo-rows.ts`) with synthetic, PII-free data so Home and Search work cold without loading lazy view chunks.
+8. **Mandatory WebKit mobile QA:** Every UI, CSS, Thread, or route change MUST pass real WebKit mobile E2E (`python3 tests/e2e/mobile_e2e.py --dist dist --browser webkit`) plus screenshot inspection across `320–430px` portrait, landscape, and keyboard-open heights before shipping. Use the `mobile-qa` and `ariadne-release` skills in `.agents/skills/`.
+9. **Canonical repo & PR workflow:** `nickwpalmer/Ariadne` is the canonical repository — avoid parallel edits in duplicate local checkouts. Prefer PRs to `main` with green CI (`.github/workflows/ci.yml` runs on both `pull_request` and `push`, and `deploy.yml` gates Pages deploys on `tsc --noEmit`, `npm test`, and `npm run build`).
 
 ## Notes and Citations
 

@@ -85,14 +85,28 @@ test('guardrail: gas/Code.js avoids appendRow() and Drive delete/trash calls', (
   assert.equal(driveDeleteRe.test(code), false, 'gas/Code.js must never auto-delete or trash Drive files')
 })
 
-test('guardrail: no hardcoded email or coordinate literals in bedside.html / gas/Code.js', () => {
-  const emailRe = /[A-Za-z0-9._%+-]+@(?:gmail\.com|wayne\.edu)/i
+test('guardrail: no hardcoded personal/non-placeholder email or coordinate literals in repo', () => {
+  const emailRe = /[A-Za-z0-9._%+-]+@([A-Za-z0-9.-]+\.[A-Za-z]{2,})/gi
+  const allowedDomains = new Set(['example.com', 'example.org', 'example.edu', 'university.edu', 'placeholder.local'])
   const coordRe = /\b42\.\d{2,}\b|\b-83\.\d{2,}\b/
-  for (const rel of ['public/bedside.html', 'gas/Code.js']) {
-    const text = fs.readFileSync(path.join(REPO_ROOT, rel), 'utf8')
-    assert.equal(emailRe.test(text), false, `${rel} must not hardcode personal/school email`)
-    assert.equal(coordRe.test(text), false, `${rel} must not hardcode GPS coordinates`)
+  const files = [
+    ...['src', 'public', 'gas', 'tests'].flatMap((d) =>
+      walkFiles(path.join(REPO_ROOT, d), ['.ts', '.tsx', '.js', '.mjs', '.html', '.py']),
+    ),
+  ]
+  const hits = []
+  for (const f of files) {
+    const rel = path.relative(REPO_ROOT, f)
+    const text = fs.readFileSync(f, 'utf8')
+    for (const m of text.matchAll(emailRe)) {
+      const dom = m[1].toLowerCase()
+      if (dom === 'gmail.com' || (dom.endsWith('.edu') && !allowedDomains.has(dom))) {
+        hits.push(`${rel}: disallowed email domain ${dom}`)
+      }
+    }
+    if (coordRe.test(text)) hits.push(`${rel}: hardcoded coordinate literal`)
   }
+  assert.deepEqual(hits, [], `privacy guardrail violations:\n${hits.join('\n')}`)
 })
 
 test('guardrail: public/bedside.html inline script parses cleanly', () => {
@@ -163,3 +177,82 @@ test('guardrail: no "Play with Thread" chip copy in src/', () => {
   assert.deepEqual(hits, [], `must not include "Play with Thread" chip in: ${hits.join(', ')}`)
 })
 
+test('guardrail: PWA update strategy is consistent and app.tsx installs vite:preloadError recovery', () => {
+  const viteCfg = fs.readFileSync(path.join(REPO_ROOT, 'vite.config.ts'), 'utf8')
+  assert.match(viteCfg, /registerType:\s*'prompt'/)
+  assert.match(viteCfg, /skipWaiting:\s*false/)
+  assert.match(viteCfg, /clientsClaim:\s*false/)
+  const appTsx = fs.readFileSync(path.join(REPO_ROOT, 'src', 'app.tsx'), 'utf8')
+  assert.match(appTsx, /vite:preloadError/)
+})
+
+test('guardrail: haptics proxy is marked and kb-open gates on isKeyboardTextElement', () => {
+  const haptics = fs.readFileSync(path.join(REPO_ROOT, 'src', 'lib', 'haptics.ts'), 'utf8')
+  assert.match(haptics, /hapticProxy\s*=\s*'true'/)
+  const appTsx = fs.readFileSync(path.join(REPO_ROOT, 'src', 'app.tsx'), 'utf8')
+  assert.match(appTsx, /isKeyboardTextElement\s*\(/)
+})
+
+test('guardrail: nav.ts uses canonical menu route with no more fallback', () => {
+  const nav = fs.readFileSync(path.join(REPO_ROOT, 'src', 'lib', 'nav.ts'), 'utf8')
+  assert.match(nav, /'menu'/)
+  assert.equal(/'#\/more'|'more'/.test(nav), false, 'src/lib/nav.ts must use menu instead of more')
+})
+
+test('guardrail: demo-rows.ts registers every RowTable declared in src/lib/rows.ts', () => {
+  const rowsTs = fs.readFileSync(path.join(REPO_ROOT, 'src', 'lib', 'rows.ts'), 'utf8')
+  const demoRows = fs.readFileSync(path.join(REPO_ROOT, 'src', 'lib', 'demo-rows.ts'), 'utf8')
+  const block = rowsTs.match(/export type RowTable\s*=([\s\S]*?)\n\n/)
+  assert.ok(block, 'RowTable union not found in src/lib/rows.ts')
+  const expected = [...block[1].matchAll(/'([a-z_]+)'/g)].map((m) => m[1])
+  const actual = new Set([...demoRows.matchAll(/registerDemo\('([a-z_]+)'/g)].map((m) => m[1]))
+  const missing = expected.filter((k) => !actual.has(k))
+  assert.deepEqual(missing, [], `missing demo-rows.ts registrations: ${missing.join(', ')}`)
+})
+
+test('guardrail: exact 26-tab schema parity between gas/Code.js and AGENTS.md', () => {
+  const gasCode = fs.readFileSync(path.join(REPO_ROOT, 'gas', 'Code.js'), 'utf8')
+  const hdrBlock = gasCode.match(/const DEFAULT_SHEET_HEADERS = \{([\s\S]*?)\n\};/)
+  assert.ok(hdrBlock, 'DEFAULT_SHEET_HEADERS not found in gas/Code.js')
+  const expected = JSON.parse(JSON.stringify(vm.runInNewContext(`({${hdrBlock[1]}})`)))
+  const agents = fs.readFileSync(path.join(REPO_ROOT, 'AGENTS.md'), 'utf8')
+  const actual = {}
+  for (const line of agents.split('\n')) {
+    const m = line.match(/^\|\s*`([^`]+)`\s*\|\s*([^|]+)\|/)
+    if (m && m[1] !== 'Tab') actual[m[1]] = [...m[2].matchAll(/`([^`]+)`/g)].map((x) => x[1])
+  }
+  assert.deepEqual(Object.keys(actual).sort(), Object.keys(expected).sort())
+  for (const tab of Object.keys(expected)) {
+    assert.deepEqual(actual[tab], expected[tab], `header mismatch on tab ${tab}`)
+  }
+})
+
+test('guardrail: version parity across package.json, changelog.ts, DESIGN.md, AGENTS.md, and README.md', async () => {
+  const pkg = JSON.parse(fs.readFileSync(path.join(REPO_ROOT, 'package.json'), 'utf8'))
+  const majorMinor = pkg.version.split('.').slice(0, 2).join('.')
+  const cl = await loadTs('src/lib/changelog.ts')
+  assert.equal(cl.APP_VERSION, `v${pkg.version}`)
+  const design = fs.readFileSync(path.join(REPO_ROOT, 'DESIGN.md'), 'utf8')
+  assert.match(design, new RegExp(`^version:\\s*${majorMinor.replace('.', '\\.')}\\b`, 'm'))
+  const agents = fs.readFileSync(path.join(REPO_ROOT, 'AGENTS.md'), 'utf8')
+  assert.match(agents, new RegExp(`\\(v${majorMinor.replace('.', '\\.')}\\)`))
+  const readme = fs.readFileSync(path.join(REPO_ROOT, 'README.md'), 'utf8')
+  assert.match(readme, new RegExp(`v${majorMinor.replace('.', '\\.')}\\b`))
+})
+
+test('guardrail: no inline font-size < 16px on input/textarea/select elements in src/views/', () => {
+  const files = walkFiles(path.join(REPO_ROOT, 'src', 'views'), ['.tsx'])
+  const hits = []
+  const tagRe = /<(input|textarea|select)\b[^>]*style\s*=\s*(?:"([^"]*)"|'([^']*)')/gi
+  for (const f of files) {
+    const text = fs.readFileSync(f, 'utf8')
+    for (const m of text.matchAll(tagRe)) {
+      const style = m[2] || m[3] || ''
+      const fsMatch = style.match(/font-size\s*:\s*([0-9]+(?:\.[0-9]+)?)px/i)
+      if (fsMatch && Number(fsMatch[1]) < 16) {
+        hits.push(`${path.relative(REPO_ROOT, f)}: <${m[1]}> font-size:${fsMatch[1]}px`)
+      }
+    }
+  }
+  assert.deepEqual(hits, [], `sub-16px inline form controls trigger iOS auto-zoom:\n${hits.join('\n')}`)
+})
