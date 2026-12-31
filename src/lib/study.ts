@@ -15,11 +15,20 @@ export function isStudyQuestion(q: string): boolean {
   return /\bwhat\b.*\b(start|study|work on|tackle|do)\b.*\bwhy\b|\b(before|until) (my )?(next )?(class|lecture|lab)\b.*\b(start|study|work|do)\b|\b(start|study|work|do)\b.*\b(before|until) (my )?(next )?(class|lecture|lab)\b|\bwhat should i (start|study)\b/i.test(q)
 }
 
+/** The time the question says it has, in minutes; 0 when it says none. */
+function askedMinutes(q: string): number {
+  if (/\bhalf an hour\b/i.test(q)) return 30
+  const hours = q.match(/(\d+(?:\.\d+)?)\s*(?:hours?\b|hrs?\b|h\b)/i)?.[1] ?? (/\ban hour\b/i.test(q) ? '1' : '0')
+  const minutes = q.match(/(\d+)\s*(?:min|m\b)/i)?.[1] ?? '0'
+  return Math.round(Number(hours) * 60) + Number(minutes)
+}
+
 /** Whole minutes from now until a meeting that starts later today, else null. */
 function minutesUntil(meeting: Meeting | undefined, now: Date): number | null {
   if (!meeting || meeting.ongoing || meeting.day !== dayKey(now)) return null
   const at = (t: string) => Number(t.slice(0, 2)) * 60 + Number(t.slice(3))
-  return Math.max(0, at(meeting.start) - at(detroitHHMM(now)))
+  // Never 0, which the caller reads as "no limit".
+  return Math.max(1, at(meeting.start) - at(detroitHHMM(now)))
 }
 
 function dueReason(item: WorkItem): string {
@@ -34,7 +43,7 @@ export function studyAdvice(
   input: { work: WorkItem[]; complete: boolean; tasks: Task[]; goals: Goal[]; meeting?: Meeting; now?: Date },
 ) {
   const now = input.now ?? new Date()
-  const asked = Number(q.match(/(\d+)\s*(?:min|m\b)/i)?.[1] ?? 0)
+  const asked = askedMinutes(q)
   const gap = minutesUntil(input.meeting, now)
   const minutes = gap != null && (!asked || gap < asked) ? gap : asked
   const lines: string[] = []

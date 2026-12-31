@@ -93,3 +93,20 @@ test('missing credentials stay offline and a provider timeout surfaces as an err
     /timed out/,
   )
 })
+
+test('time given in hours is honoured, and a class starting this minute leaves no room', () => {
+  const work = [item('Long report', { task: { id: 'l', status: 'open', estimate_min: 90 } })]
+  const hour = studyAdvice('I have an hour before class. What should I start?', { work, complete: true, tasks: [], goals: [], now: NOW })
+  assert.equal(hour.label, 'Start this · 60 min')
+  assert.doesNotMatch(hour.lines.join(' '), /Long report/)
+  const two = studyAdvice('What should I study for 2 hours?', { work, complete: true, tasks: [], goals: [], now: NOW })
+  assert.match(two.lines[0], /Long report/)
+  assert.equal(advise(work, { meeting: meeting({ start: '12:00' }) }).label, 'Start this · 1 min')
+})
+
+test('the server treats the same questions as study questions', () => {
+  for (const q of [Q, 'What should I tackle and why?', 'What can I work on before lab?']) {
+    assert.ok(isStudyQuestion(q), q)
+    assert.ok(relevant(q, data, NOW).some((r) => r.title === 'Problem set 4'), q)
+  }
+})

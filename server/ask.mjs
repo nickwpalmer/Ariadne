@@ -8,7 +8,8 @@ const fields = {
   events: ['title', 'starts_at', 'ends_at'],
   records: ['name', 'expires_on'],
 }
-const STUDY = /\b(before|until) (my )?(next )?(class|lecture|lab)\b|\bwhat (should|can) i (start|study|work on)\b/i
+// Same questions as isStudyQuestion in src/lib/study.ts; a test keeps them in step.
+const STUDY = /\bwhat\b.*\b(start|study|work on|tackle|do)\b.*\bwhy\b|\b(before|until) (my )?(next )?(class|lecture|lab)\b.*\b(start|study|work|do)\b|\b(start|study|work|do)\b.*\b(before|until) (my )?(next )?(class|lecture|lab)\b|\bwhat should i (start|study)\b/i
 const detroitDay = (d) => d.toLocaleDateString('en-CA', { timeZone: 'America/Detroit' })
 const pickFields = (kind, item) => {
   const row = { kind }
