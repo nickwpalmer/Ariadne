@@ -1,5 +1,9 @@
 # Writing to Ariadne's Data: Rules for AI Assistants (v5.7)
 
+## Shared work
+
+Read the pinned [Ariadne work queue](https://github.com/nickwpalmer/Ariadne/issues/13) at session start for current priorities, decisions and handoffs. For queue work, check issue comments and open PRs, claim one available task, then refresh to verify ownership. Follow the issue's scope and acceptance check. Use a separate branch per task. Post changes, checks, outstanding questions and a resumable checkpoint on that issue before ending the session. If GitHub is read-only, return findings with the issue number. Direct owner requests take precedence.
+
 Ariadne (`nickwpalmer/Ariadne`) is a personal life & archive app. Its code lives in this public repository; its **data lives in Google Workspace** (`My Drive / Ariadne/` + `Ariadne DB` Google Sheet + Google Calendar + Google Tasks) and never in this repo.
 
 ## Ground Rules
