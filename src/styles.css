@@ -374,6 +374,7 @@ p { margin: 0; }
 .page-title { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 10px; margin: 4px 2px 16px; }
 .page-title > .row { flex-wrap: wrap; max-width: 100%; }
 .page-title h1 { font-size: 27px; line-height: 1.15; overflow-wrap: anywhere; font-weight: 600; }
+.room-gesture { width: 48px; height: 44px; flex: none; }
 .title-ico {
   width: 40px;
   height: 40px;
@@ -2801,7 +2802,7 @@ body.playground-open .nav {
   opacity: 0.82;
   white-space: nowrap;
 }
-@media (min-width: 700px) and (min-height: 500px), (max-height: 540px) {
+@media (min-width: 700px) and (min-height: 500px), (max-height: 680px) {
   .home-a-cue { display: none; }
 }
 
@@ -4693,10 +4694,14 @@ body.kb-open .start-dock{margin-bottom:0}
 .guide-row button:last-child:not(.grow){padding-inline:2px}
 .guide-check:before{content:'';border:1.5px solid var(--gold);border-radius:50%;width:19px;height:19px}
 @media(max-width:600px){.flow-step{animation:none}.plan-grid{margin-top:32px}}
-.home-v52-stage:before{
- content:"";position:absolute;inset:4% 0;pointer-events:none;
- background:repeating-radial-gradient(circle at center,transparent 0 15px,var(--line) 16px 17px);
- mask-image:radial-gradient(closest-side,transparent 32%,#000 67%,transparent 100%);
- opacity:.53
-}
+
+.home-maze{position:absolute;inset:0;width:100%;height:100%;pointer-events:none;color:var(--gold-text);opacity:.23}
+.room-index {display:grid;gap:12px;min-width:0}
+.room-index [hidden]{display:none}
+.room-switch,.room-tools{display:flex;gap:4px}
+.room-switch{border-bottom:1px solid var(--line)}
+.room-switch button{flex:1;min-height:44px;background:none;border:0;color:var(--muted);font-weight:600;font-size:14px;padding:0 3px;border-bottom:2px solid transparent}
+.room-switch button[aria-pressed=true]{color:var(--gold-text);border-color:var(--gold)}
+.room-tools a{flex:1;justify-content:center;background:none;border:0;color:var(--muted);padding:0 4px}
+.room-index .qh-room .mvi-ico{display:flex;width:auto;height:auto}
 .entry-field button{display:grid;place-items:center}

@@ -46,7 +46,7 @@ export function ThreadCanvas() {
       const s = getThreadSnapshot()
       if (s.playground || s.modal || s.menuEngaged) return
       const role = s.base.role
-      if (role !== 'header' && role !== 'horizon' && role !== 'tasks' && role !== 'atlas') return
+      if (role !== 'ambient' && role !== 'header' && role !== 'horizon' && role !== 'tasks' && role !== 'atlas') return
       if (scrollRaf != null) return
       scrollRaf = requestAnimationFrame(() => {
         scrollRaf = null

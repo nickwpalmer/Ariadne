@@ -1,3 +1,4 @@
+import { NAV } from '../app'
 import { createPortal } from 'preact/compat'
 import { useEffect, useId, useMemo, useRef, useState } from 'preact/hooks'
 import { useStore, setState, toast } from '../lib/store'
@@ -91,20 +92,12 @@ function CommandPaletteInner({ onClose, onOpenTask }: { onClose: () => void; onO
     const match = (hay: string) => !query || query.split(/\s+/).every((tok) => hay.includes(tok))
 
     const nav: CmdItem[] = [
-      { id: 'n-home', group: 'Navigate', title: 'Home', sub: 'Dashboard, Quick Hub, commute & readiness', icon: 'ariadneA', color: 'var(--gold-text)', go: () => (location.hash = '#/home') },
-      { id: 'n-tasks', group: 'Navigate', title: 'Tasks', sub: 'Lists, Inbox & Waiting', icon: 'tasks', color: 'var(--gold-text)', go: () => (location.hash = '#/tasks') },
-      { id: 'n-cal', group: 'Navigate', title: 'Calendar', sub: 'Timeline, events & study suggestions', icon: 'cal', color: 'var(--sky)', go: () => (location.hash = '#/calendar') },
-      { id: 'n-school', group: 'Navigate', title: 'Education', sub: 'Courses, degree plan, aid', icon: 'school', color: 'var(--lilac)', go: () => (location.hash = '#/school') },
-      { id: 'n-habits', group: 'Navigate', title: 'Habits', sub: 'Daily streaks & check-offs', icon: 'flame', color: 'var(--gold-text)', go: () => (location.hash = '#/habits') },
-      { id: 'n-health', group: 'Navigate', title: 'Health & Ring', sub: 'Sleep, recovery & vitals', icon: 'heart', color: 'var(--mint)', go: () => (location.hash = '#/health') },
+      ...NAV.map(({r, label, sub, icon, c}): CmdItem => ({
+        id: 'n-' + r, group: 'Navigate', title: label,
+        sub: r === 'home' ? 'Capture, ask or search' : sub,
+        icon, color: c, go: () => (location.hash = '#/' + r),
+      })),
       { id: 'n-mind', group: 'Navigate', title: 'Mind & Breathing', sub: 'Mood, stress patterns & guided breath', icon: 'brain', color: 'var(--pink)', go: () => (location.hash = '#/health/mind') },
-      { id: 'n-goals', group: 'Navigate', title: 'Goals', sub: 'Targets & milestones', icon: 'target', color: 'var(--gold-text)', go: () => (location.hash = '#/goals') },
-      { id: 'n-review', group: 'Navigate', title: 'Weekly Review', sub: 'Weekly check-in & patterns', icon: 'layers', color: 'var(--gold-text)', go: () => (location.hash = '#/review') },
-      { id: 'n-notes', group: 'Navigate', title: 'Notes', sub: 'Quick lists, cited facts & wiki-links', icon: 'note', color: 'var(--teal)', go: () => (location.hash = '#/notes') },
-      { id: 'n-journal', group: 'Navigate', title: 'Journal', sub: 'Entries & reflections', icon: 'book', color: 'var(--mint)', go: () => (location.hash = '#/journal') },
-      { id: 'n-records', group: 'Navigate', title: 'Documents & Records', sub: 'Insurance, IDs & permits', icon: 'layers', color: 'var(--peach)', go: () => (location.hash = '#/records') },
-      { id: 'n-atlas', group: 'Navigate', title: 'Atlas', sub: 'Archive & Inbox', icon: 'folder', color: 'var(--gold-text)', go: () => (location.hash = '#/atlas') },
-      { id: 'n-settings', group: 'Navigate', title: 'Settings', sub: 'Commute addresses, Echo, theme & sync', icon: 'gear', color: 'var(--muted)', go: () => (location.hash = '#/settings') },
     ]
 
     const actions: CmdItem[] = [
@@ -228,7 +221,8 @@ function CommandPaletteInner({ onClose, onOpenTask }: { onClose: () => void; onO
       ...(records||[]).map(r=>({id:'record-'+r.id,group:'Records' as const,title:r.name,sub:r.category,icon:'layers',go:()=>location.hash='#/records'})),
       ...events.filter(e=>Date.parse(e.ends_at||e.starts_at)>Date.now()).map(e=>({id:'event-'+e.id+e.starts_at,group:'Schedule' as const,title:e.title,sub:fmtShort(dayKey(new Date(e.starts_at))),icon:'cal',go:()=>location.hash='#/calendar'}))
     ]
-    const all = query ? [...taskItems, ...courseItems, ...context, ...noteItems, ...pplItems, ...actions, ...nav] : [...actions, ...courseItems.slice(0, 4), ...nav.slice(0, 6)]
+    const exact = nav.filter(item => item.title.toLowerCase() === query)
+    const all = query ? [...exact, ...taskItems, ...courseItems, ...context, ...noteItems, ...pplItems, ...actions, ...nav.filter(item => !exact.includes(item))] : [...actions, ...courseItems.slice(0, 4), ...nav.slice(0, 6)]
     return all
       .filter((x) => match(`${x.title} ${x.sub ?? ''} ${x.group}`.toLowerCase()))
       .slice(0, 16)

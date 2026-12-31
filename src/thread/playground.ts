@@ -1,5 +1,4 @@
 import {
-  PLAYGROUND_FLOURISH_PROFILE,
   PLAYGROUND_HEAD_PROFILE,
   PLAYGROUND_TAIL_PROFILE,
   stepSecondOrder2D,
@@ -36,6 +35,8 @@ export type PlaygroundWorld = {
   pinwheel: { x: number; y: number; ang: number; vel: number }
   blinkTimer: number
   blinkVal: number
+  entryLinks: number[]
+  entryTime: number
   idleSec: number
   flourishBlend: number
   flourishCurveIdx: number
@@ -63,6 +64,8 @@ export function createPlaygroundWorld(): PlaygroundWorld {
     pinwheel: { x: 0, y: 0, ang: 0, vel: 1.2 },
     blinkTimer: 2.4,
     blinkVal: 0,
+    entryLinks: [],
+    entryTime: 0,
     idleSec: 0,
     flourishBlend: 0,
     flourishCurveIdx: 0,
@@ -184,6 +187,13 @@ export function initPlaygroundChain(pg: PlaygroundWorld, W: number, H: number, s
     }))
   }
   pg.nodes = seed.map((p) => ({ x: p.x, y: p.y, vx: 0, vy: 0, prevTx: p.x, prevTy: p.y }))
+  // The Home crest has much more arc length than the yard chain. Unfold
+  // each link gradually, including the shorter links at the tight folds.
+  pg.entryTime = 0
+  pg.entryLinks = seedPts ? seed.map((p, i) => {
+    const prev = seed[i - 1]
+    return prev ? Math.hypot(p.x - prev.x, p.y - prev.y) : spacing
+  }) : []
   pg.idleSec = 0
   pg.flourishBlend = 0
   pg.flourishCurveTimer = 0
@@ -273,6 +283,7 @@ export function solveChainConstraints(
   H: number,
   skyH: number,
   radius = TUBE_COLLISION_PAD,
+  lengths?: number[],
 ): void {
   const n = nodes.length
   if (!n) return
@@ -297,7 +308,7 @@ export function solveChainConstraints(
       const dx = cur.x - prev.x
       const dy = cur.y - prev.y
       const dist = Math.hypot(dx, dy) || 0.001
-      const diff = dist - spacing
+      const diff = dist - (lengths?.[i] ?? spacing)
       if (Math.abs(diff) > 0.001) {
         const nx = dx / dist
         const ny = dy / dist
@@ -375,6 +386,7 @@ export function stepPlaygroundWorld(
       })
     }
     if (da.timer <= 0) {
+      pg.entryLinks = []
       pg.applesEaten = 0
       pg.rainbowMode = false
       pg.nodes = Array.from({ length: pg.baseNodes }, (_, i) => {
@@ -383,7 +395,7 @@ export function stepPlaygroundWorld(
         return {
           x: nx,
           y: ny,
-          vx: i === 0 ? -520 : 0,
+          vx: i === 0 ? -280 : 0,
           vy: i === 0 ? -140 : 0,
           prevTx: nx,
           prevTy: ny,
@@ -409,22 +421,31 @@ export function stepPlaygroundWorld(
 
   const safeDt = Math.max(0.001, Math.min(0.05, dt))
 
+  let lengths: number[] | undefined
+  if (pg.entryLinks.length) {
+    pg.entryTime += safeDt
+    const t = Math.min(1, pg.entryTime / 1.25)
+    lengths = pg.entryLinks.map(length => lerp(length, spacing, t * t * (3 - 2 * t)))
+    if (t === 1) pg.entryLinks = []
+  }
+
   // Continuously flowing, obstacle-aware 5-second idle flourish
+  const wasIdle = pg.idleSec >= 5
   if (pointer.active) pg.idleSec = Math.max(0, clock - pointer.lastMoveTime)
   else pg.idleSec += safeDt
 
   const wantFlourish = pg.idleSec >= 5.0
-  if (wantFlourish && pg.flourishBlend < 0.05) {
+  if (wantFlourish && !wasIdle) {
     const sp = findSafeFlourishSpot(pg, W, H)
     pg.flourishSpot = { x: sp.x, y: sp.y, scale: sp.scale }
     pg.flourishTargetSpot = { x: sp.x, y: sp.y, scale: sp.scale }
     pg.flourishCurveTimer = 0
   }
-  pg.flourishBlend = lerp(pg.flourishBlend, wantFlourish ? 1 : 0, Math.min(1, safeDt * (wantFlourish ? 1.8 : 6.0)))
+  pg.flourishBlend = lerp(pg.flourishBlend, wantFlourish ? 1 : 0, Math.min(1, safeDt * (wantFlourish ? 0.95 : 3.6)))
 
   let flourishTargets: { x: number; y: number }[] | null = null
   if (pg.flourishBlend > 0.02) {
-    pg.flourishPhase += safeDt * 0.42
+    pg.flourishPhase += safeDt * 0.21
     pg.flourishCurveTimer += safeDt
     if (pg.flourishCurveTimer > 6.5) {
       pg.flourishCurveTimer = 0
@@ -440,7 +461,7 @@ export function stepPlaygroundWorld(
 
     const floatX = Math.cos(clock * 0.55) * 6
     const floatY = Math.sin(clock * 0.9) * 7
-    const rot = clock * 0.16
+    const rot = clock * 0.09
     const sp = pg.flourishSpot
     const curCurve = generateAmbientCurve(pg.flourishCurveIdx, sp.x + floatX, sp.y + floatY, sp.scale, rot, nodes.length)
     const nextCurve = generateAmbientCurve(
@@ -472,40 +493,7 @@ export function stepPlaygroundWorld(
       }
     }
 
-    if (pg.flourishBlend > 0.85) {
-      const denom = Math.max(1, nodes.length - 1)
-      const lead = PLAYGROUND_FLOURISH_PROFILE.leadMult ?? 1.16
-      const tail = PLAYGROUND_FLOURISH_PROFILE.tailMult ?? 0.84
-      for (let i = 0; i < nodes.length; i++) {
-        const node = nodes[i]!
-        const ft = flourishTargets[i]!
-        const u = i / denom
-        const freq = PLAYGROUND_FLOURISH_PROFILE.f * lerp(lead, tail, u)
-        stepSecondOrder2D(
-          node,
-          ft.x,
-          ft.y,
-          safeDt,
-          freq,
-          PLAYGROUND_FLOURISH_PROFILE.zeta,
-          PLAYGROUND_FLOURISH_PROFILE.r,
-          PLAYGROUND_FLOURISH_PROFILE.maxStepPx,
-          PLAYGROUND_FLOURISH_PROFILE.maxVel,
-        )
-        node.x = Math.max(16, Math.min(W - 16, node.x))
-        node.y = Math.max(skyH + 8, Math.min(H - 16, node.y))
-      }
-
-      // Blink even during idle flourish
-      pg.blinkTimer -= safeDt
-      if (pg.blinkTimer <= 0) {
-        pg.blinkVal = 1
-        pg.blinkTimer = 2.4 + Math.random() * 2.8
-      } else if (pg.blinkVal > 0) {
-        pg.blinkVal = Math.max(0, pg.blinkVal - safeDt * 7)
-      }
-      return
-    }
+    // Keep collision and length constraints engaged even at full rest.
   }
 
   const prevPositions = nodes.map((n) => ({ x: n.x, y: n.y }))
@@ -519,7 +507,7 @@ export function stepPlaygroundWorld(
     ty = H * 0.42 + Math.sin(t * 2) * Math.min(H * 0.1, 64)
   }
 
-  const maxSpeed = W < 700 ? 540 : 750
+  const maxSpeed = W < 700 ? 325 : PLAYGROUND_HEAD_PROFILE.maxVel ?? 460
   const head = nodes[0]!
   const headTx = flourishTargets ? lerp(tx, flourishTargets[0]!.x, pg.flourishBlend) : tx
   const headTy = flourishTargets ? lerp(ty, flourishTargets[0]!.y, pg.flourishBlend) : ty
@@ -556,12 +544,13 @@ export function stepPlaygroundWorld(
     dirX = sx / sLen
     dirY = sy / sLen
 
-    let slotX = prev.x + dirX * spacing
-    let slotY = prev.y + dirY * spacing
+    const length = lengths?.[i] ?? spacing
+    let slotX = prev.x + dirX * length
+    let slotY = prev.y + dirY * length
     if (flourishTargets) {
       const ft = flourishTargets[i]!
-      slotX = lerp(slotX, ft.x, pg.flourishBlend)
-      slotY = lerp(slotY, ft.y, pg.flourishBlend)
+      slotX = lerp(slotX, ft.x, pg.flourishBlend * 0.36)
+      slotY = lerp(slotY, ft.y, pg.flourishBlend * 0.36)
     }
 
     const u = i / denom
@@ -580,7 +569,7 @@ export function stepPlaygroundWorld(
   }
 
   // Coupled rigid full-chain collision + non-stretching constraints
-  solveChainConstraints(nodes, prevPositions, spacing, pg.tube, pg.playStruct, W, H, skyH)
+  solveChainConstraints(nodes, prevPositions, spacing, pg.tube, pg.playStruct, W, H, skyH, TUBE_COLLISION_PAD, lengths)
 
   // Reconcile ODE velocities after rigid constraint pushout so wall impacts damp naturally
   for (let i = 0; i < nodes.length; i++) {
@@ -588,8 +577,8 @@ export function stepPlaygroundWorld(
     const prev = prevPositions[i]!
     const rvx = (node.x - prev.x) / safeDt
     const rvy = (node.y - prev.y) / safeDt
-    node.vx = lerp(node.vx, rvx, 0.72)
-    node.vy = lerp(node.vy, rvy, 0.72)
+    node.vx = lerp(node.vx, rvx, 0.42)
+    node.vy = lerp(node.vy, rvy, 0.42)
     const sp = Math.hypot(node.vx, node.vy)
     if (sp > maxSpeed) {
       node.vx = (node.vx / sp) * maxSpeed

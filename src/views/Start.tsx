@@ -76,7 +76,7 @@ export function Start() {
       </div>
       <nav class="entry-nav">
         {[
-          ['plan', 'Plan', 'cal'],
+          ['plan', 'Plan', 'compass'],
           ['atlas', 'Atlas', 'branch'],
           ['journal', 'Journal', 'book'],
         ].map(([key, name, icon]) => (

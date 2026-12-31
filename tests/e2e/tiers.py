@@ -254,8 +254,18 @@ def t1_home_a_menu(ctx: TestContext) -> None:
         wait_app_ready(page)
         if not page.url.endswith("#/menu"):
             raise ProbeError(f"Expected #/menu after tapping Home A, got {page.url}")
-        if page.locator(".menu-view-item").count() < 10:
-            raise ProbeError("Menu View did not render expected room links")
+        groups = {
+            "Reflect": ["journal", "log", "health", "habits", "review"],
+            "Explore": ["atlas", "people", "reading", "notes", "records"],
+            "Organize": ["plan", "tasks", "calendar", "goals", "school"],
+        }
+        for name, routes in groups.items():
+            page.get_by_role("button", name=name, exact=True).tap()
+            links = page.locator(".menu-view-nav:visible a:visible")
+            actual = links.evaluate_all("(items) => items.map(a => a.hash.slice(2))")
+            if actual != routes:
+                raise ProbeError(f"Unexpected rooms in {name}: {actual}")
+        assert_no_overflow(page, "room groups")
         save_shot(page, ctx.shots_dir, ctx.shot_name("t1_menu_night_390x844"))
 
         page.locator("#ariadne-menu-a-slot").tap()

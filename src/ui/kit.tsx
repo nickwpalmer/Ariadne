@@ -360,7 +360,12 @@ export function HubTabs({ hub }: { hub: Hub }) {
 export function PageHead({ title, sub, back, action, icon, color, hub, threadHeader }: { title: ComponentChildren; sub?: ComponentChildren; back?: string; action?: ComponentChildren; icon?: string; color?: string; hub?: Hub; threadHeader?: boolean }) {
   const p = location.hash.replace(/^#\/?/, '').split('?')[0] || 'home'
   const [routeBase, routeSub] = p.split('/')
-  const useThreadHeader = threadHeader ?? roleForRoute(routeBase || 'home', routeSub).role === 'header'
+  const role = roleForRoute(routeBase || 'home', routeSub).role
+  const useThreadHeader = threadHeader ?? role === 'header'
+  useEffect(() => {
+    const frame = requestAnimationFrame(refreshThreadAnchors)
+    return () => cancelAnimationFrame(frame)
+  }, [p])
   // A merged page is one place: its views are siblings, so Back leaves the page rather than stepping through them.
   if (hub) { title = hub.title; icon = hub.icon; color = hub.color; back = '#/menu' }
   const showBack = hub ? !isTabRoot(p.split('/')[0]) : back || !isTabRoot()
@@ -388,7 +393,7 @@ export function PageHead({ title, sub, back, action, icon, color, hub, threadHea
     <div class="page-title">
       <div class="row" style="min-width:0">
         {showBack && <a class={`icon-btn back ${deep ? 'deep' : ''}`} href={parentOf(undefined, back)} aria-label="Back" onClick={(e) => { e.preventDefault(); goBack(back) }}><Icon name="back" size={20} /></a>}
-        {icon && <span class="title-ico" style={color ? `--c:${color}` : ''}><Icon name={icon} size={20} /></span>}
+        {role === 'ambient' ? <span aria-hidden="true" class="room-gesture" /> : icon && <span class="title-ico" style={color ? `--c:${color}` : ''}><Icon name={icon} size={20} /></span>}
         <div style="min-width:0"><h1>{title}</h1>{sub && <p class="muted small">{sub}</p>}</div>
       </div>
       {action}

@@ -81,15 +81,15 @@ export function makeHomeAPose(W: number, H: number, isMobile: boolean, sideW: nu
     const r = slot.getBoundingClientRect()
     if (r.width > 40 && r.height > 40) {
       cx = r.left + r.width * 0.5
-      cy = r.top + r.height * 0.52
+      cy = r.top + r.height * 0.493
       s = isMobile
-        ? Math.max(66, Math.min(r.width * 0.34, r.height * 0.42, 132))
-        : Math.max(82, Math.min(r.width * 0.28, r.height * 0.43, 158))
+        ? Math.max(38, Math.min(r.width * 0.253, r.height * 0.25, 132))
+        : Math.max(44, Math.min(r.width * 0.253, r.height * 0.25, 158))
     }
   }
 
   const base = 24
-  const width = Math.round(base * viewportWidthScale(W) * Math.max(0.76, Math.min(1.08, s / 128)))
+  const width = Math.round(base * viewportWidthScale(W) * Math.max(0.34, Math.min(1.08, s / 119)))
 
   return {
     ...resample(generateSoftCrestRaw(cx, cy, s, false), RESAMPLE_COUNT),
@@ -314,7 +314,7 @@ export function makeSpinePose(
   const y0 = isMobile ? 62 : baseKey === 'journal' ? 72 : 76
   const y1 = Math.max(y0 + 220, H - (isMobile ? 96 : baseKey === 'review' ? 56 : 42))
   const span = y1 - y0
-  const bias = baseKey === 'habits' ? 0.46 : baseKey === 'checkin' ? 0.54 : 0.49
+  const bias = baseKey === 'habits' ? 0.38 : baseKey === 'checkin' ? 0.56 : baseKey === 'review' ? 0.65 : 0.49
   const fPull = focusY != null ? Math.max(y0 + 48, Math.min(y1 - 48, focusY)) : y0 + span * bias
   const fOffset = focusY != null ? 10 : baseKey === 'journal' ? 4 : -2
 
@@ -371,9 +371,10 @@ export function makeHorizonPose(
   const left = isMobile ? -16 : Math.max(0, sideW - 6)
   const right = W + 16
   const span = right - left
-  const defaultApex = baseKey === 'goals' ? 0.61 : baseKey === 'school' ? 0.48 : baseKey === 'area' ? 0.44 : 0.39
+  const defaultApex = baseKey === 'calendar' ? 0.5 : baseKey === 'goals' ? 0.65 : baseKey === 'school' ? 0.48 : baseKey === 'area' ? 0.44 : 0.39
   const ax = focusX != null ? Math.max(left + span * 0.2, Math.min(right - span * 0.2, focusX)) : left + span * defaultApex
-  const arch = isMobile ? 18 : 27
+  const lift = baseKey === 'goals' ? 1.25 : baseKey === 'calendar' ? 0.56 : baseKey === 'school' ? 0.8 : 1
+  const arch = (isMobile ? 18 : 27) * lift
   const dip = isMobile ? 10 : 15
 
   const segs: Seg[] = [
@@ -490,18 +491,34 @@ export function makeAmbientPose(
     }
   }
   const cy = Math.max(rBase + 20, Math.min(H - rBase - (isMobile ? 104 : 52), cyBase))
-  const rot =
-    baseKey === 'notes'
-      ? 0.38
-      : baseKey === 'reading'
-        ? -0.26
-        : baseKey === 'people'
-          ? 0.21
-          : baseKey === 'help'
-            ? -0.18
-            : 0.14
-  const pts = generateAmbientCurve(curveIdx, cx, cy, rBase, rot, RESAMPLE_COUNT)
-  const width = Math.round((isMobile ? 14 : 17) * viewportWidthScale(W))
+  // Reserve the title icon's place so the thread never tangles with actions.
+  const slot = typeof document === 'undefined' ? null : document.querySelector('.room-gesture')?.getBoundingClientRect()
+  const x = slot ? slot.left + slot.width / 2 : cx
+  const y = slot ? Math.max(-48, slot.top + slot.height / 2) : cy
+  const r = slot ? 16 : rBase
+  const P = (u: number, v: number) => ({ x: x + u * r, y: y + v * r, l: 0 })
+  const gestures: Record<string, Seg[]> = {
+    // Open pages, with a dip at the binding.
+    reading: [
+      [P(-1.15, -0.58), P(-0.75, -0.84), P(-0.24, -0.57), P(0, -0.27)],
+      [P(0, -0.27), P(0.24, -0.57), P(0.75, -0.84), P(1.15, -0.58)],
+      [P(1.15, -0.58), P(1.11, -0.18), P(1.06, 0.15), P(1.01, 0.49)],
+      [P(1.01, 0.49), P(0.67, 0.34), P(0.29, 0.45), P(0, 0.78)],
+      [P(0, 0.78), P(-0.29, 0.45), P(-0.67, 0.34), P(-1.01, 0.49)],
+      [P(-1.01, 0.49), P(-1.06, 0.15), P(-1.11, -0.18), P(-1.15, -0.58)],
+    ],
+    // A single stroke like the end of a handwritten signature.
+    notes: [
+      [P(-1.24, 0.64), P(-0.64, 0.45), P(0.69, -0.89), P(0.06, -0.97)],
+      [P(0.06, -0.97), P(-0.52, -1.06), P(-0.82, 1.35), P(0.07, 0.49)],
+      [P(0.07, 0.49), P(0.98, -0.36), P(0.09, 0.94), P(1.26, 0.32)],
+    ],
+  }
+  const stroke = gestures[baseKey]
+  const shape = baseKey === 'people' ? 1 : baseKey === 'help' ? 3 : curveIdx
+  const pts = stroke ? resample(sampleChain(stroke), RESAMPLE_COUNT).pts
+    : generateAmbientCurve(shape, x, y, r, baseKey === 'people' ? -0.16 : -0.52, RESAMPLE_COUNT)
+  const width = slot ? 5 : Math.round((isMobile ? 14 : 17) * viewportWidthScale(W))
 
   return {
     pts,
@@ -537,8 +554,8 @@ export function makeHeaderPose(W: number, H: number, isMobile: boolean, sideW: n
   }
 
   const span = Math.max(220, right - left)
-  const amp = isMobile ? 25 : 32
   const cleanKey = keySuffix.replace(/^hdr:/, '')
+  const amp = (isMobile ? 25 : 32) * (cleanKey === 'health' ? -0.68 : cleanKey === 'settings' ? 0.35 : 0.74)
 
   const segs: Seg[] = [
     [

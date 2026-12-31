@@ -1,7 +1,7 @@
 import { useEffect } from 'preact/hooks'
-import { NAV } from '../app'
+import { Rooms } from './Rooms'
 import { usePrefs, phaseNow } from '../lib/prefs'
-import { setState, useStore } from '../lib/store'
+import { setState } from '../lib/store'
 import { setThreadMenuFocusY } from '../thread/store'
 import { Icon } from '../ui/icons'
 import { haptic } from '../ui/kit'
@@ -14,8 +14,6 @@ import { haptic } from '../ui/kit'
  */
 export function MenuView() {
   const prefs = usePrefs()
-  const inbox = useStore((s) => s.tasks.filter((t) => t.status === 'inbox').length)
-  const driveInbox = useStore((s) => s.drive?.inbox_count ?? 0)
   const phase = phaseNow(prefs)
   const checkinHref = phase === 'night' ? '#/checkin/night' : '#/checkin/morning'
   const checkinLabel = phase === 'night' ? 'Nightly' : 'Morning'
@@ -30,8 +28,6 @@ export function MenuView() {
     const r = el.getBoundingClientRect()
     if (r.height > 8) setThreadMenuFocusY(r.top + r.height * 0.5)
   }
-
-  const rooms = NAV.filter((n) => n.r !== 'home')
 
   return (
     <div class="menu-view" aria-label="Menu">
@@ -117,31 +113,7 @@ export function MenuView() {
           </a>
         </section>
 
-        <nav class="menu-view-nav" aria-label="Rooms">
-          {rooms.map((n) => {
-            const count = n.r === 'tasks' ? inbox : n.r === 'atlas' ? driveInbox : 0
-            return (
-              <a
-                key={n.r}
-                href={`#/${n.r}`}
-                class="menu-view-item"
-                onPointerEnter={(e) => engageItem(e.currentTarget)}
-                onPointerDown={(e) => engageItem(e.currentTarget)}
-                onFocus={(e) => engageItem(e.currentTarget)}
-                onClick={(e) => {
-                  engageItem(e.currentTarget)
-                  haptic()
-                }}
-              >
-                <span class="mvi-ico">
-                  <Icon name={n.icon} size={18} />
-                </span>
-                <span class="mvi-label">{n.label}</span>
-                {count > 0 && <span class="badge">{count}</span>}
-              </a>
-            )
-          })}
-        </nav>
+        <Rooms engage={engageItem} />
       </div>
     </div>
   )

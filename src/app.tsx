@@ -34,6 +34,7 @@ import {
   setThreadMenuEngaged,
   setThreadMenuFocusY,
   setThreadPaused,
+  setThreadFocus,
   subscribeThread,
 } from './thread/store'
 
@@ -257,7 +258,7 @@ if (!isDemo && !location.hash) history.replaceState(null, '', location.pathname 
 export type NavItem = { r: string; icon: string; label: string; c: string; group: 'main' | 'life' | 'plan' | 'ref' | 'system'; sub?: string }
 export const NAV: NavItem[] = [
   { r: 'home', icon: 'ariadneA', label: 'Home', c: 'var(--gold)', group: 'main' },
-  { r: 'plan', icon:'cal',label:'Plan',c:'var(--gold)',group:'main',sub:'Today, goals and rules' },
+  { r: 'plan', icon:'compass',label:'Plan',c:'var(--gold)',group:'main',sub:'Today, goals and rules' },
   { r: 'tasks', icon: 'tasks', label: 'Tasks', c: 'var(--gold)', group: 'main', sub: 'Capture, sort, do' },
   { r: 'atlas', icon: 'branch', label: 'Atlas', c: 'var(--gold)', group: 'main', sub: 'Drive archive mind map' },
   { r: 'calendar', icon: 'cal', label: 'Calendar', c: 'var(--sky)', group: 'main', sub: 'Month, week, free time' },
@@ -286,7 +287,7 @@ function Sidebar({ base }: { base: string }) {
   const driveInbox = useStore((s) => s.drive?.inbox_count ?? 0)
   const synced = useStore((s) => s.synced_at)
   const syncing = useStore((s) => !!s.sync && s.sync.some((i) => i.state === 'wait'))
-  const [expanded,expand]=useState(false)
+
   const hoverTimer = useRef<number | null>(null)
   const [engaged, setEngaged] = useState(() => getThreadSnapshot().menuEngaged)
   const [mini, setMini] = useState(() => {
@@ -441,10 +442,9 @@ function Sidebar({ base }: { base: string }) {
       </button>
       <nav class="s-nav">
         {['plan','atlas','journal'].map(key=>a(navItem(key)!))}
-        <button class="s-item" aria-label="All rooms" aria-expanded={expanded} onClick={()=>expand(!expanded)}>
-          <span class="s-ico"><Icon name="list" size={19}/></span><span class="s-txt">{expanded?'Fewer rooms':'All rooms'}</span>
-        </button>
-        {expanded && NAV.filter(n=>!['home','plan','atlas','journal'].includes(n.r)&&n.group!=='system').map(a)}
+        <a href="#/menu" class="s-item" aria-label="All rooms">
+          <span class="s-ico"><Icon name="list" size={19}/></span><span class="s-txt">All rooms</span>
+        </a>
         <div class="s-gap" />
         {group('system')}
       </nav>
@@ -605,6 +605,24 @@ export function App() {
     const prev = getThreadSnapshot().base
     if (next.role === 'atlas' && prev.role === 'atlas' && prev.key !== 'atlas:root') return
     setThreadBase(next)
+    if (next.role !== 'spine' && next.role !== 'horizon') return
+    // Follow deliberate choices, never chase the cursor across the page.
+    const attend = (e: Event) => {
+      const el = e.target instanceof Element && e.target.closest('#main-content :is(button,input,select,textarea,[contenteditable=true],[role=tab])')
+      if (!el) return
+      const rect = el.getBoundingClientRect()
+      setThreadFocus(next.role === 'spine' ? { y: rect.top + rect.height / 2 } : { x: rect.left + rect.width / 2 })
+    }
+    const release = () => setThreadFocus(null)
+    document.addEventListener('focusin', attend)
+    document.addEventListener('click', attend)
+    window.addEventListener('scroll', release, true)
+    return () => {
+      document.removeEventListener('focusin', attend)
+      document.removeEventListener('click', attend)
+      window.removeEventListener('scroll', release, true)
+      release()
+    }
   }, [connected, loaded, base, sub])
 
   useEffect(() => {

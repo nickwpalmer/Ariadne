@@ -1,3 +1,5 @@
+import { Rooms } from './Rooms'
+import { Labyrinth } from './Labyrinth'
 import { createPortal } from 'preact/compat'
 import { useEffect, useRef, useState } from 'preact/hooks'
 import { useStore, setState } from '../lib/store'
@@ -143,30 +145,9 @@ function HabitsPill() {
   )
 }
 
-const HUB_ROOMS: { r: string; label: string; icon: string; badge?: 'tasks' | 'atlas' }[] = [
-  { r: 'plan', label: 'Plan', icon: 'cal' },
-  { r: 'tasks', label: 'Tasks', icon: 'tasks', badge: 'tasks' },
-  { r: 'calendar', label: 'Calendar', icon: 'cal' },
-  { r: 'atlas', label: 'Atlas', icon: 'branch', badge: 'atlas' },
-  { r: 'log', label: 'Daily log', icon: 'sliders' },
-  { r: 'journal', label: 'Journal', icon: 'book' },
-  { r: 'health', label: 'Health', icon: 'heart' },
-  { r: 'habits', label: 'Habits', icon: 'flame' },
-  { r: 'school', label: 'Education', icon: 'school' },
-  { r: 'goals', label: 'Goals', icon: 'target' },
-  { r: 'review', label: 'Review', icon: 'review' },
-  { r: 'reading', label: 'Reading', icon: 'books' },
-  { r: 'people', label: 'People', icon: 'users' },
-  { r: 'records', label: 'Records', icon: 'layers' },
-  { r: 'notes', label: 'Notes', icon: 'note' },
-  { r: 'settings', label: 'Settings', icon: 'gear' },
-]
-
 /** Thread-framed Quick Hub opened by tapping Home's calligraphic "A". Intentionally omits any playground chip. */
 function QuickHub({ open, onClose }: { open: boolean; onClose: () => void }) {
   const prefs = usePrefs()
-  const inbox = useStore((s) => s.tasks.filter((t) => t.status === 'inbox').length)
-  const driveInbox = useStore((s) => s.drive?.inbox_count ?? 0)
   const phase = phaseNow(prefs)
   const checkinHref = phase === 'night' ? '#/checkin/night' : '#/checkin/morning'
   const checkinLabel = phase === 'night' ? 'Nightly Check-In' : 'Morning Check-In'
@@ -209,26 +190,7 @@ function QuickHub({ open, onClose }: { open: boolean; onClose: () => void }) {
 
       <div class="qh-section">
         <div class="qh-label">Rooms</div>
-        <div class="quick-hub-rooms">
-          {HUB_ROOMS.map((room) => {
-            const count = room.badge === 'tasks' ? inbox : room.badge === 'atlas' ? driveInbox : 0
-            return (
-              <a
-                key={room.r}
-                href={`#/${room.r}`}
-                class="qh-room"
-                onClick={() => {
-                  haptic()
-                  onClose()
-                }}
-              >
-                <Icon name={room.icon} size={17} />
-                <span>{room.label}</span>
-                {count > 0 && <i class="qh-badge">{count}</i>}
-              </a>
-            )
-          })}
-        </div>
+        <Rooms close={onClose} />
       </div>
     </Sheet>
   )
@@ -407,6 +369,7 @@ export function Home() {
 
       {/* Stationary centerpiece stage where the calligraphic gold "A" rests */}
       <div id="ariadne-home-a-slot" class="home-v52-stage">
+        <Labyrinth />
         <button
           type="button"
           class="home-a-hit"

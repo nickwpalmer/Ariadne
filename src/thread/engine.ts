@@ -26,7 +26,6 @@ import {
   type RibbonPolygon,
 } from './math'
 import {
-  AMBIENT_CURVE_COUNT,
   generateEditorialAtlasWord,
   makeAmbientPose,
   makeAtlasPathPose,
@@ -136,10 +135,6 @@ export class CalligraphicEngine {
   private dynActive = false
   private dynProfile: RibbonProfileKey = 'morph'
   private dynPivotU = 0
-
-  // Ambient continuous curve morph state
-  private ambientTimer = 0
-  private ambientCurveIdx = 0
 
   // Atlas Editorial Italic intro + camera flow
   private atlasPhase: 'write' | 'pan' | 'done' = 'done'
@@ -375,6 +370,7 @@ export class CalligraphicEngine {
       } else if (
         next.role === 'menu' ||
         next.role === 'tasks' ||
+        next.role === 'ambient' ||
         next.role === 'spine' ||
         next.role === 'horizon' ||
         next.role === 'atlas' ||
@@ -473,7 +469,7 @@ export class CalligraphicEngine {
     if (snap.base.role === 'tasks') return makeTasksPose(this.W, this.H, isMob, sideW, getThreadTasksTabX())
     if (snap.base.role === 'spine') return makeSpinePose(this.W, this.H, isMob, sideW, snap.base.key, focus.y)
     if (snap.base.role === 'horizon') return makeHorizonPose(this.W, this.H, isMob, sideW, snap.base.key, focus.x)
-    if (snap.base.role === 'ambient') return makeAmbientPose(this.W, this.H, isMob, sideW, snap.base.key, this.ambientCurveIdx)
+    if (snap.base.role === 'ambient') return makeAmbientPose(this.W, this.H, isMob, sideW, snap.base.key)
     if (snap.base.role === 'atlas') return makeAtlasPathPose(this.W, this.H, isMob, sideW, snap.base.atlasPath)
     return makeHeaderPose(this.W, this.H, isMob, sideW, snap.base.key)
   }
@@ -604,7 +600,6 @@ export class CalligraphicEngine {
     }
 
     const prevKey = this.poseKey
-    const prevRole = this.poseRole
     const curPts = this.currentPts.map((p) => ({ x: p.x, y: p.y, layer: p.layer }))
     const curW = this.width
     const wasAtlas = prevKey.startsWith('atlas:') && prevKey !== 'atlas:intro'
@@ -623,10 +618,6 @@ export class CalligraphicEngine {
     this.pose = next.pts
     this.targetWidth = next.width
     this.crossingsDirty = true
-
-    if (next.role === 'ambient' && prevRole !== 'ambient') {
-      this.ambientTimer = 0
-    }
 
     if (sameMorphFamily) {
       this.transActive = false
@@ -706,8 +697,8 @@ export class CalligraphicEngine {
   private stepMotion(dt: number) {
     if (this.inPlayground) {
       if (!this.isStaticMode()) {
-        this.pgPointer.smoothX = lerp(this.pgPointer.smoothX, this.pgPointer.x, Math.min(1, dt * 10))
-        this.pgPointer.smoothY = lerp(this.pgPointer.smoothY, this.pgPointer.y, Math.min(1, dt * 10))
+        this.pgPointer.smoothX = lerp(this.pgPointer.smoothX, this.pgPointer.x, 1 - Math.exp(-dt * 7))
+        this.pgPointer.smoothY = lerp(this.pgPointer.smoothY, this.pgPointer.y, 1 - Math.exp(-dt * 7))
         stepPlaygroundWorld(
           this.pg,
           dt,
@@ -800,22 +791,6 @@ export class CalligraphicEngine {
           this.setAtlasPhase('done', 0, 0)
         }
         return
-      }
-    }
-
-    // Continuous Ambient curve morphing across the 5 mathematical shapes
-    if (this.poseRole === 'ambient' && !this.transActive && !this.dynActive && !this.isStaticMode()) {
-      this.ambientTimer += dt
-      if (this.ambientTimer >= 7.5) {
-        this.ambientTimer = 0
-        this.ambientCurveIdx = (this.ambientCurveIdx + 1) % AMBIENT_CURVE_COUNT
-        const nextPose = makeAmbientPose(this.W, this.H, this.isMobile(), this.getSidebarWidth(), this.poseKey, this.ambientCurveIdx)
-        this.pose = nextPose.pts
-        this.targetWidth = nextPose.width
-        this.dynProfile = 'ambient'
-        this.dynPivotU = 0
-        this.dynActive = true
-        this.crossingsDirty = true
       }
     }
 
