@@ -13,7 +13,7 @@ import {
   readCachedDriveTree,
   removeCachedDriveFolder,
 } from './cache'
-import { gasCall } from './gas'
+import { STAGE, gasCall } from './gas'
 import { detroitYear } from './dates'
 import { getState, setState } from './store'
 import type { DriveFileItem, DriveFolderNode, DriveSummary, DriveTreePayload, JournalDocInfo } from './types'
@@ -163,7 +163,7 @@ export function clearDriveCache(): void {
 }
 
 export function peekDriveTree(): DriveTreePayload | null {
-  if (getState().demo) return cachedTree
+  if (STAGE || getState().demo) return cachedTree
   if (cachedTree) return cachedTree
   const stored = readCachedDriveTree<DriveTreePayload>()
   if (stored && stored.tree && stored.tree.id) {
@@ -175,7 +175,7 @@ export function peekDriveTree(): DriveTreePayload | null {
 
 export function peekDriveFolder(folderId: string): DriveFolderListing | null {
   if (!folderId) return null
-  if (getState().demo) return cachedFolders.get(folderId) ?? null
+  if (STAGE || getState().demo) return cachedFolders.get(folderId) ?? null
   const mem = cachedFolders.get(folderId)
   if (mem) return mem
   const stored = readCachedDriveFolder<DriveFolderListing>(folderId)
@@ -187,7 +187,7 @@ export function peekDriveFolder(folderId: string): DriveFolderListing | null {
 }
 
 export async function fetchDriveTree(force = false, opts?: { revalidate?: boolean }): Promise<DriveTreePayload> {
-  if (getState().demo) {
+  if (STAGE || getState().demo) {
     cachedTree = demoTreePayload()
     treeFreshInSession = true
     return cachedTree
@@ -246,7 +246,7 @@ export async function fetchDriveFolder(
   path?: string,
   opts?: { force?: boolean; revalidate?: boolean },
 ): Promise<DriveFolderListing> {
-  if (getState().demo) {
+  if (STAGE || getState().demo) {
     const now = new Date().toISOString()
     const payload = demoTreePayload()
     const node = folderId ? findDemoNode(payload.tree, folderId) : null
@@ -330,7 +330,7 @@ export async function fetchDriveFolder(
 export async function searchDrive(query: string): Promise<DriveFileItem[]> {
   const q = query.trim()
   if (q.length < 2) return []
-  if (getState().demo) {
+  if (STAGE || getState().demo) {
     return demoTreePayload().inbox_files.filter((f) => f.name.toLowerCase().includes(q.toLowerCase()))
   }
   const res = await gasCall<{ results?: DriveFileItem[] }>('drive_search', { query: q })
@@ -338,7 +338,7 @@ export async function searchDrive(query: string): Promise<DriveFileItem[]> {
 }
 
 export async function rebuildDriveIndex(): Promise<{ url: string; updated_at: string; inbox_count: number }> {
-  if (getState().demo) {
+  if (STAGE || getState().demo) {
     const now = new Date().toISOString()
     return { url: 'https://drive.google.com/file/d/demo-idx/view', updated_at: now, inbox_count: 2 }
   }
@@ -354,7 +354,7 @@ export async function rebuildDriveIndex(): Promise<{ url: string; updated_at: st
 }
 
 export async function readDriveIndex(): Promise<{ url: string; updated_at: string; content: string }> {
-  if (getState().demo) {
+  if (STAGE || getState().demo) {
     return {
       url: 'https://drive.google.com/file/d/demo-idx/view',
       updated_at: new Date().toISOString(),
@@ -365,7 +365,7 @@ export async function readDriveIndex(): Promise<{ url: string; updated_at: strin
 }
 
 export async function createDriveDoc(folderId: string, title: string, body: string): Promise<{ file: DriveFileItem; index_updated: boolean }> {
-  if (getState().demo) {
+  if (STAGE || getState().demo) {
     return {
       file: { id: `demo-${Date.now()}`, name: title, mimeType: 'application/vnd.google-apps.document', kind: 'doc', url: 'https://docs.google.com/document/d/demo-new/edit', size: 0, updated_at: new Date().toISOString(), path: 'Ariadne / Records' },
       index_updated: true,
@@ -399,7 +399,7 @@ export async function uploadDriveFile(folderId: string, file: File): Promise<{ f
   if (file.size > MAX_CLIENT_UPLOAD_BYTES) {
     throw new Error('Files over 8 MB should be dropped into Google Drive › Ariadne / Inbox directly.')
   }
-  if (getState().demo) {
+  if (STAGE || getState().demo) {
     return {
       file: { id: `demo-up-${Date.now()}`, name: file.name, mimeType: file.type || 'application/octet-stream', kind: 'pdf', url: 'https://drive.google.com/file/d/demo-up/view', size: file.size, updated_at: new Date().toISOString(), path: 'Ariadne / Records' },
       index_updated: true,
@@ -419,7 +419,7 @@ export async function uploadDriveFile(folderId: string, file: File): Promise<{ f
 }
 
 export async function moveDriveFile(fileId: string, targetFolderId: string): Promise<{ file: DriveFileItem; index_updated: boolean }> {
-  if (getState().demo) {
+  if (STAGE || getState().demo) {
     return {
       file: { id: fileId, name: 'Moved file', mimeType: 'application/pdf', kind: 'pdf', url: `https://drive.google.com/file/d/${fileId}/view`, size: 0, updated_at: new Date().toISOString(), path: 'Ariadne / Records' },
       index_updated: true,
@@ -434,7 +434,7 @@ export async function moveDriveFile(fileId: string, targetFolderId: string): Pro
 
 export async function fetchJournalDocInfo(): Promise<JournalDocInfo> {
   const yr = detroitYear()
-  if (getState().demo) {
+  if (STAGE || getState().demo) {
     return {
       year: yr,
       id: 'demo-jdoc',

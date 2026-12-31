@@ -14,6 +14,7 @@ import { today, relTime } from './lib/dates'
 import { Icon } from './ui/icons'
 import { Toast, Spinner, haptic } from './ui/kit'
 import { AuthScreen } from './views/Auth'
+import { Plan } from './views/Plan'
 import { Home } from './views/Home'
 import { Tasks } from './views/Tasks'
 import { FeelSheet } from './views/Feel'
@@ -256,6 +257,7 @@ if (!isDemo && !location.hash) history.replaceState(null, '', location.pathname 
 export type NavItem = { r: string; icon: string; label: string; c: string; group: 'main' | 'life' | 'plan' | 'ref' | 'system'; sub?: string }
 export const NAV: NavItem[] = [
   { r: 'home', icon: 'ariadneA', label: 'Home', c: 'var(--gold)', group: 'main' },
+  { r: 'plan', icon:'cal',label:'Plan',c:'var(--gold)',group:'main',sub:'Today, goals and rules' },
   { r: 'tasks', icon: 'tasks', label: 'Tasks', c: 'var(--gold)', group: 'main', sub: 'Capture, sort, do' },
   { r: 'atlas', icon: 'branch', label: 'Atlas', c: 'var(--gold)', group: 'main', sub: 'Drive archive mind map' },
   { r: 'calendar', icon: 'cal', label: 'Calendar', c: 'var(--sky)', group: 'main', sub: 'Month, week, free time' },
@@ -284,6 +286,7 @@ function Sidebar({ base }: { base: string }) {
   const driveInbox = useStore((s) => s.drive?.inbox_count ?? 0)
   const synced = useStore((s) => s.synced_at)
   const syncing = useStore((s) => !!s.sync && s.sync.some((i) => i.state === 'wait'))
+  const [expanded,expand]=useState(false)
   const hoverTimer = useRef<number | null>(null)
   const [engaged, setEngaged] = useState(() => getThreadSnapshot().menuEngaged)
   const [mini, setMini] = useState(() => {
@@ -437,10 +440,11 @@ function Sidebar({ base }: { base: string }) {
         <span class="s-txt kbd" style="margin-left:auto">⌘K</span>
       </button>
       <nav class="s-nav">
-        {group('main')}
-        {group('life', 'Areas')}
-        {group('plan', 'Plan and look back')}
-        {group('ref', 'Reference')}
+        {['plan','atlas','journal'].map(key=>a(navItem(key)!))}
+        <button class="s-item" aria-label="All rooms" aria-expanded={expanded} onClick={()=>expand(!expanded)}>
+          <span class="s-ico"><Icon name="list" size={19}/></span><span class="s-txt">{expanded?'Fewer rooms':'All rooms'}</span>
+        </button>
+        {expanded && NAV.filter(n=>!['home','plan','atlas','journal'].includes(n.r)&&n.group!=='system').map(a)}
         <div class="s-gap" />
         {group('system')}
       </nav>
@@ -729,6 +733,9 @@ export function App() {
       case 'menu':
         view = <MenuView />
         break
+      case 'plan':
+        view = <Plan />
+        break
       case 'tasks':
         view = <Tasks areaKey={sub} initial={initialTaskView} />
         break
@@ -844,8 +851,8 @@ export function App() {
           </ErrorBoundary>
         </main>
       </div>
-      {!isFlow && !isHome && !isMenu && <Fab />}
-      <FeedbackBubble hidden={isFlow || isHome || isMenu} />
+      {!isFlow && !isHome && !isMenu && base!=='plan' && <Fab />}
+      <FeedbackBubble hidden={isFlow || isHome || isMenu || base==='plan'} />
       {!isHome && <TabBar base={base} />}
       <Capture />
       <FeelSheet />

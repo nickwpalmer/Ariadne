@@ -1,6 +1,7 @@
+import {AssistantGuide} from './AssistantGuide'
 import { useEffect, useState } from 'preact/hooks'
 import type { ComponentChildren } from 'preact'
-import { clearGasConfig, DEFAULT_GAS_URL, gasCall, gasCallWith, getGasToken, getGasUrl, saveGasConfig, validateGasUrl } from '../lib/gas'
+import { PRIVATE,STAGE,clearGasConfig, DEFAULT_GAS_URL, gasCall, gasCallWith, getGasToken, getGasUrl, saveGasConfig, validateGasUrl } from '../lib/gas'
 import { useStore, setState, toast } from '../lib/store'
 import { saveMetric, saveArea, saveProfile, clearData, hydrateBootstrap } from '../lib/db'
 import { clearRows } from '../lib/rows'
@@ -521,18 +522,43 @@ function clearLocalDrafts() {
 function EchoShowPairing({ demo }: { demo: boolean }) {
   const [showQr, setShowQr] = useState(false)
   const [qrErr, setQrErr] = useState('')
-  const gasUrl = getGasUrl()
+  const [pair,setPair] = useState<{url:string,display:string}|null>(null)
+  const gasUrl = PRIVATE ? pair?.url : getGasUrl()
   const gasTok = getGasToken()
-  const bedsideBase = typeof location !== 'undefined'
+  const bedsideBase = PRIVATE ? pair?.display : typeof location !== 'undefined'
     ? `${location.origin}${import.meta.env.BASE_URL}bedside.html`
     : 'bedside.html'
-  const canPair = !demo && !!gasUrl && !!gasTok
-  const setupUrl = canPair
-    ? `${bedsideBase}#url=${encodeURIComponent(gasUrl)}&token=${encodeURIComponent(gasTok)}`
+  const canPair = !demo && (PRIVATE || (!!gasUrl && !!gasTok))
+  const [code, setCode] = useState('')
+  const [busy, setBusy] = useState(false)
+  useEffect(() => {
+    if (!code) return
+    const timer = setTimeout(() => setCode(''), 300000)
+    return () => clearTimeout(timer)
+  }, [code])
+  async function manage(revoke: boolean) {
+    setBusy(true)
+    setCode('')
+    setQrErr('')
+    try {
+      if (revoke) {
+        await gasCall('echo_revoke')
+        toast('Display disconnected')
+      } else {
+        const key = Array.from(crypto.getRandomValues(new Uint8Array(32)), b => b.toString(16).padStart(2,'0')).join('')
+        setPair(await gasCall<{url:string,display:string}>('echo_pair', {code:key}))
+        setCode(key)
+        setShowQr(true)
+      }
+    } catch (err) { toast((err as Error).message, 'error') }
+    finally { setBusy(false) }
+  }
+  const setupUrl = canPair && code && gasUrl && bedsideBase
+    ? `${bedsideBase}#url=${encodeURIComponent(gasUrl)}&pair=${code}`
     : ''
 
   let qrMatrix: boolean[][] | null = null
-  if (showQr && canPair && !qrErr) {
+  if (showQr && code && canPair && !qrErr) {
     try {
       qrMatrix = encodeQrMatrix(setupUrl)
     } catch (e) {
@@ -565,16 +591,18 @@ function EchoShowPairing({ demo }: { demo: boolean }) {
           </a>
           {canPair && (
             <>
-              <button type="button" class="btn primary sm" onClick={copySetupLink}>
+              <button class="btn primary sm" disabled={busy} onClick={() => manage(false)}>Pair display</button>
+              <button class="btn ghost sm" disabled={busy} onClick={() => manage(true)}>Revoke access</button>
+              {code && <><button type="button" class="btn primary sm" onClick={copySetupLink}>
                 <Icon name="copy" size={14} /> Copy setup link
               </button>
               <button type="button" class="btn ghost sm" onClick={() => { setQrErr(''); setShowQr(!showQr) }}>
                 {showQr ? 'Hide QR' : 'Show QR code'}
-              </button>
+              </button></>}
             </>
           )}
         </div>
-        {showQr && canPair && (
+        {showQr && code && canPair && (
           <div class="qr-box">
             {qrMatrix ? (
               <svg
@@ -594,7 +622,7 @@ function EchoShowPairing({ demo }: { demo: boolean }) {
           </div>
         )}
         <p class="faint tiny" style="margin-top:8px">
-          Open or scan once on Echo Show — credentials stay in the URL fragment (never sent to GitHub) and auto-clear after saving.
+          Open the link on your display within five minutes. Pairing replaces the previous display. Only times and travel minutes are shared.
         </p>
       </div>
     </Conn>
@@ -825,7 +853,12 @@ export function Settings() {
         ))}
       </section>
 
-      <Connections />
+      {PRIVATE ? <section class="card"><h2>{STAGE?'Private preview':'Private database'}</h2>
+       <p>{STAGE?'Sample records only. Calendar and Drive are simulated.':'Google Calendar and Drive are connected through the server.'}</p>
+       <AssistantGuide/>
+       <a class="btn ghost" href="#/plan">Capture rules</a>
+       </section> : <Connections />}
+      {PRIVATE && !STAGE && <EchoShowPairing demo={false}/>}
 
       <button type="button" class="card prompt" style="--accent:var(--gold);width:100%;text-align:left" onClick={() => setState({ changelogOpen: true })}>
         <span class="orb">

@@ -4647,3 +4647,56 @@ body.playground-open .nav {
     overflow-y: auto;
   }
 }
+
+/* Home and Plan */
+.start-dock{max-width:620px;width:100%;margin:0 auto clamp(0px,6dvh,78px);gap:6px}
+.entry-field,.entry-modes,.entry-nav,.guide-line,.guide-row{display:flex;align-items:center;gap:12px}
+.entry-field{background:var(--surface-glass);border:1px solid var(--line-2);border-radius:32px;padding:7px 8px 7px 21px;color:var(--gold-text);box-shadow:var(--shadow-pill)}
+.entry-field:focus-within{border-color:var(--gold)}
+.entry-field input{background:none;border:none;box-shadow:none;flex:1;min-width:0;padding:0;font-size:18px;outline:none}
+.entry-field button{background:var(--gold);color:var(--bg);border-radius:50%;font-size:24px;width:44px;height:44px}
+.entry-nav,.entry-modes{justify-content:center;flex-wrap:wrap;gap:4px}
+.entry-nav{gap:clamp(8px,3vw,38px);margin:12px auto 0}
+.entry-nav a,.entry-modes button,.guide-row button,.guide-line button{display:flex;gap:7px;align-items:center;min-height:44px;justify-content:center;font-size:14px;color:var(--muted);padding:0 11px;min-width:44px;background:none;border:0}
+.entry-nav a{color:var(--text);padding:0 6px}
+.entry-nav svg,.guide-row svg{color:var(--gold-text)}
+.entry-modes button[aria-pressed=true]{color:var(--gold-text);background:var(--gold-soft);border-radius:30px}
+.guide-stack{display:grid;gap:16px;padding:12px 0}
+.guide-stack label{display:grid;gap:6px}
+.guide-stack :is(input,select,textarea){width:100%;font-size:16px;min-height:46px;border-radius:12px;background:var(--surface-2);color:var(--text);border:1px solid var(--line);padding:11px}
+.plan-grid{display:grid;grid-template-columns:1fr 1.2fr;align-items:start;gap:20px;margin:22px 0}
+.guide-panel{min-width:0;border-radius:22px;background:var(--surface-glass);border:1px solid var(--line);padding:14px 20px}
+.guide-line{justify-content:space-between;font-size:14px;color:var(--gold-text);min-height:48px}
+.guide-line a{padding:12px 0;font-size:19px;font-weight:600}
+.guide-row{min-height:60px;border-top:1px solid var(--line);padding:10px 0;overflow-wrap:anywhere}
+.guide-row small{display:block;color:var(--muted);margin-top:3px;font-size:13px}
+.guide-row button.grow{display:block;text-align:left;color:var(--text);font-size:16px;padding:0;min-width:0;overflow-wrap:anywhere}
+.guide-row .guide-check{font-size:27px;color:var(--gold-text);padding:0}
+.plan-time{font-size:14px;flex:0 0 84px;color:var(--gold-text)}
+@media(max-width:760px){.plan-grid{grid-template-columns:1fr}.guide-panel{padding:12px}.guide-row{gap:6px}.start-dock{margin-bottom:2dvh}}
+@media(max-height:620px){.start-dock{margin:0 auto;gap:2px}.entry-nav{margin-top:0}.entry-field{padding-block:2px}}
+@media(max-height:460px){.entry-nav,.home-a-cue{display:none}.start-dock{margin-bottom:0}.home-v52{gap:2px}}
+body.kb-open .app.is-home{height:var(--vv-h,100dvh);position:relative;top:var(--vv-top,0px)}
+body.kb-open .home-v52-stage,body.kb-open .entry-nav{visibility:hidden}
+body.kb-open .home-v52{grid-template-rows:auto 1fr auto}
+body.kb-open .start-dock{margin-bottom:0}
+.home-v52,.home-v52-stage,.start-dock,.entry-field{min-width:0}
+.home-v52{grid-template-columns:minmax(0,1fr)}
+.entry-field input{width:0;min-width:0!important}
+.entry-nav a,.plan-grid a{text-decoration:none}
+.entry-field button{flex:0 0 44px;line-height:1}
+@media(max-width:360px){.entry-field{padding-left:12px;gap:6px}.entry-field input{font-size:16px}.entry-nav{gap:4px}}
+
+.guide-line a{display:flex;align-items:center;gap:8px}
+.guide-row{color:var(--text)}
+.guide-row button.grow{flex:1}
+.guide-row button:last-child:not(.grow){padding-inline:2px}
+.guide-check:before{content:'';border:1.5px solid var(--gold);border-radius:50%;width:19px;height:19px}
+@media(max-width:600px){.flow-step{animation:none}.plan-grid{margin-top:32px}}
+.home-v52-stage:before{
+ content:"";position:absolute;inset:4% 0;pointer-events:none;
+ background:repeating-radial-gradient(circle at center,transparent 0 15px,var(--line) 16px 17px);
+ mask-image:radial-gradient(closest-side,transparent 32%,#000 67%,transparent 100%);
+ opacity:.53
+}
+.entry-field button{display:grid;place-items:center}

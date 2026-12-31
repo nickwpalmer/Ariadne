@@ -36,6 +36,7 @@ type State = Data & {
   /** Permanently failed queued writes quarantined for manual review/retry. */
   failedWrites: import('./queue').FailedWrite[]
   /** Global Command Palette (Ctrl/Cmd+K), Feedback sheet, and Changelog modal. */
+  seed?: string
   searchOpen: boolean
   feedbackOpen: boolean
   changelogOpen: boolean

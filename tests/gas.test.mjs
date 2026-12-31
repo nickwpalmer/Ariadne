@@ -223,6 +223,9 @@ function createGasContext(opts = {}) {
     decodeURIComponent,
     MimeType: { PLAIN_TEXT: 'text/plain', GOOGLE_DOCS: 'application/vnd.google-apps.document' },
     Utilities: {
+      DigestAlgorithm: {SHA_256:"sha256"},
+      computeDigest: (alg,key)=>crypto.createHash(alg).update(key).digest(),
+      base64Encode: bytes=>bytes.toString("base64"),
       getUuid: () => crypto.randomUUID(),
       formatDate: formatDateStub,
       sleep: () => {},
@@ -231,6 +234,7 @@ function createGasContext(opts = {}) {
       getScriptProperties: () => ({
         getProperty: (k) => (k in props ? props[k] : null),
         setProperty: (k, v) => { props[k] = String(v) },
+        deleteProperty: k=>delete props[k],
       }),
     },
     CacheService: {
@@ -920,3 +924,26 @@ test('gas: Habits and Habit_Logs tables are registered in TABLE_SHEETS and DEFAU
   assert.match(GAS_SOURCE, /'days_of_week',\s*'milestones'/)
 })
 
+
+test('Echo link expires, works once, scopes access and revokes',()=>{
+ const {ctx}=createGasContext()
+ const code='a'.repeat(64),device='b'.repeat(64),owner='secret-test-token-123456'
+ function post(action,token,extra={}){
+  return JSON.parse(ctx.doPost({postData:{contents:JSON.stringify({action,token,...extra})}}).getContent())
+ }
+ assert.equal(post('echo_pair',owner,{code}).ok,true)
+ const props=ctx.PropertiesService.getScriptProperties()
+ props.setProperty('ECHO_PAIR', JSON.stringify({until:0,hash:ctx.echoDigest_(code)}))
+ assert.equal(post('echo_claim','',{code,device}).ok,false)
+ assert.equal(post('echo_pair',owner,{code}).ok,true)
+ assert.equal(post('echo_claim','',{code,device}).ok,true)
+ assert.equal(post('echo_claim','',{code,device}).ok,false)
+ ctx.buildBedsideView_=()=>({events:[{title:'Private',location:'Private',start:'2099-01-01',end:'2099-01-02'}],prefs:{},tasks:[{title:'Private'}]})
+ const result=post('bedside_view',device)
+ assert.equal(result.ok,true)
+ assert.equal(result.events.length,1)
+ assert.ok(!JSON.stringify(result).includes('Private'))
+ for(const action of ['bootstrap','rows','insert','update','delete','bedside_checkin','echo_pair','echo_revoke','workspace_context'])assert.equal(post(action,device).ok,false)
+ assert.equal(post('echo_revoke',owner).ok,true)
+ assert.equal(post('bedside_view',device).ok,false)
+})

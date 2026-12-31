@@ -38,7 +38,7 @@ export type LogoKey = 'classic' | 'rings' | 'bloom' | 'mono' | 'glass'
 
 export const DEFAULT_PREFS: Prefs = {
   windows: { morning: '04:30', log: '09:00', night: '20:00' },
-  tabs: ['tasks', 'atlas', 'journal'],
+  tabs: ['plan', 'atlas', 'journal'],
   theme: 'dark',
   logo: 'classic',
   pauseMotion: false,
@@ -58,7 +58,7 @@ export const DEFAULT_PREFS: Prefs = {
   pay: { rate: null, tips: null },
 }
 
-const VALID_TABS = new Set(['tasks', 'atlas', 'calendar', 'log', 'journal', 'school', 'health', 'habits', 'reading', 'goals', 'review', 'people', 'records', 'notes'])
+const VALID_TABS = new Set(['plan','tasks', 'atlas', 'calendar', 'log', 'journal', 'school', 'health', 'habits', 'reading', 'goals', 'review', 'people', 'records', 'notes'])
 
 const merge = (p: Partial<Prefs> | undefined): Prefs => {
   const cleanedTabs = (p?.tabs ?? []).filter((t) => VALID_TABS.has(t))

@@ -231,6 +231,7 @@ export function TaskSheet({ task, onClose }: { task: Task | null; onClose: () =>
     try {
       await update('tasks', task!.id, {
         title: title.trim(),
+        estimate_min: f.estimate_min ?? null,
         notes: notes || null,
         area_id: area_id ?? null,
         due_time: due_time || null,
@@ -271,6 +272,7 @@ export function TaskSheet({ task, onClose }: { task: Task | null; onClose: () =>
   return (
     <Sheet open={!!task} onClose={save} title="Task">
       <input class="input title bare" value={f.title ?? ''} onInput={(e) => setF({ ...f, title: (e.target as HTMLInputElement).value })} />
+      <label class="field">Minutes<input type="number" class="input" min="1" max="1440" value={f.estimate_min??""} onInput={e=>setF({...f,estimate_min:e.currentTarget.value?Math.min(1440,Math.max(1,Math.round(Number(e.currentTarget.value)))):null})}/></label>
       {checklist(f.notes).length > 0 && (
         <div class="tchecks">
           {checklist(f.notes).map((c) => (
@@ -529,6 +531,7 @@ export function AddTask({ defaults, placeholder = 'Add a task' }: { defaults?: P
       title,
       status,
       due_date: p.due_date ?? d.due_date ?? null,
+      estimate_min: p.estimate_min ?? d.estimate_min ?? null,
       due_time: p.due_time,
       priority: p.priority || d.priority || 0,
       area_id: p.area_id ?? d.area_id ?? null,

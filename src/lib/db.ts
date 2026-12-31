@@ -173,6 +173,7 @@ export function hydrateBootstrap(raw: Record<string, unknown>, persist = true, q
     due_time: timeOnly(t.due_time),
     scheduled_for: dateOnly(t.scheduled_for),
     estimate_min: numOrNull(t.estimate_min),
+    resume: t.resume ? String(t.resume) : undefined,
     completed_at: t.completed_at ? String(t.completed_at) : null,
     created_at: t.created_at ? String(t.created_at) : '',
     updated_at: t.updated_at ? String(t.updated_at) : undefined,

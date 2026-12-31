@@ -5,24 +5,20 @@ import {
   today,
   fmtLongDate,
   partOfDay,
-  fmtTime,
   daysUntil,
   daysBetween,
   fmtDay,
   weekStart,
   dayKey,
   fromKey,
-  fmtShort,
-  checkinDay,
 } from '../lib/dates'
-import { eventDay } from '../lib/cal'
-import { nextCommuteAlert } from '../lib/commute'
 import { assessReadiness } from '../lib/readiness'
 import { normalizeHabit, normalizeHabitLog, summarizeHabits } from '../lib/habits'
-import { usePrefs, phaseNow, calRole } from '../lib/prefs'
+import { usePrefs, phaseNow } from '../lib/prefs'
 import { Icon } from '../ui/icons'
 import { Sheet, ThemeToggle, haptic, lockBodyScroll, unlockBodyScroll } from '../ui/kit'
-import { TaskSheet, openTask } from './Tasks'
+import {PRIVATE,STAGE} from '../lib/gas'
+import { Start } from './Start'
 import { useRows } from '../lib/rows'
 import { renewalState, renewalText } from '../lib/renewals'
 import {
@@ -32,7 +28,7 @@ import {
   setThreadPlayground,
   subscribePlaygroundHud,
 } from '../thread/store'
-import type { FeedbackItem, Task } from '../lib/types'
+import type { FeedbackItem } from '../lib/types'
 import type { Rec } from './Records'
 import type { RingDay } from './Ring'
 
@@ -147,83 +143,8 @@ function HabitsPill() {
   )
 }
 
-function RitualStrip() {
-  const prefs = usePrefs()
-  const checkins = useStore((s) => s.checkins)
-  const phase = phaseNow(prefs)
-  const t = today()
-  const nightDay = checkinDay('night')
-  const morning = checkins.find((c) => c.kind === 'morning' && c.day === t)
-  const night = checkins.find((c) => c.kind === 'night' && c.day === nightDay)
-
-  if (phase === 'morning' && !morning) {
-    return (
-      <div class="home-v52-ritual">
-        <a class="home-v52-ritual-main" href="#/checkin/morning">
-          <span class="hr-ico"><Icon name="sun" size={18} /></span>
-          <span class="hr-text">
-            <b>Morning Check-In</b>
-            <span>Sleep glance &amp; focus</span>
-          </span>
-          <span class="hr-arrow" aria-hidden="true">→</span>
-        </a>
-        <button type="button" class="home-v52-mood-btn" onClick={() => setState({ feel: true })} aria-label="Log Mood">
-          <Icon name="smile" size={17} />
-          <span>Mood</span>
-        </button>
-      </div>
-    )
-  }
-  if (phase === 'night' && !night) {
-    return (
-      <div class="home-v52-ritual">
-        <a class="home-v52-ritual-main" href="#/checkin/night">
-          <span class="hr-ico"><Icon name="moon" size={18} /></span>
-          <span class="hr-text">
-            <b>Nightly Check-In</b>
-            <span>One win &amp; wind down</span>
-          </span>
-          <span class="hr-arrow" aria-hidden="true">→</span>
-        </a>
-        <button type="button" class="home-v52-mood-btn" onClick={() => setState({ feel: true })} aria-label="Log Mood">
-          <Icon name="smile" size={17} />
-          <span>Mood</span>
-        </button>
-      </div>
-    )
-  }
-  if (morning?.intention) {
-    return (
-      <div class="home-v52-ritual">
-        <a class="home-v52-ritual-main" href="#/checkin/morning">
-          <span class="hr-ico"><Icon name="check" size={18} /></span>
-          <span class="hr-text">
-            <b>{morning.intention}</b>
-            <span>Today’s intention</span>
-          </span>
-        </a>
-        <button type="button" class="home-v52-mood-btn" onClick={() => setState({ feel: true })} aria-label="Log Mood">
-          <Icon name="smile" size={17} />
-          <span>Mood</span>
-        </button>
-      </div>
-    )
-  }
-  return (
-    <div class="home-v52-ritual">
-      <button type="button" class="home-v52-ritual-main" onClick={() => setState({ feel: true })}>
-        <span class="hr-ico"><Icon name="smile" size={18} /></span>
-        <span class="hr-text">
-          <b>Log Mood</b>
-          <span>Quick pulse check</span>
-        </span>
-        <span class="hr-arrow" aria-hidden="true">→</span>
-      </button>
-    </div>
-  )
-}
-
 const HUB_ROOMS: { r: string; label: string; icon: string; badge?: 'tasks' | 'atlas' }[] = [
+  { r: 'plan', label: 'Plan', icon: 'cal' },
   { r: 'tasks', label: 'Tasks', icon: 'tasks', badge: 'tasks' },
   { r: 'calendar', label: 'Calendar', icon: 'cal' },
   { r: 'atlas', label: 'Atlas', icon: 'branch', badge: 'atlas' },
@@ -391,15 +312,9 @@ function ThreadPlayground({ active, onDone }: { active: boolean; onDone: () => v
 }
 
 export function Home() {
-  const events = useStore((s) => s.events)
-  const commute = useStore((s) => s.commute)
-  const tasks = useStore((s) => s.tasks)
-  const drive = useStore((s) => s.drive)
-  const recs = useRows<Rec>('records')
   const fbRows = useRows<FeedbackItem>('feedback')
   const prefs = usePrefs()
 
-  const [editTask, setEditTask] = useState<Task | null>(null)
   const [hubOpen, setHubOpen] = useState(false)
   const [playground, setPlayground] = useState(false)
   const [, setClockTick] = useState(0)
@@ -452,51 +367,16 @@ export function Home() {
   }
 
   const greet = { morning: 'Good morning', afternoon: 'Good afternoon', evening: 'Good evening', night: 'Good evening' }[partOfDay()]
-  const t0 = today()
-  const nowMs = Date.now()
-
-  const schedule = events
-    .filter(
-      (e) =>
-        (e.all_day ? eventDay(e) >= t0 : Date.parse(e.ends_at ?? e.starts_at) > nowMs) &&
-        daysUntil(eventDay(e)) <= 1 &&
-        calRole(prefs, e.calendar_name) !== 'assignments',
-    )
-    .sort((a, b) => Date.parse(a.starts_at) - Date.parse(b.starts_at))
-    .slice(0, 2)
-
-  const commuteAlert = nextCommuteAlert(events, commute, prefs)
-
-  const priorityTasks = tasks
-    .filter((x) => openTask(x) && x.status !== 'inbox' && x.status !== 'waiting')
-    .sort((a, b) => {
-      const aDue = a.due_date && a.due_date <= t0 ? 0 : 1
-      const bDue = b.due_date && b.due_date <= t0 ? 0 : 1
-      if (aDue !== bDue) return aDue - bDue
-      return (a.due_date ?? '9999').localeCompare(b.due_date ?? '9999') || b.priority - a.priority
-    })
-    .slice(0, 2)
-
-  const expiringDoc = (recs ?? []).find((r) => r.expires_on && daysUntil(r.expires_on) <= 30 && daysUntil(r.expires_on) >= -90)
-  const inboxCount = drive?.inbox_count ?? 0
   const openFeedback = (fbRows ?? []).filter((r) => r.status !== 'done').length
-  const extraPriority =
-    priorityTasks.length < 2 && inboxCount > 0
-      ? 'inbox'
-      : priorityTasks.length < 2 && expiringDoc
-        ? 'doc'
-        : null
-
   return (
     <div class={`home-v52 ${playground ? 'is-playground-open' : ''}`}>
       <header class="home-v52-top">
         <div class="home-v52-heading">
-          <div class="home-v52-date">{fmtLongDate()}</div>
+          <div class="home-v52-date">{STAGE?"Preview · Sample data":fmtLongDate()}</div>
           <h1>{greet}</h1>
         </div>
         <div class="home-v52-tools">
-          <HabitsPill />
-          <SleepPill />
+          {!PRIVATE&&<><HabitsPill /><SleepPill /></>}
           <button
             type="button"
             class="icon-btn sm"
@@ -579,76 +459,9 @@ export function Home() {
         <span class="home-a-cue" aria-hidden="true">Tap for Menu</span>
       </div>
 
-      <section class="home-v52-deck" aria-label="Today at a glance">
-        <RitualStrip />
-
-        <div class="home-v52-grid">
-          <div class="home-v52-card">
-            <div class="home-v52-card-h">
-              <span class="eyebrow">Schedule</span>
-              {commuteAlert ? (
-                <a class="home-v52-leave" href={commuteAlert.mapsHref} target="_blank" rel="noopener noreferrer">
-                  Leave {commuteAlert.leaveLabel}
-                </a>
-              ) : (
-                <a class="home-v52-more" href="#/calendar">Calendar →</a>
-              )}
-            </div>
-            {schedule.length > 0 ? (
-              schedule.map((e) => (
-                <a key={e.id} class="home-v52-row muted-row" href="#/calendar">
-                  <span class="row-title">{e.title}</span>
-                  <span class="row-meta">{eventDay(e) !== t0 ? 'Tmrw' : e.all_day ? 'All day' : fmtTime(e.starts_at)}</span>
-                </a>
-              ))
-            ) : (
-              <div class="home-v52-empty">Clear calendar ahead.</div>
-            )}
-          </div>
-
-          <div class="home-v52-card">
-            <div class="home-v52-card-h">
-              <span class="eyebrow">Priority</span>
-              <a class="home-v52-more" href="#/tasks">Tasks →</a>
-            </div>
-            {priorityTasks.map((t) => (
-              <button key={t.id} type="button" class="home-v52-row" onClick={() => setEditTask(t)}>
-                <span class="row-title">{t.title}</span>
-                <span class="row-meta">
-                  {t.due_date ? (daysUntil(t.due_date) < 0 ? 'Late' : daysUntil(t.due_date) === 0 ? 'Today' : fmtShort(t.due_date)) : 'Open'}
-                </span>
-              </button>
-            ))}
-            {extraPriority === 'inbox' && (
-              <a class="home-v52-row" href="#/atlas">
-                <span class="row-title">{inboxCount} in Drive Inbox</span>
-                <span class="row-meta">Review →</span>
-              </a>
-            )}
-            {extraPriority === 'doc' && expiringDoc && (
-              <a class="home-v52-row" href="#/records">
-                <span class="row-title">{expiringDoc.name}</span>
-                <span class="row-meta">
-                  {renewalState(expiringDoc) === 'auto_soon'
-                    ? `Auto ${daysUntil(expiringDoc.expires_on!)}d`
-                    : renewalState(expiringDoc) === 'auto_recent'
-                      ? 'Auto-renewed'
-                      : daysUntil(expiringDoc.expires_on!) < 0
-                        ? 'Expired'
-                        : `${daysUntil(expiringDoc.expires_on!)}d`}
-                </span>
-              </a>
-            )}
-            {!priorityTasks.length && !extraPriority && (
-              <div class="home-v52-empty">All clear for today.</div>
-            )}
-          </div>
-        </div>
-      </section>
-
+      <Start />
       <QuickHub open={hubOpen} onClose={() => setHubOpen(false)} />
       <ThreadPlayground active={playground} onDone={closePlayground} />
-      <TaskSheet task={editTask} onClose={() => setEditTask(null)} />
     </div>
   )
 }

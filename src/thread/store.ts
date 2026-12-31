@@ -38,7 +38,7 @@ export function roleForRoute(base: string, sub?: string): ThreadDescriptor {
   if (base === 'log' || base === 'journal' || base === 'review' || base === 'checkin' || base === 'habits') {
     return { role: 'spine', key: `spine:${base}` }
   }
-  if (base === 'calendar' || base === 'school' || base === 'goals' || base === 'area') {
+  if (base === 'plan' || base === 'calendar' || base === 'school' || base === 'goals' || base === 'area') {
     return { role: 'horizon', key: `hor:${base}` }
   }
   if (base === 'reading' || base === 'people' || base === 'notes' || base === 'more' || base === 'help') {
