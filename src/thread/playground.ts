@@ -50,6 +50,8 @@ export type PlaygroundWorld = {
 
 /** Seconds to ease from the release point back onto the wandering path. */
 export const RELEASE_GLIDE_SEC = 1.8
+/** Hardest the head may change velocity (px/s²), so a sharp reversal rounds into a turn. */
+export const HEAD_MAX_ACCEL = 3600
 
 export const TUBE_COLLISION_PAD = 10
 
@@ -525,6 +527,8 @@ export function stepPlaygroundWorld(
   const head = nodes[0]!
   const headTx = flourishTargets ? lerp(tx, flourishTargets[0]!.x, pg.flourishBlend) : tx
   const headTy = flourishTargets ? lerp(ty, flourishTargets[0]!.y, pg.flourishBlend) : ty
+  const headVx = Number.isFinite(head.vx) ? head.vx : 0
+  const headVy = Number.isFinite(head.vy) ? head.vy : 0
   stepSecondOrder2D(
     head,
     headTx,
@@ -536,6 +540,12 @@ export function stepPlaygroundWorld(
     PLAYGROUND_HEAD_PROFILE.maxStepPx,
     maxSpeed,
   )
+  const turn = Math.hypot(head.vx - headVx, head.vy - headVy)
+  if (turn > HEAD_MAX_ACCEL * safeDt) {
+    const keep = (HEAD_MAX_ACCEL * safeDt) / turn
+    head.vx = headVx + (head.vx - headVx) * keep
+    head.vy = headVy + (head.vy - headVy) * keep
+  }
   head.x = Math.max(16, Math.min(W - 16, head.x))
   head.y = Math.max(skyH + 8, Math.min(H - 16, head.y))
 
