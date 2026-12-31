@@ -451,8 +451,7 @@ export function ClassPage({ slug }: { slug: string }) {
       <div class="cr-grid">
         <div class="cr-main">
           <section class="cr-capture" aria-label={`Add to ${code}`}>
-        <AddTask defaults={{ area_id: eduArea?.id ?? null, tags: [codeSlug(code)], status: 'open' }} placeholder={`Add an assignment to ${code}…`} />
-        <div class="cr-capture-hint">Try “Problem set 4 fri !2” · filed under {code}</div>
+        <AddTask defaults={{ area_id: eduArea?.id ?? null, tags: [codeSlug(code)], status: 'open' }} placeholder={`Add an assignment to ${code}…`} example={`Try “Problem set 4 fri !2” · filed under ${code}`} addedMessage={`Added to ${code} · see Coming up`} />
       </section>
 
       {/* Before the term / before class */}

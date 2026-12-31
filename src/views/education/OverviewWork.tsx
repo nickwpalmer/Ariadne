@@ -25,6 +25,8 @@ export function OverviewWork({ courses, preparing }: {
   })
   const overdue = items.filter(i => i.bucket === 'overdue').length
   const week = items.filter(i => soon(i)).length
+  // Prep leads before term, unless real work is already late or close.
+  const prepFirst = preparing && !overdue && !week
   const visible = items
     .filter(i => !minutes || (i.task?.estimate_min && i.task.estimate_min > 0 && i.task.estimate_min <= minutes))
   const prep = courses.flatMap(c => (parseMeta(c.meta).prepChecklist ?? [])
@@ -44,7 +46,7 @@ export function OverviewWork({ courses, preparing }: {
   )
   return (
     <div class="folio-work">
-      {preparing && !overdue && checklist}
+      {prepFirst && checklist}
       <section data-education-anchor="work">
         <div class="folio-heading">
           <h3>On my desk</h3>
@@ -82,7 +84,7 @@ export function OverviewWork({ courses, preparing }: {
           {expanded ? 'Show less' : `Show all ${visible.length} items`}
         </button>}
       </section>
-      {(!preparing || !!overdue) && checklist}
+      {!prepFirst && checklist}
       <TaskSheet task={edit?.task ?? null} onClose={() => setEdit(null)} />
       <KeyDateSheet value={(!edit?.task && (edit?.keyDate as KeyDate | undefined)) || null} courses={courses} onClose={() => setEdit(null)} />
     </div>
