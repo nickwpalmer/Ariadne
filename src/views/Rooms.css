@@ -1,0 +1,24 @@
+.room-switch small,
+.menu-view-nav .mvi-label small {
+  display: block;
+  margin-top: 2px;
+  color: var(--muted);
+  font: 400 12px/1.25 var(--font);
+}
+.room-index .room-switch button { padding-block: 6px; }
+.room-index :is(a, button):focus-visible {
+  outline: 2px solid var(--gold);
+  outline-offset: 2px;
+}
+.room-index [data-lead] {
+  border-color: var(--gold);
+  font-weight: 600;
+}
+.menu-view-nav [data-lead] .mvi-label {
+  padding-block: 9px;
+  font-size: 17px;
+}
+[data-group="Reflect"] .menu-view-nav { gap: 12px; }
+[data-group="Reflect"] .menu-view-nav .mvi-label { font-style: italic; }
+[data-group="Explore"] .menu-view-nav { gap: 6px; }
+[data-group="Explore"] .menu-view-nav .mvi-label { letter-spacing: .035em; }

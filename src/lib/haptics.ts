@@ -58,7 +58,8 @@ export function haptic(kind: 'tap' | 'success' | 'warn' = 'tap') {
     if (typeof navigator.vibrate === 'function') { navigator.vibrate(kind === 'success' ? [8, 50, 12] : kind === 'warn' ? [14, 40, 14] : 8); return }
     // Never steal focus or dismiss the iOS keyboard while typing in a text field.
     const prev = document.activeElement
-    if (isEditableTextEl(prev)) return
+    // WebKit also moves focus from keyboard-operated links and buttons to the switch.
+    if (isEditableTextEl(prev) || prev?.matches(':focus-visible')) return
     const l = ensure()
     l.click()
     if (proxyInput && document.activeElement === proxyInput) {

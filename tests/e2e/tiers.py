@@ -277,6 +277,56 @@ def t1_home_a_menu(ctx: TestContext) -> None:
         pg_ctx.close()
 
 
+@register_test("T1-03b_rooms_return", 1, "Back restores the room group, scroll position and keyboard focus")
+def t1_rooms_return(ctx: TestContext) -> None:
+    pg_ctx, page, guard = ctx.new_mobile_page(320, 568)
+    try:
+        goto_route(page, ctx.base_url, "home")
+        page.locator(".home-a-hit").tap()
+        for group, route in [("Organize", "plan"), ("Organize", "school"), ("Explore", "records")]:
+            switch = page.get_by_role("button", name=group, exact=True)
+            if switch.get_attribute("aria-pressed") != "true":
+                switch.tap()
+            room = page.locator(f'.room-index a[href="#/{route}"]')
+            room.evaluate("a => a.scrollIntoView({block: 'center'})")
+            y = page.evaluate("scrollY")
+            if route == "records" and y < 1:
+                raise ProbeError("Expected a scrolled menu on the small phone")
+            room.tap()
+            page.wait_for_url(f"**#/{route}", timeout=4000)
+            page.locator(".room-index").wait_for(state="hidden")
+            wait_app_ready(page)
+            page.go_back()
+            room.wait_for(state="visible", timeout=4000)
+            page.wait_for_function("y => Math.abs(scrollY - y) < 2", arg=y, timeout=3000)
+            if not room.evaluate("a => document.activeElement === a"):
+                raise ProbeError(f"Lost focus returning from {route}")
+        assert_no_overflow(page, "room return")
+        page.locator("#ariadne-menu-a-slot").tap()
+        page.locator(".home-a-hit").wait_for()
+        guard.assert_clean("T1-03b")
+    finally:
+        pg_ctx.close()
+
+
+@register_test("T1-03c_rooms_keyboard", 1, "All rooms opens at the selected group for keyboard users")
+def t1_rooms_keyboard(ctx: TestContext) -> None:
+    pg_ctx, page, guard = ctx.new_mobile_page(1280, 800, device_scale_factor=1, is_mobile=False, has_touch=False)
+    try:
+        goto_route(page, ctx.base_url, "home")
+        page.get_by_role("link", name="All rooms").press("Enter")
+        page.locator('.room-switch button[aria-pressed="true"]:focus').wait_for(timeout=5000)
+        page.keyboard.press("Tab")
+        page.keyboard.press("Tab")
+        page.keyboard.press("Enter")
+        page.locator('.room-switch button[aria-pressed="true"]').filter(has_text="Explore").wait_for(timeout=5000)
+        page.keyboard.press("Tab")
+        page.locator('.room-index a[href="#/atlas"]:focus').wait_for(timeout=5000)
+        guard.assert_clean("T1-03c")
+    finally:
+        pg_ctx.close()
+
+
 @register_test("T1-04_menu_search_finds_courses_cold", 1, "Menu Search trigger opens CommandPalette and finds courses on cold boot")
 def t1_menu_search_courses(ctx: TestContext) -> None:
     pg_ctx, page, guard = ctx.new_mobile_page(390, 844)
