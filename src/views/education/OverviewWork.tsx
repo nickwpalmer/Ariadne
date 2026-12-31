@@ -24,7 +24,8 @@ export function OverviewWork({ courses, preparing }: {
     return i.courses.some(c => codes.has(norm(c))) && (!i.courseId || ids.has(i.courseId))
   })
   const overdue = items.filter(i => i.bucket === 'overdue').length
-  const week = items.filter(i => soon(i)).length
+  // Term and event dates are listed, but only work counts as due.
+  const week = items.filter(i => i.kind !== 'date' && soon(i)).length
   // Prep leads before term, unless real work is already late or close.
   const prepFirst = preparing && !overdue && !week
   const visible = items

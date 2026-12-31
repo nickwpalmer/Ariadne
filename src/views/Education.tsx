@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'preact/hooks'
 import { useStore } from '../lib/store'
-import { useRows } from '../lib/rows'
+import { rowsFailure, useRows } from '../lib/rows'
+import { CoursesUnavailable } from './education/CoursesUnavailable'
 import { educationHub } from '../lib/hubs'
 import { dailySeries, fmtValue } from '../lib/metrics'
 import { today, fmtDay, dayKey, fromKey, lastNDays } from '../lib/dates'
@@ -112,6 +113,7 @@ function Overview() {
   const openSchCount = scholarships.filter((s) => s.status === 'to_apply' || s.status === 'applied').length
 
   if (!rows) return <p role="status">Loading courses…</p>
+  if (!rows.length && rowsFailure('courses')) return <CoursesUnavailable />
   return (
     <div ref={dashboard} class="folio">
       <div class="folio-heading" data-education-anchor="term">

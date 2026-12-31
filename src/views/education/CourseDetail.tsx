@@ -1,6 +1,7 @@
 import { useEffect, useState } from "preact/hooks"
 import { useStore, toast } from "../../lib/store"
-import { useRows, patchRow } from "../../lib/rows"
+import { useRows, patchRow, rowsFailure } from "../../lib/rows"
+import { CoursesUnavailable } from "./CoursesUnavailable"
 import { dayKey, daysUntil, fmtDay, fmtShort, fmtWeekday, fromKey, today } from "../../lib/dates"
 import { usePrefs } from "../../lib/prefs"
 import type { CourseMeta, Task } from "../../lib/types"
@@ -10,7 +11,7 @@ import { PageHead, Sheet, haptic } from "../../ui/kit"
 import { KeyDateSheet, type KeyDate } from "../School"
 import { AddTask, KINDS, TaskRow, TaskSheet, kindOf } from "../Tasks"
 import { CourseSheet } from "./CourseSheet"
-import { type Course, META_COLORS, META_ICONS, codeSlug, fmtSessionTime, norm, parseMeta, shortMeets, tint, useWork } from "./types"
+import { type Course, META_COLORS, META_ICONS, codeSlug, fmtSessionTime, isUpcomingStatus, norm, parseMeta, shortMeets, tint, useWork } from "./types"
 import { clock12, linkLabels, mergeCourseMeta, relDay, safeHref, termSpan } from "./courseSchedule"
 import { nextMeeting, offeringsFor, patternsFor } from "./schedule"
 import { isOutstanding, setWorkDone, useAcademicWork, type WorkItem } from "./work"
@@ -304,8 +305,13 @@ export function ClassPage({ slug }: { slug: string }) {
   }
 
   const activeTimerForCourse = timer.active && norm(timer.courseCode) === codeNorm
-  const statusLabel = c?.status === 'current' ? 'Active' : c?.status === 'upcoming' ? 'Upcoming' : c?.status === 'planned' ? 'Planned' : c?.status === 'done' ? 'Completed' : c?.status
+  // The stored status is not rewritten on the first day, so the dates decide.
+  const underway = !!c && isUpcomingStatus(c.status) && !!c.starts_on && c.starts_on <= t0 && (!c.ends_on || c.ends_on >= t0)
+  const statusLabel = c?.status === 'current' || underway ? 'Active' : c?.status === 'upcoming' ? 'Upcoming' : c?.status === 'planned' ? 'Planned' : c?.status === 'done' ? 'Completed' : c?.status
   const nextLabel = next ? (next.ongoing ? 'In class now' : relDay(next.day)) : ''
+
+  // Without the course list this page cannot tell "not added" from "not loaded".
+  if (!c && courses && rowsFailure('courses')) return <CoursesUnavailable />
 
   return (
     <div class={`cr ${pauseMotion ? 'still' : ''}`} style={`--c:${color}`}>
