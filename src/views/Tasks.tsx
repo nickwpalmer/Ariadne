@@ -12,7 +12,7 @@ import {
 import { useStore, toast, areaById, getState, allTags } from '../lib/store'
 import { REPEATS, repeatLabel, nextDue } from '../lib/repeat'
 import { addTask, setTaskDone, update, remove, restore } from '../lib/db'
-import { openCourses, parseQuick } from '../lib/parse'
+import { parseQuick, type CourseHint } from '../lib/parse'
 import { today, inDays, fmtDay, fmtClock, daysUntil, weekStart, dayKey, addDays } from '../lib/dates'
 import type { Task, TaskStatus } from '../lib/types'
 import { Icon } from '../ui/icons'
@@ -508,7 +508,7 @@ export function AddTask({ defaults, placeholder = 'Add a task' }: { defaults?: P
   useEffect(() => () => {
     if (blurTimerRef.current != null) window.clearTimeout(blurTimerRef.current)
   }, [])
-  const p = parseQuick(v, areas, allTags(), openCourses(peekRows('courses') ?? []))
+  const p = parseQuick(v, areas, allTags(), peekRows<CourseHint>('courses') ?? [])
   async function add(e: Event) {
     e.preventDefault()
     if (!v.trim()) return

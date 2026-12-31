@@ -979,3 +979,12 @@ test('parseQuick: a named course level never files under a different course', as
   assert.equal(tag('calc practice', [courses[0]]), 'MATH-101')
   assert.equal(tag('calc practice'), null)
 })
+
+test('parseQuick: finished courses still match by code or name, but not by nickname', async () => {
+  const parseMod = await loadTs('src/lib/parse.ts')
+  const courses = [{ code: 'MATH 101', name: 'Calculus I', status: 'done' }, { code: 'MATH 102', name: 'Calculus II', status: 'upcoming' }]
+  const tag = (text) => parseMod.parseQuick(text, [], [], courses).course_tag
+  assert.equal(tag('MATH 101 grade appeal'), 'MATH-101')
+  assert.equal(tag('Calculus I grade appeal'), 'MATH-101')
+  assert.equal(tag('calc practice'), 'MATH-102')
+})

@@ -3,7 +3,7 @@ import { allTags, useStore, setState, toast, getState } from '../lib/store'
 import { loadRows, peekRows } from '../lib/rows'
 import { addTask, insert } from '../lib/db'
 import {ruleFor, type Rule} from '../lib/guidance'
-import { openCourses, parseQuick, type CourseHint } from '../lib/parse'
+import { parseQuick, type CourseHint } from '../lib/parse'
 import { repeatLabel } from '../lib/repeat'
 import { fmtDay, fmtClock } from '../lib/dates'
 import { Sheet, haptic } from '../ui/kit'
@@ -33,7 +33,7 @@ export function Capture() {
   const [idea, setIdea] = useState(false)
   const ref = useRef<HTMLTextAreaElement>(null)
   const [context, setContext] = useState<string>()
-  const readCourses = () => openCourses(peekRows('courses') ?? [])
+  const readCourses = () => peekRows<CourseHint>('courses') ?? []
   useEffect(() => {
     if (open) {
       setContext(classInView(readCourses()))
