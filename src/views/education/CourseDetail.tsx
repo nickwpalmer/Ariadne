@@ -15,6 +15,7 @@ import { type Course, META_COLORS, META_ICONS, codeSlug, fmtSessionTime, isUpcom
 import { clock12, linkLabels, mergeCourseMeta, relDay, safeHref, termSpan } from "./courseSchedule"
 import { nextMeeting, offeringsFor, patternsFor } from "./schedule"
 import { isOutstanding, setWorkDone, useAcademicWork, type WorkItem } from "./work"
+import { emitThreadShimmer } from "../../thread/store"
 import "./course-room.css"
 
 function CourseMetaSheet({
@@ -293,6 +294,8 @@ export function ClassPage({ slug }: { slug: string }) {
     haptic()
     try {
       if (await setWorkDone(it, true)) {
+        // The same acknowledgement a task checkbox gives.
+        emitThreadShimmer(0.9, 'lift')
         toast(`Done: ${it.title}`, () => void setWorkDone({ ...it, status: 'done', refs: it.refs.map((r) => ({ ...r, done: true })) }, false).catch(() => {}))
       }
     } catch {
