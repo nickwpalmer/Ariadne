@@ -44,7 +44,12 @@ export type PlaygroundWorld = {
   flourishCurveTimer: number
   flourishSpot: { x: number; y: number; scale: number }
   flourishTargetSpot: { x: number; y: number; scale: number }
+  /** Where the head was when the pointer lifted, and how long ago, so it can drift rather than dart. */
+  release?: { x: number; y: number; sec: number }
 }
+
+/** Seconds to ease from the release point back onto the wandering path. */
+export const RELEASE_GLIDE_SEC = 1.8
 
 export const TUBE_COLLISION_PAD = 10
 
@@ -195,6 +200,7 @@ export function initPlaygroundChain(pg: PlaygroundWorld, W: number, H: number, s
     return prev ? Math.hypot(p.x - prev.x, p.y - prev.y) : spacing
   }) : []
   pg.idleSec = 0
+  pg.release = undefined
   pg.flourishBlend = 0
   pg.flourishCurveTimer = 0
   const sp = findSafeFlourishSpot(pg, W, H)
@@ -505,7 +511,15 @@ export function stepPlaygroundWorld(
     const t = clock * 0.65
     tx = W * 0.45 + Math.sin(t) * Math.min(W * 0.18, 120)
     ty = H * 0.42 + Math.sin(t * 2) * Math.min(H * 0.1, 64)
-  }
+    if (pg.release) {
+      pg.release.sec += safeDt
+      const u = Math.min(1, pg.release.sec / RELEASE_GLIDE_SEC)
+      const ease = u * u * (3 - 2 * u)
+      tx = lerp(pg.release.x, tx, ease)
+      ty = lerp(pg.release.y, ty, ease)
+      if (u === 1) pg.release = undefined
+    }
+  } else pg.release = { x: nodes[0]!.x, y: nodes[0]!.y, sec: 0 }
 
   const maxSpeed = W < 700 ? 325 : PLAYGROUND_HEAD_PROFILE.maxVel ?? 460
   const head = nodes[0]!
