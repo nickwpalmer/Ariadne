@@ -4671,7 +4671,7 @@ body.playground-open .nav {
 .guide-line a{padding:12px 0;font-size:19px;font-weight:600}
 .guide-row{min-height:60px;border-top:1px solid var(--line);padding:10px 0;overflow-wrap:anywhere}
 .guide-row small{display:block;color:var(--muted);margin-top:3px;font-size:13px}
-.guide-row button.grow{display:block;text-align:left;color:var(--text);font-size:16px;padding:0;min-width:0;overflow-wrap:anywhere}
+.guide-row button.grow,.guide-row .plan-step{display:block;text-align:left;color:var(--text);font-size:16px;padding:0;min-width:0;overflow-wrap:anywhere}
 .guide-row .guide-check{font-size:27px;color:var(--gold-text);padding:0}
 .plan-time{font-size:14px;flex:0 0 84px;color:var(--gold-text)}
 @media(max-width:760px){.plan-grid{grid-template-columns:1fr}.guide-panel{padding:12px}.guide-row{gap:6px}.start-dock{margin-bottom:2dvh}}
@@ -4705,3 +4705,37 @@ body.kb-open .start-dock{margin-bottom:0}
 .room-tools a{flex:1;justify-content:center;background:none;border:0;color:var(--muted);padding:0 4px}
 .room-index .qh-room .mvi-ico{display:flex;width:auto;height:auto}
 .entry-field button{display:grid;place-items:center}
+
+/* A single open step, with room for the thread to fold above it. */
+.one-strip,.one-actions,.one-top{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.one-top{justify-content:space-between}
+.one-strip{margin-top:42px}
+.one-view{max-width:680px;margin:0 auto}
+.one-body{display:flex;flex-direction:column;align-items:center;text-align:center;gap:24px;padding:clamp(18px,7dvh,76px) 0 24px}
+.one-gesture{width:min(100%,320px);height:clamp(92px,21dvh,200px);pointer-events:none}
+.one-copy{display:grid;gap:12px;max-width:100%;overflow-wrap:anywhere}
+.one-copy h1{font-size:clamp(26px,4vw,40px);line-height:1.15;text-wrap:balance}
+.one-copy p{line-height:1.55}
+.one-copy .eyebrow{color:var(--gold-text)}
+.one-note{white-space:pre-wrap;font-size:18px;max-width:38ch;margin:auto}
+.one-actions{justify-content:center}
+.one-actions .btn,.one-strip .btn,.one-top .btn,.one-other{min-height:44px}
+.one-other{display:flex;align-items:center;font-size:14px;color:var(--muted)}
+@media(max-height:620px){.one-body{gap:12px;padding-top:6px}.one-gesture{height:74px}}
+.one-links{display:flex;justify-content:center;gap:8px 22px;flex-wrap:wrap}
+.one-top .btn,.one-strip .btn,.one-actions .btn,.one-links a{text-decoration:none}
+.one-links a:hover{color:var(--gold-text)}
+@media(max-height:500px) and (min-width:600px){
+ .one-body{display:grid;grid-template-columns:36% minmax(0,1fr);justify-items:center;align-content:center;gap:10px}
+ .one-body>*{grid-column:2}
+ .one-body .one-gesture{grid-column:1;grid-row:1 / span 3;height:130px}
+ .one-copy{gap:6px}
+}
+@media(max-height:500px){.one-body{gap:8px}.one-links{gap:0 15px}.one-copy h1{font-size:24px}}
+
+.guide-row .plan-step{flex:1;min-height:44px;display:flex;flex-direction:column;justify-content:center}
+.guide-row .plan-step:hover{color:var(--gold-text)}
+@media(max-width:360px){.one-top .btn{padding-inline:8px}.one-top{gap:0}}
+@media(prefers-reduced-motion:reduce){
+ .side,.app{transition:none}
+}

@@ -1,13 +1,14 @@
 import { useState } from 'preact/hooks'
 import { useStore, setState, toast } from '../lib/store'
-import { saveProfile, setTaskDone, update } from '../lib/db'
-import { ordered, type Rule } from '../lib/guidance'
+import { saveProfile, setTaskDone } from '../lib/db'
+import { ordered, oneHref, savedPlaces, type Rule } from '../lib/guidance'
 import { fmtDay, fmtTime, dayKey, today } from '../lib/dates'
 import { PageHead, Sheet } from '../ui/kit'
 import { Icon } from '../ui/icons'
-import { TaskSheet } from './Tasks'
 import type { Task } from '../lib/types'
 import { nextCommuteAlert } from '../lib/commute'
+import { OneThing, PlaceEditor } from './OneThing'
+import { emitThreadShimmer } from '../thread/store'
 import { usePrefs } from '../lib/prefs'
 
 function Rules() {
@@ -109,13 +110,25 @@ function Rules() {
     </div>
   )
 }
-export function Plan() {
+export function Plan({ one, params }: { one: boolean; params: URLSearchParams }) {
+  const taskId = params.get('task')
+  const quiet = params.get('quiet') === '1'
+  const raw = Number(params.get('minutes'))
+  const minutes = Number.isSafeInteger(raw) && raw > 0 ? raw : 0
+  return one ? (
+    <OneThing key={params.toString()} id={taskId} quiet={quiet} minutes={minutes} />
+  ) : (
+    <Overview initial={minutes} />
+  )
+}
+
+function Overview({ initial }: { initial: number }) {
   const { events, tasks, goals, commute } = useStore((s) => s)
-  const [minutes, filter] = useState(0),
-    [edit, open] = useState<Task | null>(null),
+  const [minutes, filter] = useState(initial),
     [rules, show] = useState(false)
-  const [pause, hold] = useState<Task | null>(null),
-    [note, write] = useState('')
+  const [pause, hold] = useState<Task | null>(null)
+  const [listPlaces, showPlaces] = useState(false)
+  const places = savedPlaces(tasks)
   const moves = ordered(tasks, goals, today(), minutes || undefined)
   const upcoming = events
     .filter((e) => Date.parse(e.ends_at || e.starts_at) > Date.now() && !e.all_day)
@@ -126,13 +139,30 @@ export function Plan() {
     <>
       <PageHead
         title="Plan"
-        icon="cal"
+        icon="compass"
         action={
           <button class="btn ghost" onClick={() => show(true)}>
             Rules
           </button>
         }
       />
+      <div class="one-strip">
+        {moves[0] ? (
+          <a class="btn" href={oneHref(moves[0], minutes)}>
+            <Icon name="compass" size={18} />
+            One thing
+          </a>
+        ) : (
+          <a class="btn" href="#/plan/one?quiet=1">
+            Take a moment
+          </a>
+        )}
+        {places.length > 0 && (
+          <button class="btn ghost" onClick={() => showPlaces(true)}>
+            Saved places ({places.length})
+          </button>
+        )}
+      </div>
       <div class="plan-grid">
         <section class="guide-panel">
           <div class="guide-line">
@@ -184,7 +214,7 @@ export function Plan() {
             </button>
           </div>
           <div class="entry-modes">
-            {[0, 10, 25, 60].map((n) => (
+            {[...new Set([0, 10, 25, 60, initial])].map((n) => (
               <button aria-pressed={minutes === n} onClick={() => filter(n)}>
                 {n ? n + ' min' : 'All'}
               </button>
@@ -195,9 +225,13 @@ export function Plan() {
               <button
                 class="guide-check"
                 aria-label={'Complete ' + t.title}
-                onClick={() => setTaskDone(t.id, true).catch(() => {})}
+                onClick={() =>
+                  setTaskDone(t.id, true)
+                    .then(() => emitThreadShimmer(0.9, 'lift'))
+                    .catch(() => {})
+                }
               ></button>
-              <button class="grow" onClick={() => open(t)}>
+              <a class="plan-step" href={oneHref(t, minutes)}>
                 {t.title}
                 <small>
                   {[
@@ -208,16 +242,16 @@ export function Plan() {
                     .filter(Boolean)
                     .join(' · ')}
                 </small>
-              </button>
-              <button
-                aria-label={'Save place in ' + t.title}
-                onClick={() => {
-                  hold(t)
-                  write(t.resume || '')
-                }}
-              >
-                {t.resume ? 'Resume' : 'Pause'}
-              </button>
+              </a>
+              {t.resume ? (
+                <a class="btn ghost" href={oneHref(t, minutes)}>
+                  Resume
+                </a>
+              ) : (
+                <button aria-label={'Save place in ' + t.title} onClick={() => hold(t)}>
+                  Pause
+                </button>
+              )}
             </div>
           ))}
           {!moves.length && (
@@ -237,31 +271,33 @@ export function Plan() {
           <a href={'#/' + r}>{l}</a>
         ))}
       </div>
-      <TaskSheet task={edit} onClose={() => open(null)} />
       <Sheet title="Capture rules" open={rules} onClose={() => show(false)}>
         <Rules />
       </Sheet>
-      <Sheet title="Save your place" open={!!pause} onClose={() => hold(null)}>
+      <Sheet title="Saved places" open={listPlaces} onClose={() => showPlaces(false)}>
         <div class="guide-stack">
-          <p>{pause?.title}</p>
-          <label>
-            Where should you pick up?
-            <textarea value={note} placeholder="Start with…" onInput={(e) => write(e.currentTarget.value)} />
-          </label>
-          <button
-            class="btn primary"
-            onClick={async () => {
-              if (!pause) return
-              try {
-                await update('tasks', pause.id, { resume: note.trim(), status: note.trim() ? 'doing' : 'open' })
-                hold(null)
-              } catch {}
-            }}
-          >
-            {note.trim() ? 'Save place' : 'Clear saved place'}
-          </button>
+          {places.map((t) => (
+            <a key={t.id} href={oneHref(t)} class="guide-row">
+              <span class="grow">
+                {t.title}
+                <small>{t.resume}</small>
+              </span>
+              <Icon name="chev" size={18} />
+            </a>
+          ))}
         </div>
       </Sheet>
+      {pause && (
+        <PlaceEditor
+          task={pause}
+          close={() => hold(null)}
+          saved={() => {
+            hold(null)
+            emitThreadShimmer(0.55, 'settle')
+            toast('Place saved')
+          }}
+        />
+      )}
     </>
   )
 }

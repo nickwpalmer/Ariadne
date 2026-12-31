@@ -736,7 +736,8 @@ export function App() {
       </>
     )
 
-  const initialTaskView = new URLSearchParams(route.split('?')[1] || '').get('view') || undefined
+  const params = new URLSearchParams(route.split('?')[1])
+  const initialTaskView = params.get('view') || undefined
   let view
   if (!loaded)
     view = (
@@ -752,7 +753,7 @@ export function App() {
         view = <MenuView />
         break
       case 'plan':
-        view = <Plan />
+        view = <Plan one={sub === 'one'} params={params} />
         break
       case 'tasks':
         view = <Tasks areaKey={sub} initial={initialTaskView} />
@@ -871,7 +872,7 @@ export function App() {
       </div>
       {!isFlow && !isHome && !isMenu && base!=='plan' && <Fab />}
       <FeedbackBubble hidden={isFlow || isHome || isMenu || base==='plan'} />
-      {!isHome && <TabBar base={base} />}
+      {!isHome && !(base === 'plan' && sub === 'one') && <TabBar base={base} />}
       <Capture />
       <FeelSheet />
       <GlobalPersonSheet />

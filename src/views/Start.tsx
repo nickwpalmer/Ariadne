@@ -106,7 +106,12 @@ export function Start() {
                 <p>No matching items in the current data.</p>
               )}
               <a class="btn primary" href={result.href}>
-                Open {result.href.slice(2)} →
+                {result.href.endsWith('?quiet=1')
+                  ? 'Take a moment'
+                  : result.href.startsWith('#/plan/one')
+                    ? 'Focus on this'
+                    : 'Open ' + result.href.slice(2)}{' '}
+                →
               </a>
             </>
           ) : (
@@ -117,6 +122,9 @@ export function Start() {
                   : 'Try a question about your plans.'}
               </p>
               {[
+                'Where did I leave off?',
+                'Give me one thing',
+                'I need a moment',
                 'What’s due today?',
                 'What can I do in 15 minutes?',
                 'What’s on my calendar tomorrow?',

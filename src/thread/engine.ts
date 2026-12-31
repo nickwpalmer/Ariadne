@@ -28,6 +28,7 @@ import {
 import {
   generateEditorialAtlasWord,
   makeAmbientPose,
+  makeStepPose,
   makeAtlasPathPose,
   makeFramePose,
   makeHeaderPose,
@@ -63,6 +64,7 @@ import {
   subscribeThreadHomePress,
   subscribeThreadLoading,
   subscribeThreadShimmer,
+  type Gesture,
 } from './store'
 import type { PoseResult, ThreadPoint } from './types'
 
@@ -147,6 +149,7 @@ export class CalligraphicEngine {
 
   // Global Loading & Simultaneous Completion Shimmer state
   private loading = false
+  private gesture: Gesture = 'glow'
   private compActive = false
   private compT = 0
   private compDur = 0.96
@@ -193,8 +196,8 @@ export class CalligraphicEngine {
       this.pgPointer.lastMoveTime = this.clock
       this.triggerCompletionShimmer(0.7)
     })
-    this.unsubShimmer = subscribeThreadShimmer((strength) => {
-      this.triggerCompletionShimmer(strength)
+    this.unsubShimmer = subscribeThreadShimmer((strength, gesture) => {
+      this.triggerCompletionShimmer(strength, gesture)
     })
     this.loading = isThreadLoading()
     this.unsubLoading = subscribeThreadLoading((busy) => {
@@ -399,11 +402,12 @@ export class CalligraphicEngine {
     this.stopLoop()
   }
 
-  private triggerCompletionShimmer(strength = 1) {
+  private triggerCompletionShimmer(strength = 1, gesture: Gesture = 'glow') {
     if (this.isStaticMode()) return
     this.compActive = true
     this.compT = 0
-    this.compDur = 0.96
+    this.gesture = gesture
+    this.compDur = gesture === 'settle' ? 2.4 : gesture === 'gather' ? 1.85 : 0.96
     this.compStrength = Math.max(this.compStrength * 0.4, Math.min(1.25, Math.max(0.35, strength)))
     this.startOrRenderSingle()
   }
@@ -469,6 +473,7 @@ export class CalligraphicEngine {
     if (snap.base.role === 'tasks') return makeTasksPose(this.W, this.H, isMob, sideW, getThreadTasksTabX())
     if (snap.base.role === 'spine') return makeSpinePose(this.W, this.H, isMob, sideW, snap.base.key, focus.y)
     if (snap.base.role === 'horizon') return makeHorizonPose(this.W, this.H, isMob, sideW, snap.base.key, focus.x)
+    if (snap.base.key === 'amb:one') return makeStepPose(this.W, this.H, sideW)
     if (snap.base.role === 'ambient') return makeAmbientPose(this.W, this.H, isMob, sideW, snap.base.key)
     if (snap.base.role === 'atlas') return makeAtlasPathPose(this.W, this.H, isMob, sideW, snap.base.atlasPath)
     return makeHeaderPose(this.W, this.H, isMob, sideW, snap.base.key)
@@ -843,7 +848,15 @@ export class CalligraphicEngine {
     const isFrame = this.poseRole === 'frame'
     const isHome = this.poseRole === 'home'
     const pressTighten = isHome ? 1 - this.homePress * 0.45 : 1
-    const pressScale = isHome && this.homePress > 0.005 ? 1 - this.homePress * 0.04 : 1
+    const active = this.compActive && !this.transActive
+    const envelope = active ? Math.sin(this.compT * Math.PI) ** 2 : 0
+    const tuck = this.gesture === 'gather' && isHome ? 0.065 * envelope : 0
+    const exhale = this.gesture === 'settle' ? envelope : 0
+    // A slow expansion and longer release. No timer or breathing target.
+    const quiet = this.poseKey === 'amb:one:quiet' && !this.transActive
+    const phase = (this.clock % 10) / 10
+    const easeOut = quiet ? smoothEase(phase < 0.4 ? 1 - phase / 0.4 : (phase - 0.4) / 0.6) : 0
+    const pressScale = (isHome && this.homePress > 0.005 ? 1 - this.homePress * 0.04 : 1) - tuck - easeOut * 0.24 - (isHome ? exhale * 0.045 : 0)
     const amp = (isFrame ? 1.8 : this.poseRole === 'ambient' ? 2.1 : 1.5) * pressTighten
 
     let cx = 0
@@ -871,10 +884,11 @@ export class CalligraphicEngine {
       const ny = dx / len
       const u = i / (n - 1)
       const env = isFrame ? 0.65 + 0.35 * Math.sin(u * Math.PI) : Math.sin(u * Math.PI)
-      const sway = (Math.sin(u * 4.5 + t * 1.05) * 0.65 + Math.sin(u * 7.5 - t * 0.62) * 0.35) * amp * env
+      const sway = (Math.sin(u * 4.5 + t * 1.05) * 0.65 + Math.sin(u * 7.5 - t * 0.62) * 0.35) * amp * env * (1 - exhale)
+      const lift = this.gesture === 'lift' ? 8 * envelope * Math.exp(-16 * (u - this.compT) ** 2) : 0
       const px = pressScale < 1 ? cx + (p.x - cx) * pressScale : p.x
       const py = pressScale < 1 ? cy + (p.y - cy) * pressScale : p.y
-      out[i] = { x: px + nx * sway, y: py + ny * sway, layer: p.layer }
+      out[i] = { x: px + nx * sway, y: py + ny * sway - lift + (isHome ? 8 * exhale + 80 * tuck : 0), layer: p.layer }
     }
     return out
   }
@@ -1139,6 +1153,12 @@ export class CalligraphicEngine {
       drawLuminousWave(cometU - 0.09, 3.8, 0.5, [255, 236, 170])
     }
 
+    if (compWave > 0 && this.gesture === 'gather') {
+      // Both ends meet in the middle when a capture is safely filed.
+      const u = 0.5 * smoothEase(this.compT)
+      drawLuminousWave(u, 4, compWave * 0.86)
+      drawLuminousWave(1 - u, 4, compWave * 0.86)
+    }
     // Global Completion Shimmer: simultaneous luminous swell across the ENTIRE ribbon
     if (compWave > 0.005) {
       ctx.fillStyle = `rgba(255, 252, 234, ${Math.min(0.72, compWave * 0.54 * alpha).toFixed(4)})`
@@ -1192,6 +1212,7 @@ export class CalligraphicEngine {
     }
 
     // Global Completion Shimmer decay
+    if (this.isStaticMode()) this.compActive = false
     if (this.compActive) {
       this.compT += dt / this.compDur
       if (this.compT >= 1) {

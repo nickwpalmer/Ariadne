@@ -109,7 +109,7 @@ export function Capture() {
     } catch {
       /* toast already shown */
     } finally {
-      endThreadLoading(ok)
+      endThreadLoading(ok, 'gather')
     }
   }
 

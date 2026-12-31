@@ -30,10 +30,60 @@ export function ordered(tasks: Task[], goals: Goal[], day: string, minutes?: num
     )
 }
 
+export function savedPlaces(tasks: Task[]) {
+  return tasks
+    .filter((t) => (t.status === 'open' || t.status === 'doing') && t.resume?.trim())
+    .sort((a, b) => (b.updated_at || b.created_at || '').localeCompare(a.updated_at || a.created_at || ''))
+}
+
+export function oneHref(task: Task, minutes?: number) {
+  return '#/plan/one?task=' + encodeURIComponent(task.id) + (minutes ? '&minutes=' + minutes : '')
+}
+
+export function alternative(moves: Task[], id?: string) {
+  if (!moves.length) return
+  const i = moves.findIndex((t) => t.id === id)
+  const next = moves[(i + 1) % moves.length]
+  return next.id === id ? undefined : next
+}
+
 export function answer(q: string, tasks: Task[], goals: Goal[], events: CalEvent[], now = Date.now()) {
   const day = /tomorrow/i.test(q) ? inDays(1) : today()
   const minutes = q.match(/(\d+)\s*(?:min|m\b)/i)
   const moves = ordered(tasks, goals, day, minutes ? Number(minutes[1]) : undefined)
+  if (/^(?:i(?:['’]m| am| feel) overwhelmed|i need a (?:moment|break)|take a moment)[?!. ]*$/i.test(q.trim()))
+    return {
+      label: 'A quiet moment',
+      href: '#/plan/one?quiet=1',
+      lines: ['We can set the list aside. There’s nothing you need to finish first.'],
+    }
+  const resume =
+    /^(?:where did (?:i|we) leave off|resume(?: my task)?|pick up where i left off|where was i)[?!. ]*$/i.test(q.trim())
+  const one =
+    /^(?:(?:give|show|tell) me (?:just )?one thing(?: to do)?|just one thing|one thing)(?: (?:in|for) \d+ ?(?:minutes?|min|m))?[?!. ]*$/i.test(
+      q.trim(),
+    )
+  if (one || resume) {
+    const places = savedPlaces(tasks)
+    const task = resume ? places[0] : moves[0]
+    if (!task)
+      return {
+        label: resume ? 'No saved place yet' : 'One thing',
+        href: '#/plan',
+        lines: [
+          resume
+            ? 'In Plan, pause a task and leave a note for yourself.'
+            : minutes
+              ? 'No estimated steps fit that window.'
+              : 'There are no open steps for today.',
+        ],
+      }
+    return {
+      label: resume ? 'Where you left off' : 'One thing',
+      href: oneHref(task, minutes ? Number(minutes[1]) : undefined),
+      lines: [task.title, ...(task.resume ? [task.resume] : [])],
+    }
+  }
   const schedule = events
     .filter((e) => !e.all_day && Date.parse(e.ends_at || e.starts_at) > now)
     .sort((a, b) => Date.parse(a.starts_at) - Date.parse(b.starts_at))

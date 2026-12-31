@@ -456,6 +456,48 @@ export function generateAmbientCurve(
   return resample(raw, count, true).pts
 }
 
+// One stroke in each state. Shared start and end direction keeps the folds
+// continuous as the loose loop becomes a bookmark or opens into a check.
+export function makeStepPose(W: number, H: number, sideW: number): PoseResult {
+  const slot = typeof document === 'undefined' ? null : document.querySelector<HTMLElement>('.one-gesture')
+  const rect = slot?.getBoundingClientRect()
+  const state = slot?.dataset.gesture || 'loop'
+  const x = rect ? rect.left + rect.width / 2 : sideW + (W - sideW) / 2
+  const y = rect ? Math.max(-100, rect.top + rect.height / 2) : H * 0.27
+  const scale = Math.min((rect?.width ?? W) / 3.6, (rect?.height ?? 140) / 2.25)
+  const P = (a: number, b: number) => ({ x: x + a * scale, y: y + b * scale, l: 0 })
+  let strokes: Seg[]
+  if (state === 'done') {
+    strokes = [
+      [P(-1.29, -0.05), P(-0.72, -0.48), P(-0.64, 0.66), P(-0.33, 0.67)],
+      [P(-0.33, 0.67), P(-0.06, 0.67), P(0.39, -0.75), P(1.32, -0.8)],
+    ]
+  } else if (state === 'saved') {
+    strokes = [
+      [P(-1.32, 0.39), P(-0.7, 0.64), P(0.63, -0.82), P(0.05, -0.87)],
+      [P(0.05, -0.87), P(-0.66, -0.93), P(-0.39, 0.21), P(-0.45, 0.79)],
+      [P(-0.45, 0.79), P(-0.19, 0.63), P(-0.02, 0.42), P(0.04, 0.43)],
+      [P(0.04, 0.43), P(0.16, 0.44), P(0.29, 0.65), P(0.49, 0.76)],
+      [P(0.49, 0.76), P(0.29, -0.56), P(0.81, -0.47), P(1.24, -0.38)],
+    ]
+  } else if (state === 'quiet') {
+    strokes = [
+      [P(-1.53, 0.06), P(-0.72, 0.94), P(0.29, 0.12), P(0.04, -0.35)],
+      [P(0.04, -0.35), P(-0.28, -0.9), P(-0.79, 0.99), P(1.53, -0.1)],
+    ]
+  } else if (state === 'rest') {
+    strokes = [[P(-1.47, 0), P(-0.35, -0.48), P(0.1, 0.65), P(1.47, -0.05)]]
+  } else {
+    strokes = [
+      [P(-1.53, 0.52), P(-0.69, 0.71), P(1.02, -0.75), P(0.14, -0.77)],
+      [P(0.14, -0.77), P(-0.85, -0.79), P(-0.52, 1.17), P(0.44, 0.34)],
+      [P(0.44, 0.34), P(0.88, -0.04), P(1.12, -0.29), P(1.54, -0.13)],
+    ]
+  }
+  const pts = resample(sampleChain(strokes), RESAMPLE_COUNT).pts
+  return { pts, width: Math.max(6, scale * 0.235), key: 'amb:one:' + state, role: 'ambient', len: buildArc(pts).total }
+}
+
 /** Ambient flourish pose floating freely in unobstructed negative space (never hidden behind cards). */
 export function makeAmbientPose(
   W: number,

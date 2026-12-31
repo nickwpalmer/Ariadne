@@ -16,8 +16,8 @@ import { parseQuick } from '../lib/parse'
 import { today, inDays, fmtDay, fmtClock, daysUntil, weekStart, dayKey, addDays } from '../lib/dates'
 import type { Task, TaskStatus } from '../lib/types'
 import { Icon } from '../ui/icons'
-import { Sheet, PageHead, burst, haptic, SortBtn, useSort } from '../ui/kit'
-import { setThreadTasksTabX } from '../thread/store'
+import { Sheet, PageHead, haptic, SortBtn, useSort } from '../ui/kit'
+import { emitThreadShimmer, setThreadTasksTabX } from '../thread/store'
 import { PeopleText } from './People'
 
 const lowDay = (d: string) => {
@@ -108,8 +108,9 @@ export function TaskRow({ t, onOpen, process }: { t: Task; onOpen: (t: Task) => 
   function toggle(e: Event) {
     e.stopPropagation()
     haptic()
-    if (!done) burst(e.currentTarget as Element)
-    setTaskDone(t.id, !done).catch(() => {})
+    setTaskDone(t.id, !done).then(() => {
+      if (!done && getState().tasks.find(task=>task.id===t.id)?.status==='done') emitThreadShimmer(0.9,'lift')
+    }).catch(() => {})
     if (!done && !t.external_id?.startsWith('renewal:')) {
       toast(t.recurrence ? `Done. Next one ${lowDay(nextDue(t.recurrence, t.due_date))}` : 'Done', () => setTaskDone(t.id, false))
     }

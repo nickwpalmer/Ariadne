@@ -628,12 +628,14 @@ def t2_input_font_floor(ctx: TestContext) -> None:
         # CommandPalette
         goto_route(page, ctx.base_url, "home")
         page.locator('.home-v52-top button[aria-label="Search"]').tap()
-        page.wait_for_timeout(180)
+        palette = page.locator('.cmd-box[role="dialog"] input')
+        palette.wait_for(state="visible")
         try:
             assert_input_fonts_16px(page, "modal:CommandPalette")
         except ProbeError as exc:
             failures.append(str(exc))
         _close_any_dialog(page)
+        palette.wait_for(state="hidden")
 
         # Capture
         goto_route(page, ctx.base_url, "menu")
@@ -1462,5 +1464,43 @@ def t4_journey_school_records(ctx: TestContext) -> None:
         _toggle_theme(page)
 
         guard.assert_clean("T4-05")
+    finally:
+        pg_ctx.close()
+
+
+@register_test("T2-14_one_thing", 2, "One thing saves a place, resumes via Ask, completes, undoes and pauses")
+def t2_one_thing(ctx: TestContext) -> None:
+    pg_ctx, page, guard = ctx.new_mobile_page(390, 844, device_scale_factor=1)
+    try:
+        page.emulate_media(reduced_motion="reduce")
+        goto_route(page, ctx.base_url, "plan")
+        page.locator(".one-strip a").tap()
+        page.locator('[data-gesture="loop"]').wait_for()
+        title = page.locator(".one-copy h1").inner_text()
+        page.get_by_role("button", name="Save my place").tap()
+        note = "Start with the second paragraph."
+        page.locator('[role="dialog"] textarea').fill(note)
+        page.get_by_role("button", name="Save place", exact=True).tap()
+        page.locator('[data-gesture="saved"]').wait_for()
+        page.locator(".one-actions a").tap()
+        page.get_by_role("button", name="Ask", exact=True).tap()
+        page.locator(".entry-field input").fill("Where did I leave off?")
+        page.get_by_role("button", name="Open Ask").tap()
+        page.get_by_text("Focus on this").tap()
+        if page.locator(".one-note").inner_text() != note or page.locator(".one-copy h1").inner_text() != title:
+            raise ProbeError("Saved task and note were not restored")
+        page.get_by_role("button", name="Done", exact=True).tap()
+        page.locator('[data-gesture="done"]').wait_for()
+        page.get_by_role("button", name="Undo", exact=True).tap()
+        page.locator('[data-gesture="loop"]').wait_for()
+        page.set_viewport_size({"width": 844, "height": 390})
+        page.wait_for_timeout(450)
+        assert_no_overflow(page, "One thing landscape")
+        save_shot(page, ctx.shots_dir, ctx.shot_name("one_landscape"))
+        page.get_by_text("Take a moment").tap()
+        page.locator('[data-gesture="quiet"]').wait_for()
+        if note in page.locator(".one-body").inner_text():
+            raise ProbeError("Quiet view displayed task notes")
+        guard.assert_clean("T2-14")
     finally:
         pg_ctx.close()
