@@ -11,7 +11,7 @@ import { KeyDateSheet, useKeyDates, type KeyDate } from "../School"
 import { AddTask, KINDS, TaskRow, TaskSheet, kindOf } from "../Tasks"
 import { CourseSheet } from "./CourseSheet"
 import { type Course, META_COLORS, META_ICONS, codeSlug, fmtSessionTime, isUpcomingStatus, norm, parseMeta, shortMeets, termRank, tint, useWork } from "./types"
-import { clock12, linkLabels, nextMeeting, patternsFor, relDay, safeHref, termSpan } from "./courseSchedule"
+import { clock12, linkLabels, mergeCourseMeta, nextMeeting, patternsFor, relDay, safeHref, termSpan } from "./courseSchedule"
 import "./course-room.css"
 
 function CourseMetaSheet({
@@ -29,7 +29,8 @@ function CourseMetaSheet({
 
   useEffect(() => {
     if (course) {
-      setM(parseMeta(course.meta))
+      const parsed = parseMeta(course.meta)
+      setM({ ...parsed, canvas_url: parsed.canvas_url ?? parsed.canvasUrl ?? '' })
       setLnkLabel('')
       setLnkUrl('')
     }
@@ -42,23 +43,9 @@ function CourseMetaSheet({
       toast('Save the course to your term first')
       return
     }
-    const cleanLinks = (m.links ?? []).filter((l) => l.label.trim() && l.url.trim())
-    // Start from everything already stored (sessions, prep, units, deliverables, …) so editing links never drops it.
-    const base: CourseMeta = { ...parseMeta(course.meta) }
-    for (const key of ['color', 'icon', 'room', 'office_hours', 'instructor_email', 'canvas_url', 'syllabus_url', 'links'] as const) delete base[key]
-    const next: CourseMeta = {
-      ...base,
-      ...(m.color ? { color: m.color } : {}),
-      ...(m.icon ? { icon: m.icon } : {}),
-      ...(m.room?.trim() ? { room: m.room.trim() } : {}),
-      ...(m.office_hours?.trim() ? { office_hours: m.office_hours.trim() } : {}),
-      ...(m.instructor_email?.trim() ? { instructor_email: m.instructor_email.trim() } : {}),
-      ...(m.canvas_url?.trim() ? { canvas_url: m.canvas_url.trim() } : {}),
-      ...(m.syllabus_url?.trim() ? { syllabus_url: m.syllabus_url.trim() } : {}),
-      ...(cleanLinks.length ? { links: cleanLinks } : {}),
-    }
+    const next = mergeCourseMeta(parseMeta(course.meta), m)
     try {
-      await patchRow('courses', course.id, { meta: Object.keys(next).length ? next : null })
+      await patchRow('courses', course.id, { meta: next })
       toast('Course look & links saved')
       onClose()
     } catch {
@@ -128,16 +115,20 @@ function CourseMetaSheet({
         <input class="input" type="email" placeholder="prof@university.edu" value={m.instructor_email ?? ''} onInput={(e) => setM({ ...m, instructor_email: (e.target as HTMLInputElement).value })} />
       </label>
 
-      <div class="row">
-        <label class="field grow">
-          <span>Canvas URL</span>
-          <input class="input" type="url" placeholder="https://lms.university.edu/…" value={m.canvas_url ?? ''} onInput={(e) => setM({ ...m, canvas_url: (e.target as HTMLInputElement).value })} />
-        </label>
-        <label class="field grow">
-          <span>Syllabus URL</span>
-          <input class="input" type="url" placeholder="https://drive.google.com/…" value={m.syllabus_url ?? ''} onInput={(e) => setM({ ...m, syllabus_url: (e.target as HTMLInputElement).value })} />
-        </label>
-      </div>
+      <label class="field">
+        <span>Canvas URL</span>
+        <input class="input" type="url" placeholder="https://lms.university.edu/courses/…" value={m.canvas_url ?? ''} onInput={(e) => setM({ ...m, canvas_url: (e.target as HTMLInputElement).value })} />
+      </label>
+
+      <label class="field">
+        <span>Class folder URL</span>
+        <input class="input" type="url" placeholder="https://drive.google.com/drive/folders/…" value={m.driveUrl ?? ''} onInput={(e) => setM({ ...m, driveUrl: (e.target as HTMLInputElement).value })} />
+      </label>
+
+      <label class="field">
+        <span>Syllabus URL</span>
+        <input class="input" type="url" placeholder="https://drive.google.com/…" value={m.syllabus_url ?? ''} onInput={(e) => setM({ ...m, syllabus_url: (e.target as HTMLInputElement).value })} />
+      </label>
 
       <div class="field">
         <span>Quick resource links</span>
@@ -458,7 +449,9 @@ export function ClassPage({ slug }: { slug: string }) {
       </section>
 
       {/* Quick capture, course already chosen */}
-      <section class="cr-capture" aria-label={`Add to ${code}`}>
+      <div class="cr-grid">
+        <div class="cr-main">
+          <section class="cr-capture" aria-label={`Add to ${code}`}>
         <AddTask defaults={{ area_id: eduArea?.id ?? null, tags: [codeSlug(code)], status: 'open' }} placeholder={`Add an assignment to ${code}…`} />
         <div class="cr-capture-hint">Try “Problem set 4 fri !2” · filed under {code}</div>
       </section>
@@ -551,10 +544,12 @@ export function ClassPage({ slug }: { slug: string }) {
           </button>
         )}
       </section>
+        </div>
 
-      {/* Honest progress on the thread */}
-      {c && (
-        <section class="cr-card cr-progress" aria-label="Progress">
+        {/* Honest progress on the thread */}
+        {c && (
+          <div class="cr-side">
+            <section class="cr-card cr-progress" aria-label="Progress">
           <div class="cr-card-h">
             <h2>On the thread</h2>
             {span && (
@@ -617,9 +612,11 @@ export function ClassPage({ slug }: { slug: string }) {
               </div>
             )}
           </div>
-          <p class="cr-foot">Counts only what you've added to Ariadne here. It isn't your grade or a measure of how you're doing.</p>
-        </section>
-      )}
+            <p class="cr-foot">Counts only what you've added to Ariadne here. It isn't your grade or a measure of how you're doing.</p>
+          </section>
+          </div>
+        )}
+      </div>
 
       {missing.length > 0 && c && (
         <div class="cr-missing" aria-label="Details to fill in">

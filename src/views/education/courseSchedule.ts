@@ -103,3 +103,40 @@ export function clock12(t: string): string {
   const h12 = (h! % 12) || 12
   return `${h12}${m ? ':' + String(m).padStart(2, '0') : ':00'} ${h! >= 12 ? 'PM' : 'AM'}`
 }
+
+const EDITABLE_META_KEYS = [
+  'color',
+  'icon',
+  'room',
+  'office_hours',
+  'instructor_email',
+  'canvas_url',
+  'canvasUrl',
+  'driveUrl',
+  'syllabus_url',
+  'links',
+] as const
+
+/** Merge edited appearance/link fields onto existing CourseMeta without dropping schedule, prep, units, or other fields. */
+export function mergeCourseMeta(existing: CourseMeta, draft: CourseMeta): CourseMeta | null {
+  const base: CourseMeta = { ...existing }
+  for (const key of EDITABLE_META_KEYS) delete base[key]
+  const cleanLinks = (draft.links ?? []).filter((l) => l.label.trim() && l.url.trim())
+  const canvasUrl = (draft.canvas_url ?? '').trim()
+  const driveUrl = (draft.driveUrl ?? '').trim()
+  const syllabusUrl = (draft.syllabus_url ?? '').trim()
+  const next: CourseMeta = {
+    ...base,
+    ...(draft.color ? { color: draft.color } : {}),
+    ...(draft.icon ? { icon: draft.icon } : {}),
+    ...(draft.room?.trim() ? { room: draft.room.trim() } : {}),
+    ...(draft.office_hours?.trim() ? { office_hours: draft.office_hours.trim() } : {}),
+    ...(draft.instructor_email?.trim() ? { instructor_email: draft.instructor_email.trim() } : {}),
+    ...(canvasUrl ? { canvas_url: canvasUrl } : {}),
+    ...(driveUrl ? { driveUrl } : {}),
+    ...(syllabusUrl ? { syllabus_url: syllabusUrl } : {}),
+    ...(cleanLinks.length ? { links: cleanLinks } : {}),
+  }
+  return Object.keys(next).length ? next : null
+}
+

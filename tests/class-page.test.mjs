@@ -40,3 +40,50 @@ test('class page: termSpan is null without both dates', () => {
   assert.equal(m.termSpan(null, '2027-05-04'), null)
   assert.ok(m.termSpan('2027-01-11', '2027-05-04').weeks > 10)
 })
+
+test('class page: mergeCourseMeta saves Canvas, folder and syllabus links while preserving other metadata', () => {
+  const existing = {
+    building: 'Main Hall',
+    section: '002',
+    crn: '12345',
+    canvasUrl: 'https://canvas.example.edu/',
+    campusNote: 'Arrive early',
+    whyItMatters: 'Core sequence',
+    sessions: [{ day: 'Mon', start: '12:30', end: '14:10', type: 'Lecture', room: 'Hall 201' }],
+    prepChecklist: [{ id: 'p1', text: 'Read syllabus', done: true }],
+    modules: [{ id: 'm1', title: 'Unit 1', done: false }],
+    deliverables: [{ id: 'd1', name: 'Midterm', kind: 'Exam' }],
+    linkedBooks: ['Sample Book'],
+  }
+  const merged = m.mergeCourseMeta(existing, {
+    room: ' Hall 202 ',
+    canvas_url: ' https://canvas.example.edu/courses/42 ',
+    driveUrl: ' https://drive.google.com/drive/folders/abc ',
+    syllabus_url: ' https://example.edu/syllabus.pdf ',
+    links: [
+      { label: ' Office hours ', url: ' https://example.edu/oh ' },
+      { label: ' ', url: 'https://example.edu/ignored' },
+    ],
+  })
+  assert.equal(merged.room, 'Hall 202')
+  assert.equal(merged.canvas_url, 'https://canvas.example.edu/courses/42')
+  assert.equal(merged.canvasUrl, undefined)
+  assert.equal(merged.driveUrl, 'https://drive.google.com/drive/folders/abc')
+  assert.equal(merged.syllabus_url, 'https://example.edu/syllabus.pdf')
+  assert.deepEqual(merged.links, [{ label: ' Office hours ', url: ' https://example.edu/oh ' }])
+  assert.equal(merged.building, 'Main Hall')
+  assert.equal(merged.section, '002')
+  assert.equal(merged.crn, '12345')
+  assert.equal(merged.campusNote, 'Arrive early')
+  assert.equal(merged.whyItMatters, 'Core sequence')
+  assert.deepEqual(merged.sessions, existing.sessions)
+  assert.deepEqual(merged.prepChecklist, existing.prepChecklist)
+  assert.deepEqual(merged.modules, existing.modules)
+  assert.deepEqual(merged.deliverables, existing.deliverables)
+  assert.deepEqual(merged.linkedBooks, existing.linkedBooks)
+})
+
+test('class page: mergeCourseMeta returns null when clearing all fields', () => {
+  assert.equal(m.mergeCourseMeta({ canvasUrl: 'https://canvas.example.edu/', driveUrl: 'https://drive.google.com/x' }, { canvas_url: '  ', driveUrl: '' }), null)
+})
+
