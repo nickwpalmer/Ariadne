@@ -116,3 +116,11 @@ test('course names match exactly, so Calculus I never takes a Calculus II event'
   assert.equal(next('2027-01-11T13:00:00Z', two, [one]), undefined)
   assert.equal(next('2027-01-11T13:00:00Z', two, [course({ meta: null })]).confirmed, true)
 })
+
+test('office hours or a review at another time never hide the lecture', () => {
+  const hours = [ev('2027-01-11T21:00:00Z', { title: 'MATH 102 office hours' })]
+  assert.deepEqual([next('2027-01-11T13:00:00Z', hours).start, next('2027-01-11T22:00:00Z', hours).day], ['12:30', '2027-01-13'])
+  const review = [ev('2027-01-11T21:00:00Z', { title: 'MATH 102 exam review' })]
+  assert.equal(next('2027-01-11T13:00:00Z', review).start, '12:30')
+  assert.equal(next('2027-01-11T20:00:00Z', review).start, '16:00')
+})

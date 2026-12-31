@@ -69,6 +69,10 @@ export function patternsFor(meta: CourseMeta, meets: string | null | undefined):
 
 const CODE_IN_TITLE = /\b[a-z]{2,6}[ -]?\d{3,4}\b/gi
 const CANCELLED = /\b(cancell?ed|no class(es)?)\b/i
+// Help on offer is not a class meeting.
+const NOT_A_CLASS = /\b(office hours?|tutoring|help (room|session)|study (group|session))\b/i
+// A review or exam may replace a class, but only one it actually overlaps.
+const ONE_OFF = /\b(review|exam|midterm|quiz|final)\b/i
 const NO_CLASS_DAY = /\b(cancell?ed|no class(es)?|(spring|winter|fall|thanksgiving|study) break|holiday|recess)\b/i
 
 // A closure that names no course: "Spring break", "No classes - holiday".
@@ -96,12 +100,12 @@ function breaksFor(course: Course, events: CalEvent[]) {
     })
 }
 
-type Dated = { day: string; start: string; end?: string; room?: string; startsAt: number; endsAt: number; cancelled: boolean }
+type Dated = { day: string; start: string; end?: string; room?: string; startsAt: number; endsAt: number; cancelled: boolean; oneOff: boolean }
 
 function datedFor(course: Course, events: CalEvent[]): Dated[] {
   const out: Dated[] = []
   for (const e of events) {
-    if (e.calendar_name !== 'Classes' || e.all_day || !isAbout(e.title, course)) continue
+    if (e.calendar_name !== 'Classes' || e.all_day || NOT_A_CLASS.test(e.title) || !isAbout(e.title, course)) continue
     const start = new Date(e.starts_at)
     if (!Number.isFinite(+start)) continue
     const end = new Date(e.ends_at ?? '')
@@ -114,6 +118,7 @@ function datedFor(course: Course, events: CalEvent[]): Dated[] {
       startsAt: +start,
       endsAt: hasEnd ? +end : +start,
       cancelled: CANCELLED.test(e.title),
+      oneOff: ONE_OFF.test(e.title),
     })
   }
   return out
@@ -125,7 +130,7 @@ function claim(e: Dated, slots: Pattern[], taken: Set<Pattern>): Pattern | undef
   return (
     free.find((s) => s.start === e.start) ??
     free.find((s) => e.end && e.start < s.end && s.start < e.end) ??
-    (slots.length === 1 ? free[0] : undefined)
+    (slots.length === 1 && !e.oneOff ? free[0] : undefined)
   )
 }
 
