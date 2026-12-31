@@ -7,7 +7,7 @@ import type { Task } from './types'
 import { dayKey, detroitHHMM, fmtDay, fromKey } from './dates'
 import { oneHref, ordered, windowSteps } from './guidance'
 import type { Goal } from './types'
-import type { WorkItem } from '../views/education/work'
+import { codeRe, norm, workForCourse, type WorkItem } from '../views/education/work'
 import type { Meeting } from '../views/education/schedule'
 import { codeSlug, fmtSessionTime } from '../views/education/types'
 
@@ -40,7 +40,7 @@ function dueReason(item: WorkItem): string {
 
 export function studyAdvice(
   q: string,
-  input: { work: WorkItem[]; complete: boolean; tasks: Task[]; goals: Goal[]; meeting?: Meeting; now?: Date },
+  input: { work: WorkItem[]; courseCodes: string[]; complete: boolean; tasks: Task[]; goals: Goal[]; meeting?: Meeting; now?: Date },
 ) {
   const now = input.now ?? new Date()
   const asked = askedMinutes(q)
@@ -48,7 +48,15 @@ export function studyAdvice(
   const minutes = gap != null && (!asked || gap < asked) ? gap : asked
   const lines: string[] = []
 
-  const open = input.work
+  // Use the same code boundaries and tag matching as the class page. A course
+  // with no assignments still counts, so match the catalog before filtering work.
+  const named = new Map<string, string>()
+  for (const code of input.courseCodes) {
+    if (codeRe(code)?.test(q)) named.set(norm(code), code)
+  }
+  const requested = named.size === 1 ? named.values().next().value : undefined
+  const work = requested ? workForCourse(input.work, { code: requested }) : input.work
+  const open = work
     .filter((i) => i.status === 'open' && i.completable && i.kind === 'assignment' && i.bucket !== 'past')
     .filter((i) => !i.task || i.task.status === 'open' || i.task.status === 'doing')
     .sort((a, b) => Number(b.bucket === 'overdue') - Number(a.bucket === 'overdue') || (a.day ?? '9999').localeCompare(b.day ?? '9999'))
@@ -61,7 +69,7 @@ export function studyAdvice(
 
   let href = '#/plan'
   if (pick) {
-    const course = pick.courses[0]
+    const course = requested ?? pick.courses[0]
     lines.push(course ? `${pick.title} · ${course}` : pick.title, dueReason(pick))
     const est = estimate(pick)
     lines.push(
@@ -70,6 +78,11 @@ export function studyAdvice(
         : 'There is no estimate, so take the first step and save your place.',
     )
     href = pick.task ? oneHref(pick.task, minutes || undefined) : course ? `#/school/c-${codeSlug(course)}` : '#/school'
+  } else if (requested) {
+    lines.push(open.length
+      ? `No open ${requested} assignment fits in ${minutes} minutes.`
+      : `No open assignments are recorded for ${requested}.`)
+    href = `#/school/c-${codeSlug(requested)}`
   } else {
     const general = windowSteps(input.tasks, input.goals, dayKey(now), minutes).steps[0] ?? ordered(input.tasks, input.goals, dayKey(now), minutes || undefined)[0]
     if (general) {
@@ -87,5 +100,6 @@ export function studyAdvice(
   } else lines.push('No class time is recorded, so this assumes only the time you gave.')
   if (!input.complete) lines.push("Some coursework hasn't loaded, so check Education before relying on this.")
 
+  if (requested && !pick) return { label: requested, href, lines }
   return { label: minutes ? `Start this · ${minutes} min` : 'Start this', href, lines }
 }

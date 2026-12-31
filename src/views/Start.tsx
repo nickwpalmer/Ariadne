@@ -19,6 +19,7 @@ function StudyAnswer({ question }: { question: string }) {
   const work = useAcademicWork()
   if (work.loading) return <p>Looking through your records…</p>
   const advice = studyAdvice(question, {
+    courseCodes: (courses ?? []).map(c => c.code),
     work: work.items, complete: work.complete, tasks, goals, meeting: nextMeeting(courses ?? [], events),
   })
   return (

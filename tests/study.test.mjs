@@ -15,7 +15,7 @@ const item = (title, extra = {}) => ({
   task: { id: title, title, status: 'open', estimate_min: 20 }, ...extra,
 })
 const meeting = (extra = {}) => ({ course: { code: 'MATH 102' }, day: '2027-02-10', start: '12:30', ongoing: false, confirmed: true, ...extra })
-const advise = (work, extra = {}) => studyAdvice(Q, { work, complete: true, tasks: [], goals: [], meeting: meeting(), now: NOW, ...extra })
+const advise = (work, extra = {}) => studyAdvice(Q, { work, courseCodes: [], complete: true, tasks: [], goals: [], meeting: meeting(), now: NOW, ...extra })
 
 test('the scenario question is recognised and ordinary schedule questions are not', () => {
   for (const q of [Q, 'What should I study?', 'What can I work on before lab?']) assert.ok(isStudyQuestion(q), q)
@@ -48,6 +48,41 @@ test('says when class time is only scheduled, unknown, or coursework is missing'
   assert.match(advise([], { meeting: meeting({ confirmed: false }) }).lines.join(' '), /not confirmed/)
   assert.match(advise([], { meeting: undefined }).lines.join(' '), /No class time is recorded/)
   assert.match(advise([], { complete: false }).lines.join(' '), /hasn't loaded/)
+})
+
+const scoped = (code, work, extra = {}) => studyAdvice(`I have 25 minutes. What should I study for ${code} and why?`, {
+  work, courseCodes: ['MATH 102', 'PHYS 101', 'PHYS 1010'], complete: true, goals: [],
+  tasks: [{ id: 'other', title: 'Unrelated task', status: 'open', estimate_min: 5 }], now: NOW, ...extra,
+})
+
+test('a named class beats earlier work in another class, with exact code boundaries', () => {
+  const work = [
+    item('Integrals', { bucket: 'today', day: '2027-02-10' }),
+    item('Other lab', { courses: ['PHYS 1010'], bucket: 'overdue' }),
+    item('Vectors', { courses: ['PHYS-101'] }),
+  ]
+  for (const code of ['PHYS 101', 'phys-101', 'Phys101']) {
+    const answer = scoped(code, work)
+    assert.equal(answer.lines[0], 'Vectors · PHYS 101')
+    assert.equal(answer.href, '#/plan/one?task=Vectors&minutes=25')
+  }
+})
+
+test('missing, finished or too-long work stays in the requested class', () => {
+  const physics = { courses: ['PHYS 101'] }
+  for (const work of [[], [item('Finished', { ...physics, status: 'done' })],
+    [item('Long lab', { ...physics, task: { status: 'open', estimate_min: 50 } })]]) {
+    const a = scoped('PHYS 101', [item('Integrals'), ...work])
+    assert.equal(a.href, '#/school/c-PHYS-101')
+    assert.match(a.lines[0], /PHYS 101/)
+    assert.doesNotMatch(a.lines.join(' '), /Integrals|Unrelated task|Long lab|Finished/)
+  }
+})
+
+test('cross-listed key dates link to the code the student asked for', () => {
+  const a = scoped('PHYS 101', [item('Joint report', { task: null, courses: ['MATH 102', 'PHYS 101'] })])
+  assert.equal(a.href, '#/school/c-PHYS-101')
+  assert.equal(a.lines[0], 'Joint report · PHYS 101')
 })
 
 const data = {
@@ -96,10 +131,10 @@ test('missing credentials stay offline and a provider timeout surfaces as an err
 
 test('time given in hours is honoured, and a class starting this minute leaves no room', () => {
   const work = [item('Long report', { task: { id: 'l', status: 'open', estimate_min: 90 } })]
-  const hour = studyAdvice('I have an hour before class. What should I start?', { work, complete: true, tasks: [], goals: [], now: NOW })
+  const hour = studyAdvice('I have an hour before class. What should I start?', { work, courseCodes: [], complete: true, tasks: [], goals: [], now: NOW })
   assert.equal(hour.label, 'Start this · 60 min')
   assert.doesNotMatch(hour.lines.join(' '), /Long report/)
-  const two = studyAdvice('What should I study for 2 hours?', { work, complete: true, tasks: [], goals: [], now: NOW })
+  const two = studyAdvice('What should I study for 2 hours?', { work, courseCodes: [], complete: true, tasks: [], goals: [], now: NOW })
   assert.match(two.lines[0], /Long report/)
   assert.equal(advise(work, { meeting: meeting({ start: '12:00' }) }).label, 'Start this · 1 min')
 })
