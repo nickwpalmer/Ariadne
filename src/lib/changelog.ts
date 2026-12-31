@@ -1,7 +1,7 @@
 /**
  * App version & automatic "What's New" changelog shown once after updates.
  */
-export const APP_VERSION = 'v5.6.0'
+export const APP_VERSION = 'v5.7.0'
 const SEEN_KEY = 'ariadne_seen_version'
 
 export type ChangelogRelease = {
@@ -12,6 +12,17 @@ export type ChangelogRelease = {
 }
 
 export const CHANGELOG: ChangelogRelease[] = [
+  {
+    version: 'v5.7.0',
+    date: 'Dec 30, 2026',
+    headline: 'A quieter Home and a place to pick up again',
+    sections: [
+      { title: 'Home', items: ['Capture, ask or search from one place. Explore rooms by what you want to do.'] },
+      { title: 'Plan', items: ['Open One thing to focus. Save a place, then ask “Where did I leave off?”',
+        'Choose a time window to start a task even when you haven’t estimated it.'] },
+      { title: 'Bedside', items: ['New pairing requires the updated Apps Script. Keep your account token off the display.'] },
+    ],
+  },
   {
     version: 'v5.6.0',
     date: 'Dec 30, 2026',

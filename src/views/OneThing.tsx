@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'preact/hooks'
 import { useStore, toast } from '../lib/store'
 import { setTaskDone, update } from '../lib/db'
-import { alternative, ordered, oneHref, savedPlaces } from '../lib/guidance'
+import { alternative, windowSteps, oneHref, savedPlaces } from '../lib/guidance'
 import { today, fmtDay } from '../lib/dates'
 import { Sheet, haptic } from '../ui/kit'
 import { TaskSheet } from './Tasks'
@@ -53,9 +53,13 @@ export function PlaceEditor({ task, close, saved }: { task: Task; close: () => v
 export function OneThing({ id, quiet, minutes }: { id: string | null; quiet: boolean; minutes: number }) {
   const tasks = useStore((s) => s.tasks)
   const goals = useStore((s) => s.goals)
-  const moves = ordered(tasks, goals, today(), minutes || undefined)
+  const { steps: moves, starting } = windowSteps(tasks, goals, today(), minutes)
   // Keep this choice steady even as sync, editing or a completion changes the order.
-  const [choice] = useState(() => id || savedPlaces(tasks)[0]?.id || moves[0]?.id)
+  const [choice, choose] = useState(() => id || (!minutes && savedPlaces(tasks)[0]?.id) || moves[0]?.id)
+  // A direct link can mount before the first Workspace sync finishes.
+  useEffect(() => {
+    if (!choice && !quiet && moves.length) choose((!minutes && savedPlaces(tasks)[0]?.id) || moves[0].id)
+  }, [choice, quiet, minutes, tasks, goals])
   const beforeDone = useRef<'doing' | 'open'>('open')
   const [details, showDetails] = useState(false)
   const [editing, edit] = useState(false)
@@ -156,6 +160,7 @@ export function OneThing({ id, quiet, minutes }: { id: string | null; quiet: boo
                       {[
                         goal?.title,
                         task.due_date && 'Due ' + fmtDay(task.due_date),
+                        starting && !task.estimate_min && `Try ${minutes} min, then save your place`,
                         task.estimate_min && task.estimate_min + ' min',
                       ]
                         .filter(Boolean)

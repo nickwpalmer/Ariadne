@@ -3,9 +3,16 @@
 All notable changes to **Ariadne** are documented in this file.
 This Markdown changelog is kept in sync with the canonical in-app changelog in [`src/lib/changelog.ts`](src/lib/changelog.ts) (newest first).
 
-> Note: `package.json`, `src/lib/changelog.ts`, `DESIGN.md`, `AGENTS.md`, and `README.md` are kept in version parity (`v5.6.0`).
+> Note: `package.json`, `src/lib/changelog.ts`, `DESIGN.md`, `AGENTS.md`, and `README.md` are kept in version parity (`v5.7.0`).
 
 ---
+
+## v5.7.0 — Dec 30, 2026
+
+- Capture, ask and search from Home. Follow the thread through grouped rooms and the labyrinth.
+- Plan supports rules, One thing, saved places and starting an unestimated task in a short window.
+- Pages continues to use Google Workspace. New display pairing requires a separate Apps Script deployment.
+- Private hosting and database migration remain optional. See `server/ROLLOUT.md`.
 
 ## v5.6.0 — Dec 30, 2026
 

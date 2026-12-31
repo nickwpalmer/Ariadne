@@ -1,4 +1,4 @@
-# Writing to Ariadne's Data: Rules for AI Assistants (v5.6)
+# Writing to Ariadne's Data: Rules for AI Assistants (v5.7)
 
 Ariadne (`nickwpalmer/Ariadne`) is a personal life & archive app. Its code lives in this public repository; its **data lives in Google Workspace** (`My Drive / Ariadne/` + `Ariadne DB` Google Sheet + Google Calendar + Google Tasks) and never in this repo.
 
@@ -25,7 +25,7 @@ Ariadne (`nickwpalmer/Ariadne`) is a personal life & archive app. Its code lives
 - `System & Admin/` — Audit logs, automation scripts, `Backups/` (additive `ariadne-db-snapshot-YYYY-MM-DD_HHmmss.json` files created by `backupAriadneDbSnapshot()`), and the single auto-generated `System Index.md` (updated automatically whenever Ariadne creates, uploads, or moves files).
 - Root files: `Ariadne DB` (Google Sheet) and `Ariadne System Overview` (Google Doc).
 
-## Google Sheets Tabs (`Ariadne DB` — v5.6 Reconciled Schema, 26 Tabs)
+## Google Sheets Tabs (`Ariadne DB` — v5.7 Reconciled Schema, 26 Tabs)
 
 | Tab | Key Headers / Purpose | Notes |
 |---|---|---|

@@ -20,7 +20,7 @@
  */
 
 const TZ = 'America/Detroit';
-const APP_VERSION = '5.0';
+const APP_VERSION = '5.7.0';
 const CHECKIN_ROLLOVER_HOUR = 4; // 4:00 AM America/Detroit — matches frontend src/lib/dates.ts
 const UH_API = 'https://partner.ultrahuman.com/api/v1/partner/daily_metrics';
 const COMMUTE_CACHE_KEY = 'ariadne_commute_v5';

@@ -30,6 +30,15 @@ export function ordered(tasks: Task[], goals: Goal[], day: string, minutes?: num
     )
 }
 
+// A window can be time to start a task, even when no duration was entered.
+// Keep explicit estimates and deadline queries strict.
+export function windowSteps(tasks: Task[], goals: Goal[], day: string, minutes: number) {
+  const fits = ordered(tasks, goals, day, minutes || undefined)
+  if (!minutes || fits.length) return { steps: fits, starting: false }
+  const steps = ordered(tasks, goals, day).filter((task) => !task.estimate_min)
+  return { steps, starting: steps.length > 0 }
+}
+
 export function savedPlaces(tasks: Task[]) {
   return tasks
     .filter((t) => (t.status === 'open' || t.status === 'doing') && t.resume?.trim())
@@ -50,7 +59,8 @@ export function alternative(moves: Task[], id?: string) {
 export function answer(q: string, tasks: Task[], goals: Goal[], events: CalEvent[], now = Date.now()) {
   const day = /tomorrow/i.test(q) ? inDays(1) : today()
   const minutes = q.match(/(\d+)\s*(?:min|m\b)/i)
-  const moves = ordered(tasks, goals, day, minutes ? Number(minutes[1]) : undefined)
+  const duration = minutes ? Number(minutes[1]) : 0
+  const { steps: moves, starting } = windowSteps(tasks, goals, day, duration)
   if (/^(?:i(?:['’]m| am| feel) overwhelmed|i need a (?:moment|break)|take a moment)[?!. ]*$/i.test(q.trim()))
     return {
       label: 'A quiet moment',
@@ -79,9 +89,10 @@ export function answer(q: string, tasks: Task[], goals: Goal[], events: CalEvent
         ],
       }
     return {
-      label: resume ? 'Where you left off' : 'One thing',
+      label: resume ? 'Where you left off' : starting ? `Start with ${duration} min` : 'One thing',
       href: oneHref(task, minutes ? Number(minutes[1]) : undefined),
-      lines: [task.title, ...(task.resume ? [task.resume] : [])],
+      lines: [task.title, ...(task.resume ? [task.resume] : []),
+        ...(starting && !resume ? ['Take the first step, then save your place.'] : [])],
     }
   }
   const schedule = events
@@ -97,7 +108,7 @@ export function answer(q: string, tasks: Task[], goals: Goal[], events: CalEvent
     return {
       label: 'Deadlines',
       href: '#/tasks',
-      lines: moves
+      lines: ordered(tasks, goals, day, duration || undefined)
         .filter((t) => t.due_date && (/\b(late|overdue)\b/i.test(q) ? t.due_date < today() : t.due_date === day))
         .map((t) => t.title),
     }
@@ -123,8 +134,8 @@ export function answer(q: string, tasks: Task[], goals: Goal[], events: CalEvent
   }
   if (minutes || /\b(what.s next|what next|do now|focus|resume|work on)\b/i.test(q))
     return {
-      label: minutes ? 'Fits in ' + minutes[1] + ' min' : 'Next steps',
-      href: '#/plan',
+      label: starting ? `Start with ${duration} min` : minutes ? 'Fits in ' + minutes[1] + ' min' : 'Next steps',
+      href: duration ? '#/plan?minutes=' + duration : '#/plan',
       lines: moves.slice(0, 3).map((t) => t.title + (t.estimate_min ? ' · ' + t.estimate_min + ' min' : '')),
     }
   return null

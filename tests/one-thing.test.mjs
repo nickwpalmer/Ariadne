@@ -80,3 +80,16 @@ test('Step poses stay inside the reserved space and match the one-thing route', 
     stubs.restore()
   }
 })
+
+test('time windows distinguish a start from an estimated fit', async () => {
+  const { answer, windowSteps } = await loadTs('src/lib/guidance.ts')
+  const step = { id: 'a', status: 'open', title: 'Write', priority: 1 }
+  const tasks = [step, { ...step, id: 'b', estimate_min: 50 }, { ...step, id: 'c', status: 'done' },
+    { ...step, id: 'd', scheduled_for: '2999-12-12' }]
+  assert.deepEqual(windowSteps(tasks, [], '2026-01-01', 10), { steps: [step], starting: true })
+  assert.deepEqual(windowSteps(tasks, [], '2026-01-01', 60), { steps: [tasks[1]], starting: false })
+  const result = answer('Give me one thing for 10 minutes', tasks, [], [])
+  assert.equal(result.href, '#/plan/one?task=a&minutes=10')
+  assert.equal(result.label, 'Start with 10 min')
+  assert.equal(answer('I have 10 minutes', tasks, [], []).href, '#/plan?minutes=10')
+})

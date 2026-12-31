@@ -1,7 +1,7 @@
 ---
 name: Ariadne Design System
-version: 5.6
-status: locked-visual-direction   # v5.6 updated 2026-12-30 (iPhone Ribbon Glass Vessels & Mobile Cohesion)
+version: 5.7
+status: locked-visual-direction   # v5.7 updated 2026-12-30 (iPhone Ribbon Glass Vessels & Mobile Cohesion)
 modes:
   - dark    # "Night" (Default) — Midnight Navy & Gold
   - light   # "Daylight" — Aegean Marble & Gold

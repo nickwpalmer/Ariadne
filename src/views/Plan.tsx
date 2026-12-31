@@ -1,7 +1,7 @@
 import { useState } from 'preact/hooks'
 import { useStore, setState, toast } from '../lib/store'
 import { saveProfile, setTaskDone } from '../lib/db'
-import { ordered, oneHref, savedPlaces, type Rule } from '../lib/guidance'
+import { windowSteps, oneHref, savedPlaces, type Rule } from '../lib/guidance'
 import { fmtDay, fmtTime, dayKey, today } from '../lib/dates'
 import { PageHead, Sheet } from '../ui/kit'
 import { Icon } from '../ui/icons'
@@ -129,7 +129,7 @@ function Overview({ initial }: { initial: number }) {
   const [pause, hold] = useState<Task | null>(null)
   const [listPlaces, showPlaces] = useState(false)
   const places = savedPlaces(tasks)
-  const moves = ordered(tasks, goals, today(), minutes || undefined)
+  const { steps: moves, starting } = windowSteps(tasks, goals, today(), minutes)
   const upcoming = events
     .filter((e) => Date.parse(e.ends_at || e.starts_at) > Date.now() && !e.all_day)
     .sort((a, b) => a.starts_at.localeCompare(b.starts_at))
@@ -220,6 +220,9 @@ function Overview({ initial }: { initial: number }) {
               </button>
             ))}
           </div>
+          {starting && (
+            <p class="muted">These steps have no estimate. Give one {minutes} minutes, then save your place.</p>
+          )}
           {moves.slice(0, 7).map((t) => (
             <div class="guide-row" key={t.id}>
               <button

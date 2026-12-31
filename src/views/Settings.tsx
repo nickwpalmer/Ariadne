@@ -550,7 +550,12 @@ function EchoShowPairing({ demo }: { demo: boolean }) {
         setCode(key)
         setShowQr(true)
       }
-    } catch (err) { toast((err as Error).message, 'error') }
+    } catch (err) {
+      const message = (err as Error).message
+      toast(/Unknown POST action/i.test(message)
+        ? 'Update the Apps Script web app to v5.7 or later to manage this display.'
+        : message, 'error')
+    }
     finally { setBusy(false) }
   }
   const setupUrl = canPair && code && gasUrl && bedsideBase
