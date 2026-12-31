@@ -963,3 +963,19 @@ test('thread store: habits maps to spine role', async () => {
 })
 
 
+
+test('parseQuick: a named course level never files under a different course', async () => {
+  const parseMod = await loadTs('src/lib/parse.ts')
+  const areas = [{ id: 'edu', key: 'education', name: 'Education' }]
+  const courses = [{ code: 'MATH 101', name: 'Calculus I' }, { code: 'MATH 102', name: 'Calculus II' }]
+  const tag = (text, list = courses) => parseMod.parseQuick(text, areas, [], list).course_tag
+  assert.equal(tag('Calculus II problem set fri'), 'MATH-102')
+  assert.equal(tag('calc 2 problem set'), 'MATH-102')
+  assert.equal(tag('calc ii review'), 'MATH-102')
+  assert.equal(tag('Calculus I review'), 'MATH-101')
+  // No course carries that level: leave it for the person to file.
+  assert.equal(tag('calc 3 reading'), null)
+  // A bare subject with two candidates keeps the earlier single-course behaviour only when unambiguous.
+  assert.equal(tag('calc practice', [courses[0]]), 'MATH-101')
+  assert.equal(tag('calc practice'), null)
+})
