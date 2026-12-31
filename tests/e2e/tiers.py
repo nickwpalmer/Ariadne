@@ -288,17 +288,24 @@ def t1_rooms_return(ctx: TestContext) -> None:
             if switch.get_attribute("aria-pressed") != "true":
                 switch.tap()
             room = page.locator(f'.room-index a[href="#/{route}"]')
-            room.evaluate("a => a.scrollIntoView({block: 'center'})")
-            y = page.evaluate("scrollY")
+            # WebKit can scroll again while bringing the tap target into view.
+            # Measure where the user actually left the menu, before the hash changes.
+            room.evaluate("""a => {
+                a.scrollIntoView({block: 'center'})
+                a.addEventListener('click', () => { window.roomDepartureY = scrollY }, {once: true, capture: true})
+            }""")
+            room.tap()
+            y = page.evaluate("window.roomDepartureY")
             if route == "records" and y < 1:
                 raise ProbeError("Expected a scrolled menu on the small phone")
-            room.tap()
             page.wait_for_url(f"**#/{route}", timeout=4000)
             page.locator(".room-index").wait_for(state="hidden")
             wait_app_ready(page)
             page.go_back()
             room.wait_for(state="visible", timeout=4000)
-            page.wait_for_function("y => Math.abs(scrollY - y) < 2", arg=y, timeout=3000)
+            actual = page.evaluate("scrollY")
+            if abs(actual - y) >= 2:
+                raise ProbeError(f"Returning from {route} restored scrollY={actual}, expected {y}")
             if not room.evaluate("a => document.activeElement === a"):
                 raise ProbeError(f"Lost focus returning from {route}")
         assert_no_overflow(page, "room return")
@@ -391,10 +398,9 @@ def t1_modals_open_close(ctx: TestContext) -> None:
         # 1. CommandPalette (via Home Search)
         goto_route(page, ctx.base_url, "home")
         page.locator('.home-v52-top button[aria-label="Search"]').tap()
-        page.wait_for_timeout(200)
-        if page.locator('[role="dialog"]').count() == 0:
-            raise ProbeError("CommandPalette failed to open from Home")
-        _close_any_dialog(page)
+        palette = page.get_by_role("dialog", name="Global search and command palette")
+        palette.get_by_role("button", name="Esc", exact=True).tap()
+        palette.wait_for(state="hidden")
         opened.append("CommandPalette")
 
         # 2. FeedbackSheet (via Home feedback button)
@@ -411,9 +417,7 @@ def t1_modals_open_close(ctx: TestContext) -> None:
         # 3. FeelSheet (via Menu Quick Log Mood)
         goto_route(page, ctx.base_url, "menu")
         page.locator('.menu-quick-log button:has-text("Mood")').tap()
-        page.wait_for_timeout(200)
-        if page.locator('[role="dialog"]').count() == 0:
-            raise ProbeError("FeelSheet failed to open")
+        page.get_by_role("dialog", name="Log Mood").wait_for(state="visible")
         save_shot(page, ctx.shots_dir, ctx.shot_name("t1_modal_feel_390x844"))
         _close_any_dialog(page)
         opened.append("FeelSheet")
@@ -478,11 +482,11 @@ def t1_modals_open_close(ctx: TestContext) -> None:
     try:
         goto_route(d_page, ctx.base_url, "home")
         d_page.locator(".home-a-hit").click()
-        d_page.wait_for_timeout(250)
-        if d_page.locator('[role="dialog"]').count() == 0:
-            raise ProbeError("QuickHub did not open on 1024×768 Home A click")
+        hub = d_page.get_by_role("dialog")
+        hub.wait_for(state="visible")
         save_shot(d_page, ctx.shots_dir, ctx.shot_name("t1_modal_quickhub_1024x768"))
-        _close_any_dialog(d_page)
+        hub.get_by_role("button", name="Close", exact=True).click()
+        hub.wait_for(state="hidden")
         d_guard.assert_clean("T1-06-quickhub")
     finally:
         d_ctx.close()
