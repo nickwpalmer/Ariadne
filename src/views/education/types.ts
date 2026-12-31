@@ -2,8 +2,7 @@ import { useStore } from '../../lib/store'
 import { registerDemo } from '../../lib/rows'
 import { daysBetween, today } from '../../lib/dates'
 import type { CourseMeta } from '../../lib/types'
-import { canvasCourseOf } from '../School'
-import { courseOf, openTask } from '../Tasks'
+import { courseTaskSummary, norm, parseMeta } from './work'
 
 export type CourseStatus = 'current' | 'upcoming' | 'planned' | 'done' | 'dropped'
 
@@ -135,20 +134,10 @@ export const termRank = (t: string) => {
 
 export const tint = (i: number) => COURSE_COLORS[i % COURSE_COLORS.length]
 export const codeSlug = (code: string) => code.trim().replace(/\s+/g, '-')
-export const norm = (x: string | null | undefined) => (x ?? '').replace(/[^a-z0-9]/gi, '').toUpperCase()
+export { norm, parseMeta }
 export const shortMeets = (m: string | null) => (m ? m.split('·')[0]!.trim() : null)
 
 export const isUpcomingStatus = (s: string | null | undefined) => s === 'upcoming' || s === 'planned'
-
-export function parseMeta(raw: Course['meta']): CourseMeta {
-  if (!raw) return {}
-  if (typeof raw === 'object') return raw
-  try {
-    return JSON.parse(raw) as CourseMeta
-  } catch {
-    return {}
-  }
-}
 
 export function sortTermNames(liveCourses: Course[], configuredTerm?: string | null): string[] {
   const t0 = today()
@@ -203,16 +192,15 @@ export function fmtSessionTime(t: string): string {
   return min === '00' ? `${h12} ${ap}` : `${h12}:${min} ${ap}`
 }
 
+/**
+ * Task counts and lists for one course. Only explicitly completed tasks count as done.
+ * `canvas` is read-only calendar context and is never part of `total` or `done`.
+ * New screens should use `useAcademicWork` from ./work, which also covers key dates and deliverables.
+ */
 export function useWork(code: string) {
   const events = useStore((s) => s.events)
   const tasks = useStore((s) => s.tasks)
-  const nowMs = Date.now()
-  const canvas = events.filter((e) => e.calendar_name === 'Canvas' && !/^lesson\b/i.test(e.title) && norm(canvasCourseOf(e.title)) === norm(code))
-  const mine = tasks.filter((t) => norm(courseOf(t)) === norm(code) && t.status !== 'dropped')
-  const doneT = mine.filter((t) => !openTask(t)).length
-  const past = canvas.filter((e) => Date.parse(e.starts_at) < nowMs).length
-  const total = canvas.length + mine.length
-  return { total, done: past + doneT, open: mine.filter(openTask), doneTasks: mine.filter((t) => !openTask(t)), canvas }
+  return courseTaskSummary(code, tasks, events)
 }
 
 // ---------- generic demo data (zero PII) ----------
