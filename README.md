@@ -7,10 +7,10 @@ Installable web app (PWA) for iPhone and desktop, plus a standalone Echo Show 5 
 - Live PWA: `https://nickwpalmer.github.io/Ariadne/`
 - Bedside Display: `https://nickwpalmer.github.io/Ariadne/bedside.html`
 
-## Architecture (v5.6 — Unified Google Workspace)
+## Architecture (v5.7 — Unified Google Workspace)
 
 - **Front end:** Vite 7 + Preact 10 + TypeScript 5.9 + `vite-plugin-pwa`, deployed to GitHub Pages via `.github/workflows/deploy.yml` (set optional `VITE_GAS_URL` repository secret to pre-populate the Web App endpoint at build time).
-- **Backend:** Google Apps Script Web App (`gas/Code.js` v5.6) bound to `Ariadne DB` inside `My Drive / Ariadne/`:
+- **Backend:** Google Apps Script Web App (`gas/Code.js` v5.7) bound to `Ariadne DB` inside `My Drive / Ariadne/`:
   - **Google Sheets (`Ariadne DB`, 26 tabs):** `Config`, `Areas`, `Metrics` (includes `icon`), `Tasks` (includes `estimate_min`, `external_id`), `Logs`, `Checkins` (`created_at`, `updated_at`), `Goals` (`suggested`, `created_at`, `updated_at`), `Journal`, `Notes`, `Records` (includes `auto_renew`, `upcoming_policy`, `copy_link`), `Assets`, `Asset_Logs`, `Books` (`cover_url`, `isbn`), `People`, `Inventories`, `Courses`, `Degree_Reqs` (`grp`, `code`, `term`, `grade`), `Scholarships` (`sponsor`, `amount_note`, `requirements`, `renewable`), `Key_Dates` (`course`, `area_key`, `source`), `Edu_Schools` (`started`, `ended`, `credential`, `honors`, `credits`), `Edu_Courses` (`note`), `Ring_Days`, `Feedback`, `File_Redundancies`, `Habits`, `Habit_Logs`.
   - **Google Drive (`My Drive / Ariadne/`):** Unified archive (`Inbox/`, `Records/`, `Libraries/`, `System & Admin/`). Atlas browses folders in a nested Mind Map or mobile Tree, uploads files (`<= 8 MB`), creates standalone reference Google Docs, triages `Inbox` drops, and auto-regenerates `System & Admin / System Index.md` on every change (strictly zero auto-deletes).
   - **Additive Backups (`backupAriadneDbSnapshot()`):** Exports timestamped JSON snapshots (`schema: 'ariadne-db-snapshot-v1'`) to `My Drive / Ariadne / System & Admin / Backups/` without auto-deleting prior snapshots. Runnable manually from Settings (`Save DB Snapshot`) or weekly via the trigger installed by `setupAutoSync()`.
@@ -70,10 +70,10 @@ python3 tests/e2e/mobile_e2e.py --dist dist --browser webkit   # real WebKit mob
 - `src/lib/sync.ts` — Sequential `syncAll()` (`flushQueue` → `syncGoogleTasks` → `syncRing` → `bootstrap`), live calendar, and update checks.
 - `src/lib/rows.ts` — Lazy-loaded tables (`records`, `assets`, `books`, `courses`, `degree_reqs`, `scholarships`, `ring_days`, `habits`, `habit_logs`, etc.).
 - `src/lib/demo.ts` / `src/lib/demo-rows.ts` — Synthetic, PII-free `?demo` dataset and boot-time `RowTable` demo registrations.
-- `src/lib/changelog.ts` — Canonical in-app release changelog (`APP_VERSION = 'v5.6.0'`).
+- `src/lib/changelog.ts` — Canonical in-app release changelog (`APP_VERSION = 'v5.7.0'`).
 - `src/thread/` — Framework-free Calligraphic Gold Thread Canvas 2D engine (`engine.ts`) and poses.
 - `src/views/` — App rooms (`Home`, `MenuView`, `Tasks`, `Habits`, `Calendar`, `Education`, `Health`, `Journal`, `Notes`, `Records`, `Atlas`, `Settings`, etc.).
-- `public/bedside.html` — Standalone Echo Show 5 (960×480) touch display with user-configured URL/coordinates, Open-Meteo weather, commute leave-by alerts, quick-tap morning/night check-ins, night auto-dimming, and 4 AM OTA reload.
+- `public/bedside.html` — Standalone Echo Show 5 (960×480) touch display with one-time pairing, unnamed commitments, optional local weather and night dimming. Deploy the matching Apps Script before pairing. See [private rollout and credential rotation](server/ROLLOUT.md).
 - `gas/` — Google Apps Script backend (`Code.js`, `appsscript.json`) managed via `@google/clasp -P gas`.
 - `tests/` — Zero-dependency Node 22 `node:test` suite (`lib.test.mjs`, `gas.test.mjs`, `guardrails.test.mjs`, etc.) using existing `esbuild`.
 - `tests/e2e/` — Python Playwright WebKit/Chromium mobile E2E suite (`mobile_e2e.py`) testing real touch viewports (`320–430px`, landscape, keyboard-open) and `bedside.html`.

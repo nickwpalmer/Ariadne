@@ -173,6 +173,7 @@ export function hydrateBootstrap(raw: Record<string, unknown>, persist = true, q
     due_time: timeOnly(t.due_time),
     scheduled_for: dateOnly(t.scheduled_for),
     estimate_min: numOrNull(t.estimate_min),
+    resume: t.resume ? String(t.resume) : undefined,
     completed_at: t.completed_at ? String(t.completed_at) : null,
     created_at: t.created_at ? String(t.created_at) : '',
     updated_at: t.updated_at ? String(t.updated_at) : undefined,
@@ -612,9 +613,9 @@ export const addTask = (t: Partial<Task> & { title: string }) =>
   })
 
 /** Done or not done. Repeating tasks spawn their next day; renewal check tasks verify updated policy dates or spawn a follow-up. */
-export async function setTaskDone(id: string, done: boolean) {
+export async function setTaskDone(id: string, done: boolean, reopen: 'doing' | 'open' = 'open') {
   const t = getState().tasks.find((x) => x.id === id)
-  await update('tasks', id, { status: done ? 'done' : 'open', completed_at: done ? now() : null })
+  await update('tasks', id, { status: done ? 'done' : reopen, completed_at: done ? now() : null })
   if (done && t?.external_id?.startsWith('renewal:') && !isDemo()) {
     try {
       const [{ peekRows }, { planRenewalCompletionFollowup }, { today }] = await Promise.all([
@@ -646,7 +647,7 @@ export async function setTaskDone(id: string, done: boolean) {
         (x.id !== id && x.status !== 'done' && x.title === t.title && x.recurrence === t.recurrence && x.due_date === due),
     )
     if (dup) return
-    const { id: _i, created_at: _c, updated_at: _u, completed_at: _d, ...rest } = t
+    const { id: _i, created_at: _c, updated_at: _u, completed_at: _d, resume: _place, ...rest } = t
     await addTask({
       ...rest,
       title: t.title,

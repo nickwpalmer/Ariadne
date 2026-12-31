@@ -1,3 +1,4 @@
+import { emitThreadShimmer } from '../thread/store'
 import { useEffect, useState } from 'preact/hooks'
 import { saveCheckin, setDaily, insert, update, remove, restore, setTaskDone } from '../lib/db'
 import { getState, setState, toast, metricByKey, useStore } from '../lib/store'
@@ -375,7 +376,8 @@ export function CheckinView({ kind }: { kind: 'morning' | 'night' }) {
   async function finish(btn: Element | null) {
     try {
       await persist(true)
-      burst(btn, 26)
+      if (kind === 'night') emitThreadShimmer(0.5, 'settle')
+      else burst(btn, 26)
       toast(kind === 'morning' ? 'Have a good one.' : 'Rest well.')
       setTimeout(() => {
         location.hash = '#/home'

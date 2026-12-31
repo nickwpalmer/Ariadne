@@ -32,7 +32,6 @@ test('dynamics: SecondOrderScalar converges, distinguishes under/overdamped & ne
     dyn.HOME_PRESS_PROFILE,
     dyn.PLAYGROUND_HEAD_PROFILE,
     dyn.PLAYGROUND_TAIL_PROFILE,
-    dyn.PLAYGROUND_FLOURISH_PROFILE,
   ]
   for (const profile of profiles) {
     const sc = new dyn.SecondOrderScalar(0)
@@ -267,7 +266,7 @@ test('dynamics: Playground 300-step whip + dt spikes preserves link spacing, tub
     assert.equal(pg.applesEaten, 0)
     assert.equal(pg.rainbowMode, false)
     assert.equal(pg.nodes.length, pg.baseNodes)
-    assert.equal(pg.nodes[0].vx, -520)
+    assert.ok(pg.nodes[0].vx < 0 && Math.hypot(pg.nodes[0].vx, pg.nodes[0].vy) <= 325)
     assert.equal(pg.nodes[0].prevTx, pg.nodes[0].x)
   } finally {
     stubs.restore()
@@ -526,3 +525,34 @@ test('dynamics: CalligraphicEngine paints frame 0 synchronously, skips redundant
   }
 })
 
+
+test('Playground eases out of the crest and stays connected through idle and wake', async (t) => {
+  let seedState = 47
+  t.mock.method(Math, 'random', () => ((seedState = (seedState * 16807) % 2147483647) / 2147483647))
+  const stubs = installBrowserStubs()
+  try {
+    const mod = await loadTs('src/thread/playground.ts', { cacheBust: 'pg-continuity' })
+    const pg = mod.createPlaygroundWorld()
+    const seed = Array.from({ length: pg.baseNodes }, (_, i) => ({ x: 190 + 70 * Math.cos(i / 5), y: 370 + 70 * Math.sin(i / 5) }))
+    mod.initPlaygroundChain(pg, 390, 844, seed)
+    for (let frame = 1; frame <= 600; frame++) {
+      const time = frame / 60
+      const awake = time > 9
+      const { x, y } = pg.nodes[0]
+      mod.stepPlaygroundWorld(pg, 1 / 60, 390, 844, time, {
+        x: awake ? 30 : 260, y: awake ? 700 : 370, active: true, lastMoveTime: awake ? time : 0,
+      }, () => {})
+      const head = pg.nodes[0]
+      if (frame === 1) assert.ok(Math.hypot(pg.nodes[1].x - head.x, pg.nodes[1].y - head.y) > 12)
+      if (frame === 520) assert.ok(pg.flourishBlend > 0.95)
+      if (time < 2) continue
+      assert.ok(Math.hypot(head.x - x, head.y - y) <= 5.5, 'no sudden head jump')
+      for (let i = 1; i < pg.nodes.length; i++) {
+        const a = pg.nodes[i - 1], b = pg.nodes[i]
+        assert.ok(Math.hypot(a.x - b.x, a.y - b.y) < 10, 'continuous links during idle and wake')
+      }
+    }
+  } finally {
+    stubs.restore()
+  }
+})

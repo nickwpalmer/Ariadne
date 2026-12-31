@@ -183,7 +183,7 @@ export function ClassPage({ slug }: { slug: string }) {
   const work = useWork(code)
   const openT = work.open.sort((a, b) => (a.due_date ?? '9').localeCompare(b.due_date ?? '9'))
   const doneT = work.doneTasks.sort((a, b) => (b.completed_at ?? '').localeCompare(a.completed_at ?? ''))
-  const dates = (kd ?? []).filter((k) => norm(k.course) === norm(code) && (k.day >= today() || !k.done)).sort((a, b) => a.day.localeCompare(b.day))
+  const dates = (kd ?? []).filter((k) => (k.course||'').split(/[,/]/).some(c=>norm(c)===norm(code)) && (k.day >= today() || !k.done)).sort((a, b) => a.day.localeCompare(b.day))
   const nowMs = Date.now()
   const upcomingCanvas = work.canvas
     .filter((ev) => Date.parse(ev.starts_at) >= nowMs)

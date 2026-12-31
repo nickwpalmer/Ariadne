@@ -159,7 +159,7 @@ function Overview() {
   // Next 3 items across active term (key dates + uncompleted prep items)
   const activeCodes = new Set(display.map((c) => norm(c.code)))
   const upcomingDates = (kd ?? [])
-    .filter((k) => !k.done && k.day >= t0 && (!k.course || activeCodes.has(norm(k.course)) || activeCodes.size === 0))
+    .filter((k) => !k.done && k.day >= t0 && (!k.course || k.course.split(/[,/]/).some(c=>activeCodes.has(norm(c))) || activeCodes.size === 0))
     .sort((a, b) => a.day.localeCompare(b.day))
     .slice(0, 3)
     .map((k) => ({
@@ -167,7 +167,7 @@ function Overview() {
       label: k.title,
       course: k.course || '',
       meta: fmtShort(k.day),
-      href: k.course ? `#/school/c-${codeSlug(k.course)}` : '#/calendar',
+      href: k.course && !/[,/]/.test(k.course) ? `#/school/c-${codeSlug(k.course)}` : '#/calendar',
       accent: k.kind === 'exam' ? 'var(--pink)' : 'var(--gold-text)',
     }))
 
@@ -185,9 +185,9 @@ function Overview() {
           accent: m.color || 'var(--sky)',
         }))
     })
-    .slice(0, Math.max(0, 3 - upcomingDates.length))
+    .slice(0, Math.max(1, 3 - upcomingDates.length))
 
-  const upNext = [...upcomingDates, ...prepItems].slice(0, 3)
+  const upNext = [...upcomingDates.slice(0,2), ...prepItems, ...upcomingDates.slice(2)].slice(0, 3)
 
   const nextForCourse = (code: string) =>
     (kd ?? [])

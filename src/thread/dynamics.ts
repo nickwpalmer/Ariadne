@@ -25,7 +25,7 @@ export const RIBBON_PROFILES = {
   /** Soft follow-through cushion immediately after a cross-room unspool completes. */
   settle: { f: 2.6, zeta: 0.74, r: 0.35, leadMult: 1.14, tailMult: 0.86, maxStepPx: 140, maxVel: 2400 },
   /** Same-family room morphs (e.g., header -> header, spine -> spine). */
-  morph: { f: 2.35, zeta: 0.68, r: 0.55, leadMult: 1.18, tailMult: 0.82, maxStepPx: 140, maxVel: 2200 },
+  morph: { f: 2.35, zeta: 0.88, r: 0.22, leadMult: 1.18, tailMult: 0.82, maxStepPx: 140, maxVel: 2200 },
   /** Live anchor glides (Tasks tabs, Menu hover, scroll, and modal frame resizes). */
   anchor: { f: 2.75, zeta: 0.7, r: 0.45, leadMult: 1.15, tailMult: 0.85, maxStepPx: 120, maxVel: 2200 },
   /** Atlas LCA morphs with a poised shared trunk and expressive branching tail. */
@@ -38,24 +38,15 @@ export type RibbonProfileKey = keyof typeof RIBBON_PROFILES
 
 export const WIDTH_PROFILE: SecondOrderProfile = { f: 2.8, zeta: 0.85, r: 0.2, maxStepPx: 24, maxVel: 240 }
 export const HOME_PRESS_PROFILE: SecondOrderProfile = { f: 3.2, zeta: 0.66, r: 0.5, maxStepPx: 1, maxVel: 12 }
-export const PLAYGROUND_HEAD_PROFILE: SecondOrderProfile = { f: 2.2, zeta: 0.62, r: 0.65, maxStepPx: 140, maxVel: 750 }
+export const PLAYGROUND_HEAD_PROFILE: SecondOrderProfile = { f: 1.85, zeta: 0.96, r: 0.06, maxStepPx: 40, maxVel: 460 }
 export const PLAYGROUND_TAIL_PROFILE: SecondOrderProfile = {
-  f: 2.75,
-  zeta: 0.62,
-  r: 0.65,
+  f: 2.35,
+  zeta: 0.91,
+  r: 0.08,
   leadMult: 1.24,
   tailMult: 0.76,
   maxStepPx: 120,
   maxVel: 780,
-}
-export const PLAYGROUND_FLOURISH_PROFILE: SecondOrderProfile = {
-  f: 2.4,
-  zeta: 0.66,
-  r: 0.45,
-  leadMult: 1.16,
-  tailMult: 0.84,
-  maxStepPx: 140,
-  maxVel: 820,
 }
 
 function clamp(v: number, lo: number, hi: number): number {

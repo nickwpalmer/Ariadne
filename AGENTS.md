@@ -1,4 +1,4 @@
-# Writing to Ariadne's Data: Rules for AI Assistants (v5.6)
+# Writing to Ariadne's Data: Rules for AI Assistants (v5.7)
 
 Ariadne (`nickwpalmer/Ariadne`) is a personal life & archive app. Its code lives in this public repository; its **data lives in Google Workspace** (`My Drive / Ariadne/` + `Ariadne DB` Google Sheet + Google Calendar + Google Tasks) and never in this repo.
 
@@ -25,14 +25,14 @@ Ariadne (`nickwpalmer/Ariadne`) is a personal life & archive app. Its code lives
 - `System & Admin/` — Audit logs, automation scripts, `Backups/` (additive `ariadne-db-snapshot-YYYY-MM-DD_HHmmss.json` files created by `backupAriadneDbSnapshot()`), and the single auto-generated `System Index.md` (updated automatically whenever Ariadne creates, uploads, or moves files).
 - Root files: `Ariadne DB` (Google Sheet) and `Ariadne System Overview` (Google Doc).
 
-## Google Sheets Tabs (`Ariadne DB` — v5.6 Reconciled Schema, 26 Tabs)
+## Google Sheets Tabs (`Ariadne DB` — v5.7 Reconciled Schema, 26 Tabs)
 
 | Tab | Key Headers / Purpose | Notes |
 |---|---|---|
 | `Config` | `id`, `display_name`, `timezone`, `settings` | Single row (client fallback `id: 'default'`); `settings` JSON merges safely |
 | `Areas` | `id`, `key`, `name`, `color`, `icon`, `sort`, `archived` | Life areas (`education`, `mental`, `health`, `work`, `relationships`, `growth`, `home`) |
 | `Metrics` | `id`, `area_id`, `key`, `name`, `kind`, `unit`, `role`, `target`, `target_period`, `higher_is_better`, `icon`, `sort`, `active`, `show_today` | Trackers & metrics (`mood`, `anxiety`, `energy`, `focus`, `sleep_hours`, etc.) |
-| `Tasks` | `id`, `area_id`, `goal_id`, `parent_id`, `title`, `notes`, `status`, `priority`, `due_date`, `due_time`, `scheduled_for`, `recurrence`, `tags`, `source`, `estimate_min`, `external_id`, `completed_at`, `created_at`, `updated_at` | Synced two-way with Google Tasks (`Ariadne` list) |
+| `Tasks` | `id`, `area_id`, `goal_id`, `parent_id`, `title`, `notes`, `status`, `priority`, `due_date`, `due_time`, `scheduled_for`, `recurrence`, `tags`, `source`, `resume`, `estimate_min`, `external_id`, `completed_at`, `created_at`, `updated_at` | Synced two-way with Google Tasks (`Ariadne` list) |
 | `Logs` | `id`, `metric_id`, `value_num`, `value_text`, `occurred_at`, `note`, `source`, `external_id` | `source='daily'` at local noon, `'app'` timed, `'ring'` / `'fixed'` |
 | `Checkins` | `id`, `kind`, `day`, `mood`, `energy`, `stress`, `focus`, `sleep_quality`, `intention`, `top_three`, `gratitude`, `win`, `lesson`, `reflection`, `data`, `created_at`, `updated_at` | Upserted by `(kind, day)` (`morning`, `night`, `weekly`) |
 | `Goals` | `id`, `area_id`, `title`, `why`, `status`, `target_date`, `suggested`, `next_step`, `progress`, `sort`, `horizon`, `created_at`, `updated_at` | Linked tasks via `tasks.goal_id` |

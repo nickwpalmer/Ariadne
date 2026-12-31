@@ -1,7 +1,7 @@
 ---
 name: Ariadne Design System
-version: 5.6
-status: locked-visual-direction   # v5.6 updated 2026-12-30 (iPhone Ribbon Glass Vessels & Mobile Cohesion)
+version: 5.7
+status: locked-visual-direction   # v5.7 updated 2026-12-30 (iPhone Ribbon Glass Vessels & Mobile Cohesion)
 modes:
   - dark    # "Night" (Default) — Midnight Navy & Gold
   - light   # "Daylight" — Aegean Marble & Gold
@@ -136,8 +136,23 @@ Ariadne is a calm personal life OS and Google Workspace archive. Its signature e
 | **Daily Log, Journal, Habits, Review, Check-In** | `spine` | Artist-drawn vertical S-gesture along the left editorial margin (no awkward top fold). |
 | **Calendar, Education, Goals, Area** | `horizon` | Sweeping unobstructed horizontal gesture framing timelines and terms. |
 | **Health, Records, Settings** | `header` | Upgraded grand sweeping double-crest wave visibly arcing behind and around the rigid frosted title pill + CTA. |
-| **Reading, People, Notes, More, Help** | `ambient` | Centered/margin continuous tip-guided morphing across 5 smooth mathematical curves (Rose, Lemniscate, Cardioid, Epitrochoid, Lissajous 3:2) with heightened sheen and aura vitality. |
+| **Reading, People, Notes, Help** | `ambient` | Each room has a familiar mark beside the title. Reading opens like a book, People joins two loops, Notes ends in a handwritten flourish, and Help curls into a trefoil. Reserve space so the thread stays clear of actions. |
+| **One thing** (`#/plan/one`) | `ambient` | A loose loop over a single task folds into a bookmark when the user saves a place and opens into a check when they finish. In landscape it sits beside the text. |
+| **Take a moment** (`#/plan/one?quiet=1`) | `ambient` | A low curve expands for four seconds and settles for six. The user chooses when to return. No timer, prompts to keep up, or visible task details. |
 | **Backyard Playground** *(hold Home A)* | `playground` | Day/Night fenced backyard with 4 trees, sandbox, play structure, spinning pinwheel, DE-APPLER reset robot, red & Golden Apples (max 4), enlarged grey corrugated metal crawl-tube with rigid non-stretching PBD full-chain collision, always-on blinking eyes, and obstacle-aware continuously flowing 5s idle flourish. |
+
+### How the thread responds in the staging build
+
+A gesture should answer something the person did. Keep the same silhouette while they read or type. Reuse the existing canvas and provide the same information in words with motion turned off.
+
+| Moment | Response | What stays under the user's control |
+|---|---|---|
+| Capture | Light gathers from both ends of the thread. On Home the A makes a small nod. | The existing save message shows where the item went. The gesture acknowledges local acceptance, including queued writes. |
+| Deliberate focus | Plan lifts toward the selected control. In Journal and check-ins, the margin follows the selected field. | Scrolling releases the anchor. Cursor movement alone never drives it. |
+| Save a place | The thread settles around the user's own next step. | A bookmark uses the existing task's `resume` field. Saving it leaves task status, schedule and priority alone. |
+| Return | Ask “Where did I leave off?” for the most recently updated open or in-progress task with a bookmark. Plan → Saved places offers the full list. | The local answer shows the note verbatim. The user chooses whether to resume. |
+| Completion | A small lift moves along the thread. One thing leaves the finished step on screen with Undo. | Never advance to another task automatically. A repeating task starts its next occurrence without the previous note. |
+| Evening | Night check-in slows the thread into a softer resting pose. | Quiet mode is available by choice. Do not infer a person's feelings from their task list. |
 
 ## 4. Anti-Patterns (Strictly Forbidden)
 

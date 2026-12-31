@@ -4,6 +4,8 @@ import { beginThreadLoading, endThreadLoading } from '../thread/store'
  * Lightweight client for the Google Apps Script Web App backend.
  * Reads endpoint from localStorage override or build-time VITE_GAS_URL; never embeds live deployment URLs or tokens in source.
  */
+export const STAGE = import.meta.env.VITE_BACKEND === 'stage'
+export const PRIVATE = STAGE || import.meta.env.VITE_BACKEND === 'private'
 export const DEFAULT_GAS_URL = (import.meta.env.VITE_GAS_URL ?? '').trim()
 
 const KEY_TOKEN = 'life.gas_token'
@@ -81,7 +83,7 @@ export function getGasToken(): string {
 }
 
 export function isConfigured(): boolean {
-  return Boolean(getGasUrl() && getGasToken())
+  return PRIVATE || Boolean(getGasUrl() && getGasToken())
 }
 
 export function saveGasConfig(token: string, customUrl?: string): void {
@@ -172,5 +174,17 @@ export async function gasCall<T = Record<string, unknown>>(
   action: string,
   payload: Record<string, unknown> = {},
 ): Promise<T> {
+  if (PRIVATE) {
+    const response = await fetch(import.meta.env.BASE_URL + 'api', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'X-Ariadne': '1' },
+      body: JSON.stringify({ ...payload, action }),
+      signal: AbortSignal.timeout(60000),
+    })
+    if (response.status === 401) throw Error('Unauthorized')
+    const result = await response.json()
+    if (!response.ok || !result.ok) throw Error(result.error || 'Request failed')
+    return result as T
+  }
   return gasCallWith<T>(getGasUrl(), getGasToken(), action, payload)
 }

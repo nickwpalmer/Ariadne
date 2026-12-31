@@ -19,12 +19,15 @@ export function ThreadCanvas() {
     const el = ref.current
     if (!el) return
     const engine = new CalligraphicEngine(el)
+    const mql = matchMedia('(prefers-reduced-motion: reduce)')
 
     const unsub = subscribeThread(() => {
       const next = getThreadSnapshot()
       setSnap(next)
       document.body.classList.toggle('playground-open', !!next.playground && !next.modal)
-      requestAnimationFrame(() => engine.handleStateChange())
+      // A static canvas has no running animation loop to repaint on navigation.
+      if (next.paused || mql.matches) engine.handleStateChange()
+      else requestAnimationFrame(() => engine.handleStateChange())
     })
 
     const unsubAtlas = subscribeAtlasCamera((_cx, _cy, phase) => {
@@ -46,7 +49,7 @@ export function ThreadCanvas() {
       const s = getThreadSnapshot()
       if (s.playground || s.modal || s.menuEngaged) return
       const role = s.base.role
-      if (role !== 'header' && role !== 'horizon' && role !== 'tasks' && role !== 'atlas') return
+      if (role !== 'ambient' && role !== 'header' && role !== 'horizon' && role !== 'tasks' && role !== 'atlas') return
       if (scrollRaf != null) return
       scrollRaf = requestAnimationFrame(() => {
         scrollRaf = null
@@ -68,7 +71,6 @@ export function ThreadCanvas() {
     const themeObs = new MutationObserver(() => engine.syncTheme())
     themeObs.observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] })
 
-    const mql = matchMedia('(prefers-reduced-motion: reduce)')
     const onMotion = () => engine.handleStateChange()
     mql.addEventListener?.('change', onMotion)
 

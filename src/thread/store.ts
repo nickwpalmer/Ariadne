@@ -30,6 +30,7 @@ export type ThreadSnapshot = {
 /** Deterministic mapping from route base/sub to Ariadne v5.5 Continuous Golden Ribbon roles. */
 export function roleForRoute(base: string, sub?: string): ThreadDescriptor {
   if (!base || base === 'home' || base === 'today') return { role: 'home', key: 'home' }
+  if (base === 'plan' && sub === 'one') return { role: 'ambient', key: 'amb:one' }
   if (base === 'menu') return { role: 'menu', key: 'menu' }
   if (base === 'tasks' || base === 'inbox') return { role: 'tasks', key: 'tasks:stream' }
   if (base === 'atlas' || (base === 'records' && sub === 'atlas')) {
@@ -38,7 +39,7 @@ export function roleForRoute(base: string, sub?: string): ThreadDescriptor {
   if (base === 'log' || base === 'journal' || base === 'review' || base === 'checkin' || base === 'habits') {
     return { role: 'spine', key: `spine:${base}` }
   }
-  if (base === 'calendar' || base === 'school' || base === 'goals' || base === 'area') {
+  if (base === 'plan' || base === 'calendar' || base === 'school' || base === 'goals' || base === 'area') {
     return { role: 'horizon', key: `hor:${base}` }
   }
   if (base === 'reading' || base === 'people' || base === 'notes' || base === 'more' || base === 'help') {
@@ -288,9 +289,11 @@ export function subscribePlaygroundHud(fn: (hud: PlaygroundHudState) => void): (
   }
 }
 
-const shimmerListeners = new Set<(strength: number) => void>()
+export type Gesture = 'glow' | 'gather' | 'lift' | 'settle'
+type ShimmerListener = (strength: number, gesture: Gesture) => void
+const shimmerListeners = new Set<ShimmerListener>()
 
-export function subscribeThreadShimmer(fn: (strength: number) => void): () => void {
+export function subscribeThreadShimmer(fn: ShimmerListener): () => void {
   shimmerListeners.add(fn)
   return () => {
     shimmerListeners.delete(fn)
@@ -298,8 +301,8 @@ export function subscribeThreadShimmer(fn: (strength: number) => void): () => vo
 }
 
 /** Trigger a simultaneous global satin-champagne shimmer swell across the entire Thread. */
-export function emitThreadShimmer(strength = 1): void {
-  for (const fn of shimmerListeners) fn(strength)
+export function emitThreadShimmer(strength = 1, gesture: Gesture = 'glow'): void {
+  for (const fn of shimmerListeners) fn(strength, gesture)
 }
 
 const loadingListeners = new Set<(loading: boolean) => void>()
@@ -316,12 +319,12 @@ export function beginThreadLoading(): void {
   }
 }
 
-export function endThreadLoading(completed = true): void {
+export function endThreadLoading(completed = true, gesture: Gesture = 'glow'): void {
   if (loadingCount <= 0) return
   loadingCount--
   if (loadingCount === 0) {
     for (const fn of loadingListeners) fn(false)
-    if (completed) emitThreadShimmer(1.0)
+    if (completed) emitThreadShimmer(gesture === 'gather' ? 0.62 : 1, gesture)
   }
 }
 

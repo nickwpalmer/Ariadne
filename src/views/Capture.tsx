@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'preact/hooks'
 import { allTags, useStore, setState, toast, getState } from '../lib/store'
 import { peekRows } from '../lib/rows'
 import { addTask, insert } from '../lib/db'
+import {ruleFor, type Rule} from '../lib/guidance'
 import { parseQuick } from '../lib/parse'
 import { repeatLabel } from '../lib/repeat'
 import { fmtDay, fmtClock } from '../lib/dates'
@@ -24,7 +25,8 @@ export function Capture() {
   const ref = useRef<HTMLTextAreaElement>(null)
   useEffect(() => {
     if (open) {
-      setText('')
+      setText(getState().seed||'')
+      setState({seed:undefined})
       setIdea(false)
       const m = typeof open === 'string' && open !== 'mood' ? open : 'task'
       setMode(m)
@@ -37,7 +39,9 @@ export function Capture() {
     name: c.name ?? undefined,
   }))
   const p = parseQuick(text, areas, allTags(), courses)
-  const filed = !!(p.due_date || p.area_id || p.tags.length || p.status_hint || p.estimate_min)
+  const rules=useStore(s=>s.profile?.settings.captureRules as Rule[] | undefined)
+  const applied=ruleFor(text,rules||[])
+  const filed = !!(applied || p.due_date || p.area_id || p.tags.length || p.status_hint || p.estimate_min)
 
   async function save(again = false) {
     const t = text.trim()
@@ -50,6 +54,7 @@ export function Capture() {
         const lines = t.split('\n').map((s) => s.trim()).filter(Boolean)
         for (const line of lines) {
           const q = parseQuick(line, getState().areas, allTags(), courses)
+          const rule = ruleFor(line, (getState().profile?.settings.captureRules as Rule[]) || [])
           const tagSet = new Set(q.tags)
           if (q.estimate_min && ![...tagSet].some((tg) => /^\d+m$/i.test(tg))) tagSet.add(`${q.estimate_min}m`)
           const tags = [...tagSet]
@@ -58,10 +63,12 @@ export function Capture() {
             due_date: q.due_date,
             due_time: q.due_time,
             priority: q.priority,
-            area_id: q.area_id,
+            area_id: q.area_id || rule?.area || null,
+            goal_id: rule?.goal || null,
+            estimate_min: q.estimate_min || rule?.minutes || null,
             recurrence: q.recurrence,
             tags,
-            status: q.status_hint === 'waiting' ? 'waiting' : q.due_date || q.area_id || tags.length ? 'open' : 'inbox',
+            status: q.status_hint === 'waiting' ? 'waiting' : q.due_date || q.area_id || tags.length || rule ? 'open' : 'inbox',
           })
         }
         toast(
@@ -102,7 +109,7 @@ export function Capture() {
     } catch {
       /* toast already shown */
     } finally {
-      endThreadLoading(ok)
+      endThreadLoading(ok, 'gather')
     }
   }
 
@@ -135,6 +142,7 @@ export function Capture() {
           Feeling
         </button>
       </div>
+      {mode==="task" && applied && <p class="small">Matching rule · {applied.match}</p>}
       <textarea
         ref={ref}
         class="input"

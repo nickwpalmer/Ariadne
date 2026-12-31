@@ -119,7 +119,7 @@ export function Habits() {
     if (existing) {
       const prevStatus = existing.status
       await patchRow('habit_logs', existing.id, { status: nextStatus, value: nextStatus === 'done' ? 1 : null })
-      if (nextStatus === 'done') emitThreadShimmer(day === t ? 1 : 0.6)
+      if (nextStatus === 'done') emitThreadShimmer(day === t ? 1 : 0.6, 'lift')
       toast(nextStatus === 'done' ? `${h.name} done` : `Skipped ${h.name}`, () => {
         void patchRow('habit_logs', existing.id, { status: prevStatus, value: prevStatus === 'done' ? 1 : null })
       })
@@ -136,7 +136,7 @@ export function Habits() {
       occurred_at: nowIso,
       created_at: nowIso,
     })
-    if (nextStatus === 'done') emitThreadShimmer(day === t ? 1 : 0.6)
+    if (nextStatus === 'done') emitThreadShimmer(day === t ? 1 : 0.6, 'lift')
     toast(nextStatus === 'done' ? `${h.name} done` : `Skipped ${h.name}`, () => {
       void dropRow('habit_logs', row.id)
     })

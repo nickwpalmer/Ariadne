@@ -1,3 +1,4 @@
+import { PRIVATE } from '../lib/gas'
 import { useEffect } from 'preact/hooks'
 import { useStore, setState } from '../lib/store'
 import { APP_VERSION, CHANGELOG, shouldShowChangelog, markChangelogSeen } from '../lib/changelog'
@@ -45,7 +46,7 @@ export function ChangelogModal({ ready }: { ready: boolean }) {
   const isDemo = useStore((s) => s.demo)
 
   useEffect(() => {
-    if (ready && !isDemo && shouldShowChangelog()) {
+    if (ready && !PRIVATE && !isDemo && shouldShowChangelog()) {
       setState({ changelogOpen: true })
     }
   }, [ready, isDemo])

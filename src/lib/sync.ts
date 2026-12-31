@@ -3,7 +3,7 @@ import { bootstrap } from './db'
 import { flushQueue } from './queue'
 import { loadRows, peekRows, reloadAll } from './rows'
 import { getState, setState, toast } from './store'
-import { gasCall } from './gas'
+import { PRIVATE,gasCall } from './gas'
 import { relTime, fmtShort, daysBetween, today } from './dates'
 import { beginThreadLoading, endThreadLoading } from '../thread/store'
 
@@ -55,6 +55,7 @@ export async function sourceTimes(): Promise<Times> {
 
 /** Ask Apps Script to pull the latest nights from Ultrahuman, then refreshes. */
 export async function syncRing(skipBootstrap = false): Promise<[SyncState, string]> {
+  if(PRIVATE)return ['off','Ring import paused']
   if (getState().demo) return ['ok', 'Last night is in']
   try {
     const data = await gasCall<{
@@ -86,6 +87,7 @@ export async function syncRing(skipBootstrap = false): Promise<[SyncState, strin
 
 /** Sync active tasks two-way with Google Tasks ("Ariadne" list for phone widgets). */
 export async function syncGoogleTasks(skipBootstrap = false): Promise<[SyncState, string]> {
+  if(PRIVATE)return ['off','Tasks mirror paused']
   if (getState().demo) return ['ok', 'Synced to Ariadne list']
   try {
     const data = await gasCall<{

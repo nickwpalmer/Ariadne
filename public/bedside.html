@@ -623,15 +623,15 @@ body.peek #shift { filter: brightness(0.76); }
     <h2 id="setupTitle">Connect Bedside</h2>
     <button type="button" class="ico" id="setupCancel" aria-label="Close setup" onclick="closeSetup()" style="display:none">✕</button>
   </div>
-  <p>Enter your Apps Script Web App URL and API token once. Saved in local storage on this device only.</p>
+  <p>Open a new pairing link from Ariadne Settings on this display, or enter the deployment URL and pairing code.</p>
   <form id="setupForm" novalidate>
     <div class="sfield" id="setupUrlWrap">
       <label for="setupUrl">Apps Script Web App URL</label>
       <input id="setupUrl" name="url" type="url" autocorrect="off" autocapitalize="none" spellcheck="false" placeholder="https://script.google.com/macros/s/.../exec" required>
     </div>
     <div class="sfield">
-      <label for="setupToken">API Token</label>
-      <input id="setupToken" name="token" type="password" autocomplete="current-password" autocorrect="off" autocapitalize="none" spellcheck="false" enterkeyhint="done" placeholder="Paste API_TOKEN" required>
+      <label for="setupToken">Pairing code</label>
+      <input id="setupToken" name="token" type="password" autocomplete="off" autocorrect="off" autocapitalize="none" spellcheck="false" enterkeyhint="done" placeholder="One-time pairing code" required>
     </div>
     <div class="srow" id="setupWxWrap" style="display:none">
       <div class="sfield">
@@ -669,7 +669,18 @@ var forcedAwake = DEMO_MODE === 'awake';
 var forcedNight = DEMO_MODE === 'night';
 
 function ls(k,v){try{if(v===undefined)return localStorage.getItem(k)||'';if(v===null)localStorage.removeItem(k);else localStorage.setItem(k,v);return v||'';}catch(e){return ''}}
-function getToken(){return ls('bedside_token').trim()}
+if(!DEMO_MODE)ls('bedside_token',null);
+function getToken(){return ls('echo_device').trim()}
+function pairDevice(url,code){
+  if(!/^[a-f0-9]{64}$/.test(code))return Promise.reject(new Error('Use a new pairing link from Settings.'));
+  var device=Array.from(crypto.getRandomValues(new Uint8Array(32)),function(n){return ('0'+n.toString(16)).slice(-2);}).join('');
+  return rpcWith(url,'','echo_claim',{code:code,device:device}).then(function(reply){
+    if(reply.ok!==true) throw new Error('Pairing failed');
+    ls('echo_device',device);ls('bedside_url',url);
+    if(getToken()!==device)throw new Error('Enable storage and pair again.');
+    return rpc('bedside_view',{});
+  });
+}
 function getUrl(){return ls('bedside_url').trim()||DEFAULT_GAS_URL}
 function isConfigured(){return !!(getToken()&&getUrl())}
 function getCoords(view){
@@ -768,6 +779,7 @@ function validateBedsideUrl(url){
   try{parsed=new URL(raw);}catch(e){return {ok:false,error:'Enter a valid https:// Web App URL.'};}
   if(parsed.protocol!=='https:')return {ok:false,error:'URL must start with https://'};
   if(parsed.username||parsed.password)return {ok:false,error:'Web App URL must not include embedded credentials.'};
+  if(!/^https:\/\/script\.google\.com\/macros\/s\/[a-zA-Z0-9_-]+\/exec\/?$/.test(raw))return {ok:false,error:'Use the Google Apps Script deployment URL.'};
   return {ok:true,url:raw};
 }
 
@@ -981,7 +993,7 @@ document.addEventListener('keydown',function(ev){
 function openSetup(){
   captureTrigger();
   $('setupUrl').value=ls('bedside_url')||DEFAULT_GAS_URL;
-  $('setupToken').value=getToken();
+  $('setupToken').value='';
   $('setupLat').value=ls('bedside_lat');
   $('setupLon').value=ls('bedside_lon');
   var hasWx=!!(ls('bedside_lat')||ls('bedside_lon'));
@@ -1014,7 +1026,7 @@ $('setupForm').addEventListener('submit',function(ev){
   var target=u||DEFAULT_GAS_URL;
   var urlCheck=validateBedsideUrl(target);
   if(!urlCheck.ok){$('setupErr').textContent=urlCheck.error;$('setupUrl').focus();return;}
-  if(!tok){$('setupErr').textContent='Please enter your API token.';$('setupToken').focus();return;}
+  if(!tok){$('setupErr').textContent='Please enter a pairing code.';$('setupToken').focus();return;}
   var saveLat='',saveLon='';
   if(latRaw!==''||lonRaw!==''){
     var latN=Number(latRaw),lonN=Number(lonRaw);
@@ -1026,9 +1038,8 @@ $('setupForm').addEventListener('submit',function(ev){
   }
   $('setupErr').textContent='';
   $('setupSave').disabled=true;$('setupSave').textContent='Connecting…';
-  rpcWith(target,tok,'bedside_view',{}).then(function(v){
-    ls('bedside_token',tok);
-    ls('bedside_url',u);
+  pairDevice(target,tok).then(function(v){
+    $('setupToken').value='';
     if(saveLat&&saveLon){ls('bedside_lat',saveLat);ls('bedside_lon',saveLon);}
     else{ls('bedside_lat',null);ls('bedside_lon',null);}
     lastView=v;render(v);loadWeather(v);
@@ -1140,7 +1151,7 @@ function parseView(v){
     var dk=e.all_day?st.slice(0,10):localDayKey(s);
     var which=dk===baseKey?'today':dk===tmrKey?'tomorrow':(s<now&&en>now?'today':null);
     if(!which)return;
-    var item={title:e.title,start:st,end:enIso,all_day:!!e.all_day,cal:cal,t:e.title,s:s,e:en};
+    var item={travel:e.travel,title:e.title,start:st,end:enIso,all_day:!!e.all_day,cal:cal,t:e.title,s:s,e:en};
     if(isDue){ if(which==='today'&&!e.all_day&&s<now)return; out[which==='today'?'dueToday':'dueTomorrow'].push(item); return; }
     if(e.all_day)return;
     if(which==='today'&&en<=now)return;
@@ -1151,10 +1162,10 @@ function parseView(v){
   return out;
 }
 function leaveBy(ev,v){
-  var cal=ev.cal||'',pr=(v&&v.prefs)||{},cm=(v&&v.commute)||{},leg=null,m=0;
+  var cal=ev.cal||'',pr=(v&&v.prefs)||{},cm=(v&&v.commute)||{},leg=null,m=ev.travel||0;
   if(cal==='Classes'){ leg=cm.school; m=(leg&&leg.total_min)||pr.school_min||LEAVE_BY[cal]||0; }
   else if(cal==='Connecteam'||cal==='Work'){ leg=cm.work; m=(leg&&leg.total_min)||pr.work_min||LEAVE_BY[cal]||0; }
-  else { m=LEAVE_BY[cal]||0; }
+  else { m=m||LEAVE_BY[cal]||0; }
   if(!m)return null;
   var out='Leave '+hm(new Date(ev.s.getTime()-m*60000));
   if(leg&&leg.weather_extra_min>0) out+=' (+'+leg.weather_extra_min+'m)';
@@ -1223,6 +1234,7 @@ function render(v){
   var nx=$('next'),th=$('then');
   while(nx.scrollHeight>nx.clientHeight+1&&th.lastElementChild){th.removeChild(th.lastElementChild);}
 
+  if(!DEMO_MODE)return;
   var ci=checkinStatus(v);
   var isNightWindow=hr>=EVENING_START||hr<ROLLOVER_HOUR||forcedAwake;
   var bN=$('bNight'),bM=$('bMorning');
@@ -1399,31 +1411,22 @@ function applyFragmentSetup(){
   /* Always strip the fragment immediately so credentials never remain in URL bar or history. */
   try{history.replaceState(null,'',location.pathname+location.search);}catch(e){}
   var u=(params.get('url')||'').trim();
-  var tok=(params.get('token')||'').trim();
-  if(!u||!tok)return false;
-  var check=validateBedsideUrl(u);
-  if(!check.ok)return false;
-  ls('bedside_url',check.url);
-  ls('bedside_token',tok);
-  var latRaw=(params.get('lat')||'').trim();
-  var lonRaw=(params.get('lon')||'').trim();
-  if(latRaw!==''&&lonRaw!==''){
-    var latN=Number(latRaw),lonN=Number(lonRaw);
-    if(isFinite(latN)&&isFinite(lonN)&&latN>=-90&&latN<=90&&lonN>=-180&&lonN<=180){
-      ls('bedside_lat',String(latN));
-      ls('bedside_lon',String(lonN));
-    }
-  }
+  var code=params.get('pair');
+  if(!code||!validateBedsideUrl(u).ok)return false;
+  pairDevice(u,code).then(function(v){
+    lastView=v;render(v);tick();msg('✦','Connected',1800);
+  }).catch(function(err){openSetup();$('setupErr').textContent=err.message;});
   return true;
 }
 
-/* ================= start ================= */
-var autoPaired=applyFragmentSetup();
+if(!DEMO_MODE){
+  $('bNight').style.display='none';
+  $('bMorning').style.display='none';
+}
 sizeThread();
 tick();
 loadWeather(lastView);
-loadView();
-if(autoPaired)msg('✦','Connected',1800);
+if(DEMO_MODE||!applyFragmentSetup())loadView();
 drawThread(performance.now(),true);
 startLoop();
 setInterval(tick,1000);

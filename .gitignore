@@ -12,3 +12,11 @@ __pycache__/
 
 # Agent orchestration metadata (keep .agents/skills/ and .agents/hooks* tracked)
 .agents/teamwork/
+
+.stage-db/
+dist-stage/
+dist-private/
+*.snapshot.json
+
+.env
+.env.*

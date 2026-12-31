@@ -20,7 +20,7 @@
  */
 
 const TZ = 'America/Detroit';
-const APP_VERSION = '5.0';
+const APP_VERSION = '5.7.0';
 const CHECKIN_ROLLOVER_HOUR = 4; // 4:00 AM America/Detroit — matches frontend src/lib/dates.ts
 const UH_API = 'https://partner.ultrahuman.com/api/v1/partner/daily_metrics';
 const COMMUTE_CACHE_KEY = 'ariadne_commute_v5';
@@ -104,7 +104,7 @@ const DEFAULT_SHEET_HEADERS = {
   Config: ['id', 'display_name', 'timezone', 'settings'],
   Areas: ['id', 'key', 'name', 'color', 'icon', 'sort', 'archived'],
   Metrics: ['id', 'area_id', 'key', 'name', 'kind', 'unit', 'role', 'target', 'target_period', 'higher_is_better', 'icon', 'sort', 'active', 'show_today'],
-  Tasks: ['id', 'area_id', 'goal_id', 'parent_id', 'title', 'notes', 'status', 'priority', 'due_date', 'due_time', 'scheduled_for', 'recurrence', 'tags', 'source', 'estimate_min', 'external_id', 'completed_at', 'created_at', 'updated_at'],
+  Tasks: ['id', 'area_id', 'goal_id', 'parent_id', 'title', 'notes', 'status', 'priority', 'due_date', 'due_time', 'scheduled_for', 'recurrence', 'tags', 'source', 'resume', 'estimate_min', 'external_id', 'completed_at', 'created_at', 'updated_at'],
   Checkins: ['id', 'kind', 'day', 'mood', 'energy', 'stress', 'focus', 'sleep_quality', 'intention', 'top_three', 'gratitude', 'win', 'lesson', 'reflection', 'data', 'created_at', 'updated_at'],
   Goals: ['id', 'area_id', 'title', 'why', 'status', 'target_date', 'suggested', 'next_step', 'progress', 'sort', 'horizon', 'created_at', 'updated_at'],
   Journal: ['id', 'area_id', 'title', 'body', 'mood', 'tags', 'author', 'occurred_at', 'created_at', 'updated_at'],
@@ -185,13 +185,24 @@ function doPost(e) {
         error: 'Unauthorized: query-parameter tokens are disabled; send token in POST JSON body'
       });
     }
-    assertAuth_(body.token);
     const action = body.action || 'bootstrap';
+    if (action === 'echo_claim') return jsonOut_(withScriptLock_(() => claimEcho_(body)));
+    if (action === 'bedside_view') {
+      assertEcho_(body.token);
+      return jsonOut_(echoProjection_(buildBedsideView_()));
+    }
+    assertAuth_(body.token);
+    if (action === 'echo_pair' || action === 'echo_revoke') {
+      return jsonOut_(withScriptLock_(() => manageEcho_(action, body)));
+    }
 
     // Read-only actions (no script lock required)
     if (action === 'health') return jsonOut_({ ok: true, service: 'Ariadne', version: APP_VERSION });
+    if (action === 'workspace_context') {
+      const prefs=body.prefs||{};
+      return jsonOut_({ok:true,events:fetchLiveCalendarEvents_(-14,60),commute:computeCommute_(prefs),drive:getDriveSummaryCached_(false)});
+    }
     if (action === 'bootstrap') return jsonOut_(buildBootstrap_());
-    if (action === 'bedside_view') return jsonOut_(buildBedsideView_());
     if (action === 'rows') {
       const sheetName = TABLE_SHEETS[body.table];
       if (!sheetName) throw new Error('Unknown table: ' + body.table);
@@ -317,61 +328,69 @@ function buildBootstrap_() {
   };
 }
 
-function buildBedsideView_() {
-  const now = new Date();
-  const hour = Number(Utilities.formatDate(now, TZ, 'H'));
-  const todayStr = Utilities.formatDate(now, TZ, 'yyyy-MM-dd');
-  const baseDate = new Date(now.getTime() - (hour < CHECKIN_ROLLOVER_HOUR ? 86400000 : 0));
-  const dayStr = Utilities.formatDate(baseDate, TZ, 'yyyy-MM-dd');
-  const { prefs } = readConfigPrefs_();
+// One display. Owner generates a short-lived pairing secret. The display
+// supplies an independent device credential, which never travels in a URL.
+function echoDigest_(key) {
+  if (typeof key !== 'string' || !/^[0-9a-f]{64}$/.test(key)) throw new Error('Unauthorized');
+  return Utilities.base64Encode(Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256, key));
+}
 
-  const events = fetchLiveCalendarEvents_(0, 2).map(ev => ({
-    title: ev.title,
-    start: ev.starts_at,
-    end: ev.ends_at,
-    all_day: ev.all_day,
-    cal: ev.calendar_name,
-    location: ev.location || null
-  }));
+function manageEcho_(action, body) {
+  const props = PropertiesService.getScriptProperties();
+  if (action === 'echo_revoke') {
+    props.deleteProperty('ECHO_PAIR');
+    props.deleteProperty('ECHO_DEVICE');
+    return {ok: true};
+  }
+  const until = Date.now() + 300000;
+  props.setProperty('ECHO_PAIR', JSON.stringify({hash: echoDigest_(body.code), until}));
+  return {ok: true, until};
+}
 
-  const checkins = readSheet_('Checkins');
-  const morningDone = checkins.some(c => dayKey_(c.day) === todayStr && c.kind === 'morning');
-  const nightDone = checkins.some(c => dayKey_(c.day) === dayStr && c.kind === 'night');
+function claimEcho_(body) {
+  const props = PropertiesService.getScriptProperties();
+  const pair = JSON.parse(props.getProperty('ECHO_PAIR') || 'null');
+  if (!pair || !(pair.until > Date.now()) || !constTimeEq_(echoDigest_(body.code), pair.hash))
+    throw new Error('Unauthorized or expired pairing link');
+  const hash = echoDigest_(body.device);
+  if (hash === pair.hash || body.device === props.getProperty('API_TOKEN')) throw new Error('Invalid device');
+  props.deleteProperty('ECHO_PAIR');
+  props.setProperty('ECHO_DEVICE', hash);
+  return {ok: true};
+}
 
-  const tasks = readSheet_('Tasks')
-    .filter(t => t.status === 'open' || t.status === 'doing')
-    .map(t => ({
-      id: t.id,
-      title: t.title || '',
-      priority: Number(t.priority || 0),
-      due: dayKey_(t.due_date || t.scheduled_for)
-    }))
-    .filter(t => t.title && t.due && t.due <= dayStr)
-    .sort((a, b) => (b.priority - a.priority) || a.due.localeCompare(b.due))
-    .slice(0, 10)
-    .map(t => ({ id: t.id, title: t.title, due_date: t.due }));
+function assertEcho_(token) {
+  const expected = PropertiesService.getScriptProperties().getProperty('ECHO_DEVICE');
+  if (!expected || !constTimeEq_(echoDigest_(token), expected)) throw new Error('Unauthorized');
+}
 
-  const echo = prefs.echo || {};
-  const commuteBundle = computeCommute_(prefs);
-  const readiness = buildReadinessSummary_();
-
+function echoProjection_(v) {
+  const p = v.prefs;
   return {
-    ok: true,
-    tz: TZ,
-    day: dayStr,
-    events: events,
-    tasks: tasks,
-    checkins: { morning: morningDone, night: nightDone },
-    commute: commuteBundle,
-    weather: commuteBundle ? commuteBundle.weather : null,
-    readiness: readiness,
+    ok:true, day:v.day, tz:v.tz, synced_at:v.synced_at,
+    prefs:{night_start:p.night_start, night_end:p.night_end},
+    events:v.events.filter(e => !e.all_day && Date.parse(e.end)>Date.now())
+      .sort((a,b)=>Date.parse(a.start)-Date.parse(b.start)).slice(0,2)
+      .map(e => ({title:'Commitment', start:e.start, end:e.end,
+        travel:e.cal==='Classes'?p.school_min:['Work','Connecteam'].includes(e.cal)?p.work_min:0}))
+  };
+}
+
+function buildBedsideView_() {
+  // No access to the Sheet, health data or task history on the display path.
+  const props = PropertiesService.getScriptProperties();
+  const now = new Date();
+  const events = fetchLiveCalendarEvents_(0, 2).map(e => ({
+    start:e.starts_at, end:e.ends_at, cal:e.calendar_name, all_day:e.all_day
+  }));
+  return {
+    tz:TZ,day:Utilities.formatDate(now,TZ,'yyyy-MM-dd'),events,
     prefs: {
-      night_start: Number(echo.nightStart != null ? echo.nightStart : 22),
-      night_end: Number(echo.nightEnd != null ? echo.nightEnd : 6),
-      school_min: commuteBundle && commuteBundle.school ? commuteBundle.school.total_min : 45,
-      work_min: commuteBundle && commuteBundle.work ? commuteBundle.work.total_min : 40
-    },
-    synced_at: now.toISOString()
+      night_start:Number(props.getProperty('ECHO_NIGHT_START')||22),
+      night_end:Number(props.getProperty('ECHO_NIGHT_END')||6),
+      school_min:Number(props.getProperty('ECHO_SCHOOL_MIN')||0),
+      work_min:Number(props.getProperty('ECHO_WORK_MIN')||0)
+    },synced_at:now.toISOString()
   };
 }
 
