@@ -1,5 +1,7 @@
 # Ariadne
 
+**Contributors** · [Ariadne work queue](https://github.com/nickwpalmer/Ariadne/issues/13) tracks current tasks, changes, questions and claims across tools.
+
 Personal life & archive system: check-ins, quick logs, tasks, calendar, education, health, yearly journal, records, Atlas Drive mind-map viewer, and insights.
 Installable web app (PWA) for iPhone and desktop, plus a standalone Echo Show 5 bedside display.
 
