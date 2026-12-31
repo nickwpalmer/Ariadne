@@ -6,7 +6,7 @@ import { dailySeries, fmtValue } from '../lib/metrics'
 import { today, fmtDay, dayKey, fromKey, lastNDays } from '../lib/dates'
 import { Icon } from '../ui/icons'
 import { PageHead } from '../ui/kit'
-import { SchoolPanel, useKeyDates } from './School'
+import { SchoolPanel } from './School'
 import { CourseSheet } from './education/CourseSheet'
 import { ClassPage } from './education/CourseDetail'
 import { Degree } from './education/DegreePlan'
@@ -22,7 +22,6 @@ import {
   gpa,
   isUpcomingStatus,
   parseMeta,
-  selectDefaultTerm,
   sortTermNames,
   termPct,
   tint,
@@ -30,7 +29,7 @@ import {
 } from './education/types'
 
 import { OverviewWork } from './education/OverviewWork'
-import { nextMeeting } from './education/overviewSchedule'
+import { activeTermName, nextMeeting } from './education/schedule'
 import './education/overview.css'
 
 function Observatory() {
@@ -72,7 +71,6 @@ function Overview() {
   const scholarships = useRows<Scholarship>('scholarships') ?? []
   const schools = useRows<School>('edu_schools') ?? []
   const hist = useRows<HistCourse>('edu_courses') ?? []
-  const [kd] = useKeyDates()
   const metrics = useStore((s) => s.metrics)
   const logs = useStore((s) => s.logs)
   const configuredTerm = useStore((s) => {
@@ -82,14 +80,10 @@ function Overview() {
 
   const liveCourses = courses.filter((c) => c.status !== 'dropped')
   const termNames = sortTermNames(liveCourses, configuredTerm)
-  const current = liveCourses.filter(c => c.status !== 'done' && (!c.ends_on || c.ends_on >= today()))
-  const underway = current.filter(c => c.starts_on && c.starts_on <= today())
-  const defaultTerm = selectDefaultTerm(underway.length ? underway : current.length ? current : liveCourses, configuredTerm)
-
   const [pickedTerm, setPickedTerm] = useState<string | null>(null)
   const [editCourse, setEditCourse] = useState<Partial<Course> | null>(null)
 
-  const activeTerm = pickedTerm && termNames.includes(pickedTerm) ? pickedTerm : defaultTerm
+  const activeTerm = activeTermName(liveCourses, configuredTerm, pickedTerm, today())
   const display = liveCourses.filter((c) => c.term === activeTerm)
   const start = display.flatMap(c => c.starts_on ? [c.starts_on] : []).sort()[0]
   const end = display.flatMap(c => c.ends_on ? [c.ends_on] : []).sort().at(-1)
@@ -134,7 +128,7 @@ function Overview() {
         <Observatory />
         {meeting ? (
           <a href={`#/school/c-${codeSlug(meeting.course.code)}`}>
-            <small>{meeting.ongoing ? 'In session' : preparing ? 'First class' : 'Next class'} · {fmtDay(meeting.day)}</small>
+            <small>{meeting.ongoing ? 'In session' : preparing ? 'First class' : 'Next class'} · {fmtDay(meeting.day)}{!meeting.confirmed && ' · Scheduled'}</small>
             <h2>{fmtSessionTime(meeting.start)} <span>·</span> {meeting.room || 'Room unconfirmed'}</h2>
             <b>{meeting.course.name || meeting.course.code} <Icon name="chev" size={16} /></b>
             <p>{[meeting.course.code, meeting.type].filter(Boolean).join(' · ')}</p>
@@ -159,7 +153,7 @@ function Overview() {
       )}
       {!!display.length && (
         <div class="folio-columns">
-          {!finished && <OverviewWork key={activeTerm} courses={display} dates={kd} preparing={preparing} />}
+          {!finished && <OverviewWork key={activeTerm} courses={display} preparing={preparing} />}
           <section data-education-anchor="classes">
             <div class="folio-heading">
               <h3>Classes</h3>

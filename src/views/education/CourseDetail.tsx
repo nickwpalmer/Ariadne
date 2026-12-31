@@ -7,11 +7,13 @@ import type { CourseMeta, Task } from "../../lib/types"
 import { useStudyTimer, startStudyTimer, pauseStudyTimer, resumeStudyTimer, stopAndLogStudyTimer, discardStudyTimer, fmtTimerClock } from "../../lib/timer"
 import { Icon } from "../../ui/icons"
 import { PageHead, Sheet, haptic } from "../../ui/kit"
-import { KeyDateSheet, useKeyDates, type KeyDate } from "../School"
+import { KeyDateSheet, type KeyDate } from "../School"
 import { AddTask, KINDS, TaskRow, TaskSheet, kindOf } from "../Tasks"
 import { CourseSheet } from "./CourseSheet"
-import { type Course, META_COLORS, META_ICONS, codeSlug, fmtSessionTime, isUpcomingStatus, norm, parseMeta, shortMeets, termRank, tint, useWork } from "./types"
-import { clock12, linkLabels, mergeCourseMeta, nextMeeting, patternsFor, relDay, safeHref, termSpan } from "./courseSchedule"
+import { type Course, META_COLORS, META_ICONS, codeSlug, fmtSessionTime, norm, parseMeta, shortMeets, tint, useWork } from "./types"
+import { clock12, linkLabels, mergeCourseMeta, relDay, safeHref, termSpan } from "./courseSchedule"
+import { nextMeeting, offeringsFor, patternsFor } from "./schedule"
+import { isOutstanding, setWorkDone, useAcademicWork, type WorkItem } from "./work"
 import "./course-room.css"
 
 function CourseMetaSheet({
@@ -163,11 +165,6 @@ function CourseMetaSheet({
 }
 
 
-type Up =
-  | { k: 'task'; day: string | null; t: Task }
-  | { k: 'date'; day: string; kd: KeyDate }
-  | { k: 'canvas'; day: string; title: string }
-
 const shiftDay = (k: string, n: number) => dayKey(new Date(fromKey(k).getTime() + n * 86400000))
 
 /** Calligraphic thread that signs the course hero. Decorative; the page reads the same without it. */
@@ -193,7 +190,6 @@ export function ClassPage({ slug }: { slug: string }) {
   const eduArea = useStore((s) => s.areas.find((a) => a.key === 'education'))
   const notes = useStore((s) => s.notes)
   const { pauseMotion } = usePrefs()
-  const [kd] = useKeyDates()
   const [edit, setEdit] = useState<Task | null>(null)
   const [editCourse, setEditCourse] = useState<Partial<Course> | null>(null)
   const [customizeCourse, setCustomizeCourse] = useState<Course | null>(null)
@@ -204,14 +200,15 @@ export function ClassPage({ slug }: { slug: string }) {
   const timer = useStudyTimer()
 
   // The same course code can appear in more than one term. Prefer the live one; let the user flip between them.
-  const rank = (x: Course) => (x.status === 'current' ? 0 : isUpcomingStatus(x.status) ? 1 : 2)
-  const sameCode = (courses ?? []).filter((x) => norm(x.code) === norm(slug)).sort((a, b) => rank(a) - rank(b) || termRank(b.term).localeCompare(termRank(a.term)))
+  const sameCode = offeringsFor(courses ?? [], slug, today())
   const c = sameCode.find((x) => x.id === pickId) ?? sameCode[0]
   const i = c ? (courses ?? []).findIndex((x) => x.id === c.id) : -1
   const code = c?.code ?? slug.replace(/-/g, ' ')
   const codeNorm = norm(code)
   const meta = parseMeta(c?.meta)
   const work = useWork(code)
+  const academic = useAcademicWork(c ? { id: c.id, code: c.code } : { code })
+  const events = useStore((s) => s.events)
 
   const t0 = today()
   const multi = sameCode.length > 1
@@ -224,14 +221,8 @@ export function ClassPage({ slug }: { slug: string }) {
   const openT = allOpen.filter((t) => inTerm(t.due_date))
   const strayT = allOpen.filter((t) => !inTerm(t.due_date))
   const doneT = [...work.doneTasks].sort((a, b) => (b.completed_at ?? '').localeCompare(a.completed_at ?? ''))
-  const dates = (kd ?? [])
-    .filter((k) => (k.course || '').split(/[,/]/).some((x) => norm(x) === codeNorm) && (k.day >= t0 || !k.done) && inTerm(k.day))
-    .sort((a, b) => a.day.localeCompare(b.day))
-  const nowMs = Date.now()
-  const upcomingCanvas = work.canvas
-    .filter((ev) => Date.parse(ev.starts_at) >= nowMs)
-    .sort((a, b) => Date.parse(a.starts_at) - Date.parse(b.starts_at))
-    .slice(0, 8)
+  // Exam marks on the term timeline, past ones included.
+  const examMarks = academic.items.filter((it) => it.kind === 'exam' && it.status !== 'cancelled' && !!it.day && inTerm(it.day))
   const color = meta.color || (i >= 0 ? tint(i) : 'var(--lilac)')
   const ico = meta.icon || 'school'
 
@@ -255,16 +246,12 @@ export function ClassPage({ slug }: { slug: string }) {
   const span = termSpan(c?.starts_on ?? null, c?.ends_on ?? null)
 
   const pats = patternsFor(meta, c?.meets ?? null)
-  const next = nextMeeting(pats, c?.starts_on ?? null, c?.ends_on ?? null)
+  const next = c ? nextMeeting([c], events) : undefined
   const room = next?.room || meta.room || (c?.meets?.includes('·') ? c.meets.split('·').slice(1).join('·').trim() : '')
-  const nextExam = dates.find((k) => k.kind === 'exam' && !k.done && k.day >= t0)
+  const nextExam = academic.exams.find((it) => !!it.day && inTerm(it.day))
 
-  // Everything with a date or a deadline, in one ordered stream.
-  const ups: Up[] = [
-    ...openT.map((t) => ({ k: 'task', day: t.due_date, t }) as Up),
-    ...dates.filter((k) => !k.done).map((kd2) => ({ k: 'date', day: kd2.day, kd: kd2 }) as Up),
-    ...upcomingCanvas.map((ev) => ({ k: 'canvas', day: ev.all_day ? ev.starts_at.slice(0, 10) : dayKey(new Date(ev.starts_at)), title: ev.title.replace(/\s*\[[^\]]+\]\s*$/, '').replace(/^HW \| /, 'HW ') }) as Up),
-  ].sort((a, b) => (a.day ?? '9999').localeCompare(b.day ?? '9999'))
+  // Everything still owed or still ahead, from the same list the dashboard reads.
+  const ups = academic.items.filter((it) => isOutstanding(it) && inTerm(it.day))
   const upShown = showAll ? ups : ups.slice(0, 6)
 
   const missing: { label: string; go: () => void }[] = []
@@ -297,6 +284,20 @@ export function ClassPage({ slug }: { slug: string }) {
   function removePrep(itemId: string) {
     void saveMeta({ ...meta, prepChecklist: prepList.filter((p) => p.id !== itemId) })
   }
+  function openItem(it: WorkItem) {
+    if (it.task) setEdit(it.task)
+    else if (it.keyDate) setEditDate(it.keyDate)
+  }
+  async function completeItem(it: WorkItem) {
+    haptic()
+    try {
+      if (await setWorkDone(it, true)) {
+        toast(`Done: ${it.title}`, () => void setWorkDone({ ...it, status: 'done', refs: it.refs.map((r) => ({ ...r, done: true })) }, false).catch(() => {}))
+      }
+    } catch {
+      /* toast shown */
+    }
+  }
   function toggleModule(modId: string) {
     haptic()
     void saveMeta({ ...meta, modules: modules.map((m) => (m.id === modId ? { ...m, done: !m.done } : m)) })
@@ -304,9 +305,7 @@ export function ClassPage({ slug }: { slug: string }) {
 
   const activeTimerForCourse = timer.active && norm(timer.courseCode) === codeNorm
   const statusLabel = c?.status === 'current' ? 'Active' : c?.status === 'upcoming' ? 'Upcoming' : c?.status === 'planned' ? 'Planned' : c?.status === 'done' ? 'Completed' : c?.status
-  const nextLabel = next ? (next.inProgress ? 'In class now' : relDay(next.day)) : ''
-  const trackedDone = doneT.length
-  const trackedTotal = doneT.length + allOpen.length
+  const nextLabel = next ? (next.ongoing ? 'In class now' : relDay(next.day)) : ''
 
   return (
     <div class={`cr ${pauseMotion ? 'still' : ''}`} style={`--c:${color}`}>
@@ -357,12 +356,12 @@ export function ClassPage({ slug }: { slug: string }) {
         {c ? (
           <div class="cr-next">
             <div class="cr-next-main">
-              <div class="cr-eyebrow">{next ? (next.inProgress ? 'Class now' : 'Next class') : 'Meets'}</div>
+              <div class="cr-eyebrow">{next ? `${next.ongoing ? 'Class now' : 'Next class'}${next.confirmed ? '' : ' · Scheduled'}` : 'Meets'}</div>
               {next ? (
                 <>
                   <div class="cr-when">
                     <span class="cr-when-day">{fmtWeekday(next.day)}</span> {clock12(next.start)}
-                    <span class="cr-when-end"> – {clock12(next.end)}</span>
+                    {next.end && <span class="cr-when-end"> – {clock12(next.end)}</span>}
                   </div>
                   <div class="cr-rel">
                     {nextLabel}
@@ -391,7 +390,7 @@ export function ClassPage({ slug }: { slug: string }) {
                 <div>
                   <dt>Next exam</dt>
                   <dd>
-                    {fmtShort(nextExam.day)} <span class="cr-dim">· {relDay(nextExam.day).toLowerCase()}</span>
+                    {fmtShort(nextExam.day!)} <span class="cr-dim">· {relDay(nextExam.day!).toLowerCase()}</span>
                   </dd>
                 </div>
               )}
@@ -493,51 +492,54 @@ export function ClassPage({ slug }: { slug: string }) {
           </button>
         </div>
         {ups.length === 0 && (
-          <p class="cr-empty">
-            Nothing due for {code}. Add an assignment above, or put an exam on the thread.
+          <p class="cr-empty" role="status">
+            {academic.complete
+              ? `Nothing due for ${code}. Add an assignment above, or put an exam on the thread.`
+              : academic.loading
+                ? 'Loading coursework…'
+                : "Some coursework couldn't be loaded, so this may not be everything."}
           </p>
         )}
-        {upShown.map((u) =>
-          u.k === 'task' ? (
-            <TaskRow t={u.t} onOpen={setEdit} />
-          ) : u.k === 'date' ? (
+        {upShown.map((it) => {
+          if (it.task && it.refs.length === 1) return <TaskRow key={it.key} t={it.task} onOpen={setEdit} />
+          const opens = !!(it.task || it.keyDate)
+          return (
             <div
-              class="cr-up tap"
-              role="button"
-              tabIndex={0}
-              onClick={() => setEditDate(u.kd)}
+              key={it.key}
+              class={`cr-up ${opens ? 'tap' : ''}`}
+              role={opens ? 'button' : undefined}
+              tabIndex={opens ? 0 : undefined}
+              onClick={() => openItem(it)}
               onKeyDown={(ev) => {
-                if (ev.target !== ev.currentTarget) return
+                if (!opens || ev.target !== ev.currentTarget) return
                 if (ev.key === 'Enter' || ev.key === ' ') {
                   ev.preventDefault()
-                  setEditDate(u.kd)
+                  openItem(it)
                 }
               }}
             >
-              <button
-                type="button"
-                class="check sm"
-                aria-label="Mark done"
-                onClick={(ev) => {
-                  ev.stopPropagation()
-                  haptic()
-                  patchRow('key_dates', u.kd.id, { done: true }).catch(() => {})
-                }}
-              />
+              {it.completable ? (
+                <button
+                  type="button"
+                  class="check sm"
+                  aria-label={`Mark ${it.title} done`}
+                  onClick={(ev) => {
+                    ev.stopPropagation()
+                    void completeItem(it)
+                  }}
+                />
+              ) : it.source === 'calendar' ? (
+                <span class="due-src" title="From Canvas">C</span>
+              ) : null}
               <span class="grow ellipsis">
-                {u.kd.title}
-                {u.kd.kind === 'exam' && <span class="cr-badge exam">Exam</span>}
+                {it.title}
+                {it.kind === 'exam' && <span class="cr-badge exam">Exam</span>}
+                {it.similar.length > 0 && <span class="cr-badge">Check date</span>}
               </span>
-              <span class={`cr-day ${u.day < t0 ? 'late' : ''}`}>{fmtDay(u.day)}</span>
+              <span class={`cr-day ${it.bucket === 'overdue' ? 'late' : ''}`}>{it.day ? fmtDay(it.day) : 'No date'}</span>
             </div>
-          ) : (
-            <div class="cr-up">
-              <span class="due-src" title="From Canvas">C</span>
-              <span class="grow ellipsis">{u.title}</span>
-              <span class="cr-day">{fmtWeekday(u.day)} {fmtShort(u.day)}</span>
-            </div>
-          ),
-        )}
+          )
+        })}
         {ups.length > 6 && (
           <button type="button" class="cr-more" onClick={() => setShowAll(!showAll)}>
             {showAll ? 'Show fewer' : `Show all ${ups.length}`}
@@ -562,11 +564,9 @@ export function ClassPage({ slug }: { slug: string }) {
             <div class="cr-track" role="img" aria-label={`${Math.round(span.pct * 100)} percent through the term`}>
               <div class="cr-track-line" />
               <div class="cr-track-fill" style={`--p:${span.pct}`} />
-              {dates
-                .filter((k) => k.kind === 'exam')
-                .map((k) => (
-                  <i class={`cr-mark ${k.done ? 'done' : ''}`} style={`left:${span.at(k.day) * 100}%`} title={`${k.title} · ${fmtShort(k.day)}`} />
-                ))}
+              {examMarks.map((it) => (
+                <i key={it.key} class={`cr-mark ${it.status === 'done' ? 'done' : ''}`} style={`left:${span.at(it.day!) * 100}%`} title={`${it.title} · ${fmtShort(it.day!)}`} />
+              ))}
               {span.state === 'during' && <i class="cr-here" style={`left:${span.pct * 100}%`} />}
             </div>
           ) : (
@@ -576,17 +576,10 @@ export function ClassPage({ slug }: { slug: string }) {
             </p>
           )}
           <div class="cr-stats">
-            {trackedTotal > 0 ? (
+            {academic.progress && (
               <div>
-                <b>
-                  {trackedDone}/{trackedTotal}
-                </b>
-                <span>tasks done</span>
-              </div>
-            ) : (
-              <div>
-                <b>0</b>
-                <span>tasks tracked</span>
+                <b>{academic.progress.total ? `${academic.progress.done}/${academic.progress.total}` : '0'}</b>
+                <span>{academic.progress.total ? 'assignments done' : 'assignments tracked'}</span>
               </div>
             )}
             {prepList.length > 0 && (

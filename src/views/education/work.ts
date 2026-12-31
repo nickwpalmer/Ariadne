@@ -200,6 +200,8 @@ function drafts({ tasks, keyDates, courses, events, educationAreaId }: WorkInput
       completable: kind !== 'date',
       refs: [{ source: 'key_date', id: k.id, courseId, done }],
       keyDate: k,
+      // A finished course no longer owes anything; its unchecked dates are history, not done.
+      ended: courses.some((x) => x.id === courseId && x.status === 'done'),
     })
   }
 
@@ -352,6 +354,9 @@ export function buildWork(input: WorkInput, now: Date = new Date()): WorkItem[] 
       a.title.localeCompare(b.title),
   )
 }
+
+/** Still to happen or still owed: what the dashboard and class page both list. */
+export const isOutstanding = (it: WorkItem) => it.status === 'open' && it.bucket !== 'past'
 
 /** Items for one class. With a repeated course code, other offerings' work is left out. */
 export function workForCourse(items: WorkItem[], course: { id?: string; code: string }): WorkItem[] {

@@ -264,3 +264,11 @@ test('completing and reopening writes every record and keeps other course detail
   const [ev] = build_({ events: [event('HW [MATH 102]', '2027-02-20T17:00:00Z')] })
   assert.equal(await w.setWorkDone(ev, true), false)
 })
+
+test('an old unchecked deadline stays overdue in a live course and only goes past when the course is done', () => {
+  const keyDates = [kd('Problem set 1', '2026-09-01', { id: 'old' })]
+  const live = build_({ keyDates })[0]
+  assert.deepEqual([live.bucket, live.status], ['overdue', 'open'])
+  const done = build_({ keyDates, courses: [course('MATH 102', { status: 'done' })] })[0]
+  assert.deepEqual([done.bucket, done.status], ['past', 'open'])
+})
