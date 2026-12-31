@@ -138,3 +138,6 @@
   .cr > .cr-acc { grid-column: 1 / -1; }
 }
 @media (pointer: coarse) { .cr-link, .cr-check-btn, .cr-up { min-height: 44px; } .cr-mini { min-height: 44px; } .cr-add-inline { min-height: 44px; } }
+
+/* Drawers open instantly so controls inside are reachable the moment the summary is tapped. */
+details.acc.cr-acc::details-content { transition: none; }
