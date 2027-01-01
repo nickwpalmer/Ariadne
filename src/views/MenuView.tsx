@@ -2,7 +2,7 @@ import { useEffect } from 'preact/hooks'
 import { Rooms } from './Rooms'
 import { usePrefs, phaseNow } from '../lib/prefs'
 import { setState } from '../lib/store'
-import { setThreadMenuFocusY } from '../thread/store'
+import { refreshThreadAnchors, setThreadMenuFocusY } from '../thread/store'
 import { Icon } from '../ui/icons'
 import { haptic } from '../ui/kit'
 
@@ -10,7 +10,7 @@ import { haptic } from '../ui/kit'
  * Full-screen Menu View (#/menu):
  * - Enlarged Soft Crest Signature A sits at top inside #ariadne-menu-a-slot (no "Ariadne" caption).
  * - Tapping A returns to Home (#/home).
- * - Compact Quick Log strip + right-balanced room chips spaced along the lower-left vertical ribbon tail.
+ * - On phones the A's lower-left tail runs beside the room chips. On desktop and iPad the A floats above them on its own.
  */
 export function MenuView() {
   const prefs = usePrefs()
@@ -20,6 +20,8 @@ export function MenuView() {
   const checkinIcon = phase === 'night' ? 'moon' : 'sun'
 
   useEffect(() => {
+    // This view loads lazily, so the thread may have been posed before its A slot existed.
+    refreshThreadAnchors()
     return () => setThreadMenuFocusY(null)
   }, [])
 

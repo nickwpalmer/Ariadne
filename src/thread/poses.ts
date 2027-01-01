@@ -103,6 +103,7 @@ export function makeHomeAPose(W: number, H: number, isMobile: boolean, sideW: nu
  * Menu View pose (replaces old Tasks sidebar band):
  * Enlarged, legible Soft Crest A at top (no "Ariadne" caption) seamlessly extending downward
  * from its lower-left tail into an organic vertical gesture beside right-balanced nav pills.
+ * On desktop and iPad the A floats above the menu on its own, with no tail.
  */
 export function makeMenuPose(
   W: number,
@@ -128,6 +129,15 @@ export function makeMenuPose(
     }
   }
 
+  if (!isMobile) {
+    return {
+      ...resample(generateSoftCrestRaw(cx, cy, s, false), RESAMPLE_COUNT),
+      width: Math.round(Math.min(19, Math.max(12, s * 0.22)) * Math.min(1.22, viewportWidthScale(W))),
+      key: 'menu:d',
+      role: 'menu',
+    }
+  }
+
   const aRaw = generateSoftCrestRaw(cx, cy, s, true)
   const tailStart = aRaw[aRaw.length - 1]!
   const tailPrev = aRaw[Math.max(0, aRaw.length - 2)]!
@@ -137,21 +147,11 @@ export function makeMenuPose(
   const ux = tdx / tLen
   const uy = tdy / tLen
 
-  const isFullMenuView =
-    !isMobile && typeof document !== 'undefined' && !!document.querySelector('.menu-view')
-  const menuBody = isFullMenuView ? document.querySelector<HTMLElement>('.menu-view') : null
-  const menuRect = menuBody?.getBoundingClientRect()
-  const railX = isMobile
-    ? 22
-    : isFullMenuView && menuRect && menuRect.width > 120
-      ? Math.max(sideW + 26, menuRect.left + 16)
-      : 26
+  const railX = 22
   const fy = focusY != null ? Math.max(cy + s + 52, Math.min(H - 84, focusY)) : Math.max(cy + s + 90, H * 0.44)
-  const endY = Math.max(fy + 80, H - (isMobile ? 42 : 28))
+  const endY = Math.max(fy + 80, H - 42)
 
-  const handle = isMobile
-    ? Math.min(78, Math.max(40, (tailStart.x - railX) * 0.62))
-    : Math.min(58, Math.max(26, (tailStart.x - railX) * 0.68))
+  const handle = Math.min(78, Math.max(40, (tailStart.x - railX) * 0.62))
   const pull = focusY != null ? 11 : 5
   const tailSpan = endY - fy
   const tailSegs: Seg[] = [
@@ -172,14 +172,12 @@ export function makeMenuPose(
   // Allocate 96 pts to the intricate A and 73 pts (72 unique) to the vertical tail -> 168 total
   const aRes = resample(aRaw, 96, false)
   const tRes = resample(sampleChain(tailSegs, 28), 73, false)
-  const width = Math.round(
-    Math.min(isMobile ? 16 : 19, Math.max(12, s * 0.22)) * (isMobile ? 1.0 : Math.min(1.22, viewportWidthScale(W))),
-  )
+  const width = Math.round(Math.min(16, Math.max(12, s * 0.22)))
   return {
     pts: [...aRes.pts, ...tRes.pts.slice(1)],
     len: aRes.len + tRes.len,
     width,
-    key: `menu:${isMobile ? 'm' : 'd'}`,
+    key: 'menu:m',
     role: 'menu',
   }
 }

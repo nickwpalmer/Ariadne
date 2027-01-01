@@ -22,7 +22,6 @@ export type ThreadSnapshot = {
   base: ThreadDescriptor
   modal: ThreadModal
   playground: ThreadPlaygroundTarget
-  menuEngaged: boolean
   paused: boolean
   rev: number
 }
@@ -74,7 +73,6 @@ let state: ThreadSnapshot = {
   base: { role: 'home', key: 'home' },
   modal: null,
   playground: null,
-  menuEngaged: false,
   paused: readInitialPaused(),
   rev: 0,
 }
@@ -115,13 +113,6 @@ export function setThreadBase(desc: ThreadDescriptor) {
     (prev.atlasPath ?? []).every((v, i) => v === desc.atlasPath?.[i])
   if (prev.role === desc.role && prev.key === desc.key && sameAtlas) return
   state = { ...state, base: desc, rev: state.rev + 1 }
-  emit()
-}
-
-/** Engage/disengage the living ribbon inside the Desktop/iPad persistent left rail. */
-export function setThreadMenuEngaged(engaged: boolean) {
-  if (state.menuEngaged === engaged) return
-  state = { ...state, menuEngaged: engaged, rev: state.rev + 1 }
   emit()
 }
 

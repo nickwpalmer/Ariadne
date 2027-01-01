@@ -420,7 +420,7 @@ export class CalligraphicEngine {
   private maybeStartAtlasIntro() {
     if (!this.atlasIntroPending) return
     const snap = getThreadSnapshot()
-    if (snap.modal || snap.playground || snap.menuEngaged || snap.base.role !== 'atlas') return
+    if (snap.modal || snap.playground || snap.base.role !== 'atlas') return
     if (this.isStaticMode()) {
       this.atlasIntroPending = false
       this.setAtlasPhase('done', 0, 0)
@@ -463,9 +463,6 @@ export class CalligraphicEngine {
 
     if (snap.modal) {
       return makeFramePose(this.W, this.H, isMob, sideW, snap.modal.el, snap.modal.key)
-    }
-    if (!isMob && snap.menuEngaged) {
-      return makeMenuPose(this.W, this.H, false, sideW, getThreadMenuFocusY())
     }
     if (snap.base.role === 'hidden') return null
     if (snap.base.role === 'home') return makeHomeAPose(this.W, this.H, isMob, sideW)
@@ -550,7 +547,7 @@ export class CalligraphicEngine {
     }
 
     // Cancel any running Atlas intro if user opens modal/menu or navigates away
-    if (this.atlasPhase !== 'done' && (snap.modal || snap.menuEngaged || snap.base.role !== 'atlas')) {
+    if (this.atlasPhase !== 'done' && (snap.modal || snap.base.role !== 'atlas')) {
       this.setAtlasPhase('done', 0, 0)
     }
 
