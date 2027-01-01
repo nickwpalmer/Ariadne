@@ -67,7 +67,7 @@ test('v55 math: centripetal Catmull-Rom resamples cleanly to 168 pts and curvatu
   }
 })
 
-test('v55 poses: all 10 poses across 4 viewports are valid; frame oval is open; menu exits lower-left tail; Atlas word is finite', async () => {
+test('v55 poses: all 10 poses across 4 viewports are valid; frame oval is open; menu A floats with no tail; Atlas word is finite', async () => {
   const stubs = installBrowserStubs({
     document: {
       documentElement: { dataset: {} },
@@ -94,7 +94,7 @@ test('v55 poses: all 10 poses across 4 viewports are valid; frame oval is open; 
 
       const list = [
         poses.makeHomeAPose(W, H, mob, sideW),
-        poses.makeMenuPose(W, H, mob, sideW, H * 0.45),
+        poses.makeMenuPose(W, H, mob, sideW),
         poses.makeFramePose(W, H, mob, sideW, fakeModal, 'Quick Hub'),
         poses.makeTasksPose(W, H, mob, sideW, W * 0.45),
         poses.makeSpinePose(W, H, mob, sideW, 'journal', H * 0.4),
@@ -116,11 +116,10 @@ test('v55 poses: all 10 poses across 4 viewports are valid; frame oval is open; 
       const endGap = Math.hypot(frame.pts[167].x - frame.pts[0].x, frame.pts[167].y - frame.pts[0].y)
       assert.ok(endGap > 15, `expected open oval gap > 15px on ${W}x${H}, got ${endGap}`)
 
-      // Menu View exits downward out of lower-left tail toward bottom of rail
+      // Menu View: the A floats above the menu and never runs down into it
       const menu = list[1]
-      const tailEnd = menu.pts[167]
-      assert.ok(tailEnd.y > H * 0.72, `menu tail must extend down rail on ${W}x${H}, got y=${tailEnd.y}`)
-      assert.ok(tailEnd.x < (mob ? 80 : 90), `menu tail must stay along left rail margin on ${W}x${H}, got x=${tailEnd.x}`)
+      const bottom = Math.max(...menu.pts.map((p) => p.y))
+      assert.ok(bottom < (mob ? 180 : 130), `menu A must float above the menu on ${W}x${H}, got bottom y=${bottom}`)
 
       // Editorial Italic "Atlas" script
       const word = poses.generateEditorialAtlasWord(W, H)

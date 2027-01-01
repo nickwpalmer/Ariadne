@@ -1,6 +1,6 @@
 import { Component, type ComponentChildren } from 'preact'
 import { lazy, Suspense } from 'preact/compat'
-import { useEffect, useRef, useState } from 'preact/hooks'
+import { useEffect, useState } from 'preact/hooks'
 import { hydrateFromCache } from './lib/db'
 import { installQueueFlush } from './lib/queue'
 import { QueuePill } from './ui/kit'
@@ -27,15 +27,13 @@ import { track, setTabs, tabTap, onTabReset, installEdgeSwipe } from './lib/nav'
 import { installHaptics } from './lib/haptics'
 import { applyUpdateSoon, dismissUpdateBanner, onUpdateAvailable } from './lib/update'
 import { ThreadCanvas } from './thread/ThreadCanvas'
+import { SignatureA } from './ui/SignatureA'
 import {
   getThreadSnapshot,
   roleForRoute,
   setThreadBase,
-  setThreadMenuEngaged,
-  setThreadMenuFocusY,
   setThreadPaused,
   setThreadFocus,
-  subscribeThread,
 } from './thread/store'
 
 // Route-level code splitting keeps Home and core shell fast on iPhone cold boot.
@@ -288,8 +286,6 @@ function Sidebar({ base }: { base: string }) {
   const synced = useStore((s) => s.synced_at)
   const syncing = useStore((s) => !!s.sync && s.sync.some((i) => i.state === 'wait'))
 
-  const hoverTimer = useRef<number | null>(null)
-  const [engaged, setEngaged] = useState(() => getThreadSnapshot().menuEngaged)
   const [mini, setMini] = useState(() => {
     try {
       const saved = localStorage.getItem('life-side-mini')
@@ -310,42 +306,6 @@ function Sidebar({ base }: { base: string }) {
     }
   }, [mini])
 
-  useEffect(() => {
-    const unsub = subscribeThread(() => setEngaged(getThreadSnapshot().menuEngaged))
-    return () => {
-      unsub()
-      if (hoverTimer.current != null) window.clearTimeout(hoverTimer.current)
-    }
-  }, [])
-
-  const clearHover = () => {
-    if (hoverTimer.current != null) {
-      window.clearTimeout(hoverTimer.current)
-      hoverTimer.current = null
-    }
-  }
-
-  const disengage = () => {
-    clearHover()
-    setThreadMenuEngaged(false)
-    setThreadMenuFocusY(null)
-  }
-
-  const handleRailEnter = (e: PointerEvent) => {
-    if (e.pointerType === 'touch' || mini || base === 'menu' || window.innerWidth < 700 || window.innerHeight < 500) return
-    clearHover()
-    hoverTimer.current = window.setTimeout(() => {
-      hoverTimer.current = null
-      setThreadMenuEngaged(true)
-    }, 180)
-  }
-
-  const focusItem = (el: EventTarget | null) => {
-    if (!(el instanceof HTMLElement)) return
-    const r = el.getBoundingClientRect()
-    if (r.height > 8) setThreadMenuFocusY(r.top + r.height * 0.5)
-  }
-
   const a = (n: NavItem) => (
     <a
       class={`s-item ${base === n.r || (base === 'inbox' && n.r === 'tasks') ? 'on' : ''}`}
@@ -354,9 +314,6 @@ function Sidebar({ base }: { base: string }) {
       title={mini ? n.label : undefined}
       aria-label={n.label}
       aria-current={base === n.r ? 'page' : undefined}
-      onPointerEnter={(e) => focusItem(e.currentTarget)}
-      onFocus={(e) => focusItem(e.currentTarget)}
-      onClick={disengage}
     >
       <span class="s-ico">
         <Icon name={n.icon} size={19} />
@@ -377,86 +334,69 @@ function Sidebar({ base }: { base: string }) {
     </>
   )
   return (
-    <aside
-      class={`side ${engaged || base === 'menu' ? 'menu-engaged' : ''}`}
-      aria-label="Main"
-      onPointerEnter={handleRailEnter}
-      onPointerLeave={disengage}
-    >
-      <div class="brand-row side-a-row" style="gap:8px;padding:0 0 8px">
-        <a
-          id={base !== 'menu' ? 'ariadne-menu-a-slot' : undefined}
-          href="#/home"
-          class={`side-sig-a ${base === 'home' ? 'on' : ''}`}
-          aria-label={base === 'home' ? 'Home' : 'Return home'}
-          aria-current={base === 'home' ? 'page' : undefined}
-          title={mini ? 'Home' : undefined}
-          onClick={disengage}
-        >
-          <span class="side-sig-mark" aria-hidden="true">
-            <Icon name="ariadneA" size={mini ? 24 : 38} stroke={2.4} />
-          </span>
-        </a>
-        <button
-          class="icon-btn sm side-toggle"
-          onClick={() => {
-            disengage()
-            setMini(!mini)
-          }}
-          aria-label={mini ? 'Show the sidebar' : 'Hide the sidebar'}
-          title={mini ? 'Show the sidebar' : 'Hide the sidebar'}
-        >
-          <Icon name="sidebar" size={17} />
-        </button>
-      </div>
-      <div class="brand-row" style="gap:8px;padding:0 0 10px">
-        <button
-          class="btn primary new grow"
-          style="margin:0"
-          onClick={() => {
-            disengage()
-            setState({ capture: true })
-          }}
-          title="Capture (N)"
-        >
-          <Icon name="plus" size={18} />
-          <span class="s-txt">Capture</span>
-          <span class="s-txt kbd">N</span>
-        </button>
-      </div>
-      <button
-        type="button"
-        class="s-item"
-        onClick={() => {
-          disengage()
-          setState({ searchOpen: true })
-        }}
-        title="Search (⌘K)"
-        style="margin-bottom:6px"
+    <aside class="side" aria-label="Main">
+      <a
+        href="#/home"
+        class="side-sig-a"
+        aria-label={base === 'home' ? 'Home' : 'Return home'}
+        aria-current={base === 'home' ? 'page' : undefined}
+        title={mini ? 'Home' : undefined}
       >
-        <span class="s-ico">
-          <Icon name="search" size={18} />
-        </span>
-        <span class="s-txt">Search</span>
-        <span class="s-txt kbd" style="margin-left:auto">⌘K</span>
-      </button>
-      <nav class="s-nav">
-        {['plan','atlas','journal'].map(key=>a(navItem(key)!))}
-        <a href="#/menu" class="s-item" aria-label="All rooms">
-          <span class="s-ico"><Icon name="list" size={19}/></span><span class="s-txt">All rooms</span>
-        </a>
-        <div class="s-gap" />
-        {group('system')}
-      </nav>
-      <button class="s-sync" onClick={() => syncAll()} title="Sync now" aria-label="Sync now">
-        <span class={`s-ico ${syncing ? 'spin' : ''}`}>
-          <Icon name="history" size={17} />
-        </span>
-        <span class="s-txt">
-          {syncing ? 'Syncing…' : 'Sync now'}
-          <span class="faint tiny">{synced ? `Synced ${relTime(synced)}` : 'Not synced yet'}</span>
-        </span>
-      </button>
+        <SignatureA />
+      </a>
+      <div class="side-panel">
+        <div class="brand-row">
+          <button
+            class="btn primary new grow"
+            onClick={() => setState({ capture: true })}
+            title="Capture (N)"
+            aria-label="Capture"
+          >
+            <Icon name="plus" size={18} />
+            <span class="s-txt">Capture</span>
+            <span class="s-txt kbd">N</span>
+          </button>
+          <button
+            class="icon-btn sm side-toggle"
+            onClick={() => setMini(!mini)}
+            aria-label={mini ? 'Show the sidebar' : 'Hide the sidebar'}
+            title={mini ? 'Show the sidebar' : 'Hide the sidebar'}
+          >
+            <Icon name="sidebar" size={17} />
+          </button>
+        </div>
+        <button
+          type="button"
+          class="s-item"
+          onClick={() => setState({ searchOpen: true })}
+          title="Search (⌘K)"
+          aria-label="Search"
+          style="margin-bottom:6px"
+        >
+          <span class="s-ico">
+            <Icon name="search" size={18} />
+          </span>
+          <span class="s-txt">Search</span>
+          <span class="s-txt kbd" style="margin-left:auto">⌘K</span>
+        </button>
+        <nav class="s-nav">
+          {['plan','atlas','journal'].map(key=>a(navItem(key)!))}
+          <a href="#/menu" class="s-item" aria-label="All rooms">
+            <span class="s-ico"><Icon name="list" size={19}/></span><span class="s-txt">All rooms</span>
+          </a>
+          <div class="s-gap" />
+          {group('system')}
+        </nav>
+        <button class="s-sync" onClick={() => syncAll()} title="Sync now" aria-label="Sync now">
+          <span class={`s-ico ${syncing ? 'spin' : ''}`}>
+            <Icon name="history" size={17} />
+          </span>
+          <span class="s-txt">
+            {syncing ? 'Syncing…' : 'Sync now'}
+            <span class="faint tiny">{synced ? `Synced ${relTime(synced)}` : 'Not synced yet'}</span>
+          </span>
+        </button>
+      </div>
     </aside>
   )
 }
@@ -600,7 +540,6 @@ export function App() {
 
   useEffect(() => {
     if (!connected || !loaded) return
-    setThreadMenuEngaged(false)
     const next = roleForRoute(base, sub)
     const prev = getThreadSnapshot().base
     if (next.role === 'atlas' && prev.role === 'atlas' && prev.key !== 'atlas:root') return

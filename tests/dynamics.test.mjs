@@ -119,7 +119,7 @@ test('dynamics: SecondOrderRibbon converges exactly on 5 poses, cascades lead->t
     }
     const targets = [
       poses.makeHomeAPose(1280, 800, false, 248),
-      poses.makeMenuPose(1280, 800, false, 248, 360),
+      poses.makeMenuPose(1280, 800, false, 248),
       poses.makeTasksPose(1280, 800, false, 248, 520),
       poses.makeFramePose(1280, 800, false, 248, fakeModal, 'Quick Hub'),
       poses.makeAtlasPathPose(1280, 800, false, 248, ['root', 'records']),

@@ -47,7 +47,7 @@ export function ThreadCanvas() {
     let scrollRaf: number | null = null
     const onScroll = () => {
       const s = getThreadSnapshot()
-      if (s.playground || s.modal || s.menuEngaged) return
+      if (s.playground || s.modal) return
       const role = s.base.role
       if (role !== 'ambient' && role !== 'header' && role !== 'horizon' && role !== 'tasks' && role !== 'atlas') return
       if (scrollRaf != null) return
@@ -96,19 +96,16 @@ export function ThreadCanvas() {
 
   const isModal = !!snap.modal
   const isPlayground = !!snap.playground && !isModal
-  const isMenuEngaged = !isModal && !isPlayground && snap.menuEngaged
   const activeRole = isModal
     ? 'frame'
     : isPlayground
       ? 'playground'
-      : isMenuEngaged
-        ? 'menu'
-        : snap.base.role
+      : snap.base.role
 
   return (
     <canvas
       ref={ref}
-      class={`thread-canvas role-${activeRole} ${isModal ? 'is-modal' : ''} ${isPlayground ? 'is-playground' : ''} ${isMenuEngaged ? 'is-menu-engaged' : ''} ${atlasIntroActive && activeRole === 'atlas' ? 'is-atlas-intro' : ''}`.trim()}
+      class={`thread-canvas role-${activeRole} ${isModal ? 'is-modal' : ''} ${isPlayground ? 'is-playground' : ''} ${atlasIntroActive && activeRole === 'atlas' ? 'is-atlas-intro' : ''}`.trim()}
       aria-hidden="true"
     />
   )
