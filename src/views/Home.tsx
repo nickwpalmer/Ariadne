@@ -21,6 +21,7 @@ import { Icon } from '../ui/icons'
 import { Sheet, ThemeToggle, haptic, lockBodyScroll, unlockBodyScroll } from '../ui/kit'
 import {PRIVATE,STAGE} from '../lib/gas'
 import { Start } from './Start'
+import { nextUp, oneHref } from '../lib/guidance'
 import { useRows } from '../lib/rows'
 import { renewalState, renewalText } from '../lib/renewals'
 import {
@@ -33,6 +34,21 @@ import {
 import type { FeedbackItem } from '../lib/types'
 import type { Rec } from './Records'
 import type { RingDay } from './Ring'
+
+/** The next action, as one quiet line. */
+function NextUp() {
+  const tasks = useStore((s) => s.tasks)
+  const goals = useStore((s) => s.goals)
+  const next = nextUp(tasks, goals, today())
+  if (!next) return null
+  return (
+    <a class="home-next" href={oneHref(next.task)}>
+      <small>{next.saved ? 'Where you left off' : 'Next'}</small>
+      <span>{next.task.title}</span>
+      <Icon name="chev" size={15} />
+    </a>
+  )
+}
 
 /** Gaps worth knowing about: exported so secondary screens / checks stay intact. */
 export function useGaps() {
@@ -422,6 +438,7 @@ export function Home() {
         <span class="home-a-cue" aria-hidden="true">Tap for Menu</span>
       </div>
 
+      <NextUp />
       <Start />
       <QuickHub open={hubOpen} onClose={() => setHubOpen(false)} />
       <ThreadPlayground active={playground} onDone={closePlayground} />
