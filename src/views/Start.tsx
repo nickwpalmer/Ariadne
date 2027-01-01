@@ -2,8 +2,35 @@ import { PRIVATE, gasCall } from '../lib/gas'
 import { useState, useRef } from 'preact/hooks'
 import { useStore, setState } from '../lib/store'
 import { answer } from '../lib/guidance'
+import { isStudyQuestion, studyAdvice } from '../lib/study'
+import { useRows } from '../lib/rows'
+import { useAcademicWork } from './education/work'
+import { nextMeeting } from './education/schedule'
+import type { Course } from './education/types'
 import { Icon } from '../ui/icons'
 import { Sheet } from '../ui/kit'
+
+/** Mounted only for study questions, so Home does not load course tables until asked. */
+function StudyAnswer({ question }: { question: string }) {
+  const tasks = useStore((s) => s.tasks)
+  const goals = useStore((s) => s.goals)
+  const events = useStore((s) => s.events)
+  const courses = useRows<Course>('courses')
+  const work = useAcademicWork()
+  if (work.loading) return <p>Looking through your records…</p>
+  const advice = studyAdvice(question, {
+    work: work.items, complete: work.complete, tasks, goals, meeting: nextMeeting(courses ?? [], events),
+  })
+  return (
+    <>
+      <span class="eyebrow">{advice.label}</span>
+      {advice.lines.map((line) => <p>{line}</p>)}
+      <a class="btn primary" href={advice.href}>
+        {advice.href.startsWith('#/plan/one') ? 'Focus on this' : advice.href.startsWith('#/school') ? 'Open class' : 'Open Plan'} →
+      </a>
+    </>
+  )
+}
 
 export function Start() {
   const [text, setText] = useState('')
@@ -19,7 +46,8 @@ export function Start() {
     setReply(null)
     fail(false)
     wait(false)
-    if (!PRIVATE || !q.trim() || answer(q, tasks, goals, events)) return
+    // A study question gets the local answer at once and the assistant's as well, when it arrives.
+    if (!PRIVATE || !q.trim() || (!isStudyQuestion(q) && answer(q, tasks, goals, events))) return
     wait(true)
     try {
       const res = await gasCall<{ text: string; provider: string; sources: string[] }>('ask', { question: q })
@@ -36,7 +64,8 @@ export function Start() {
   const tasks = useStore((s) => s.tasks),
     goals = useStore((s) => s.goals),
     events = useStore((s) => s.events)
-  const result = asked ? answer(asked, tasks, goals, events) : null
+  const study = !!asked && isStudyQuestion(asked)
+  const result = !asked || study ? null : answer(asked, tasks, goals, events)
   function run(q: string) {
     if (mode === 'Ask') {
       void ask(q)
@@ -88,7 +117,21 @@ export function Start() {
       </nav>
       <Sheet open={!!asked} onClose={() => setAsked('')} title={asked.trim() || 'Ask Ariadne'}>
         <div class="guide-stack">
-          {pending ? (
+          {study ? (
+            <>
+              <StudyAnswer question={asked} />
+              {pending && <p class="small">Asking the assistant…</p>}
+              {reply && (
+                <>
+                  <p>{reply.text}</p>
+                  <small>
+                    {reply.provider} · {reply.sources.map((s, i) => '[' + (i + 1) + '] ' + s).join(' · ')}
+                  </small>
+                </>
+              )}
+              {failed && <p class="small">The assistant didn’t answer. This is from your own records.</p>}
+            </>
+          ) : pending ? (
             <p>Looking through your records…</p>
           ) : reply ? (
             <>
@@ -124,6 +167,7 @@ export function Start() {
               {[
                 'Where did I leave off?',
                 'Give me one thing',
+                'I have 25 minutes before class. What should I start and why?',
                 'I need a moment',
                 'What’s due today?',
                 'What can I do in 15 minutes?',
