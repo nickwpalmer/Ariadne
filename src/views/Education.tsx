@@ -6,6 +6,7 @@ import { educationHub } from '../lib/hubs'
 import { dailySeries, fmtValue } from '../lib/metrics'
 import { today, fmtDay, dayKey, fromKey, lastNDays } from '../lib/dates'
 import { Icon } from '../ui/icons'
+import { refreshThreadAnchors } from '../thread/store'
 import { PageHead } from '../ui/kit'
 import { SchoolPanel } from './School'
 import { CourseSheet } from './education/CourseSheet'
@@ -112,6 +113,14 @@ function Overview() {
   const awardedAmt = scholarships.filter((s) => s.status === 'awarded').reduce((a, s) => a + Number(s.amount ?? 0), 0)
   const openSchCount = scholarships.filter((s) => s.status === 'to_apply' || s.status === 'applied').length
 
+  // The slot appears after courses load, and leaves with this tab.
+  const hasDashboard = !!rows
+  useEffect(() => {
+    if (!hasDashboard) return
+    refreshThreadAnchors()
+    return () => { setTimeout(refreshThreadAnchors) }
+  }, [hasDashboard, activeTerm])
+
   if (!rows) return <p role="status">Loading courses…</p>
   if (!rows.length && rowsFailure('courses')) return <CoursesUnavailable />
   return (
@@ -143,6 +152,10 @@ function Overview() {
           </div>
         )}
       </section>
+      {/* The Thread runs through this gap, so the next class is set apart by it (thread/poses.ts). */}
+      <div class="folio-thread" data-thread-slot="school" aria-hidden="true">
+        <span><Icon name="book" size={17} /></span>
+      </div>
       {display.length > 1 && !finished && (
         <nav class="folio-index" aria-label="Jump to class">
           {display.map((c, i) => (

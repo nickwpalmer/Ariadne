@@ -1,6 +1,6 @@
 .folio {
   container: folio / inline-size;
-  padding-top: 20px;
+  padding-top: 4px;
   overflow-wrap: anywhere;
 }
 .folio-heading, .folio-entry, .folio-course, .folio-progress {
@@ -38,7 +38,7 @@
   position: relative;
   isolation: isolate;
   overflow: hidden;
-  border-block: 1px solid var(--line-2);
+  border-top: 1px solid var(--line-2);
   padding: clamp(20px, 4cqi, 36px) 0;
   background: radial-gradient(ellipse at 83% 110%, var(--gold-soft), transparent 62%);
 }
@@ -70,6 +70,17 @@
 .folio-lead b { font: 500 clamp(17px, 3cqi, 22px)/1.25 var(--font-display); }
 .folio-lead b svg { vertical-align: middle; color: var(--gold-text); }
 .folio-lead p { margin: 5px 0 0; font-size: 13px; color: var(--muted); }
+.folio-thread { display: grid; place-items: center; height: 44px; margin-top: 2px; }
+.folio-thread span {
+  display: grid;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  border-radius: 50%;
+  border: 1px solid var(--line-2);
+  background: var(--bg);
+  color: var(--gold-text);
+}
 .folio-columns, .folio-work { display: grid; align-items: start; gap: 20px; grid-template-columns: minmax(0,1fr); }
 .folio-columns { margin: 18px 0 26px; }
 .folio-columns h3 { margin: 0; font: 500 23px/1.3 var(--font-display); letter-spacing: -.025em; }

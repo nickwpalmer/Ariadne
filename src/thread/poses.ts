@@ -284,6 +284,38 @@ export function makeSpinePose(
   }
 }
 
+/**
+ * A nearly flat run of the ribbon through a gap the page leaves for it, scrolling with the page.
+ * It is not clamped to the top of the screen, so it never parks over later content.
+ */
+function makeSeparatorPose(slot: DOMRect, W: number, isMobile: boolean, sideW: number): PoseResult {
+  const y = Math.max(-120, slot.top + slot.height / 2)
+  const left = isMobile ? -16 : Math.max(0, sideW - 6)
+  const right = W + 16
+  const mid = (left + right) / 2
+  const sway = 5
+  const segs: Seg[] = [
+    [
+      { x: left, y: y + sway, l: 0 },
+      { x: left + (mid - left) * 0.4, y: y - sway, l: 0 },
+      { x: mid - (mid - left) * 0.3, y, l: 0 },
+      { x: mid, y, l: 0 },
+    ],
+    [
+      { x: mid, y, l: 0 },
+      { x: mid + (right - mid) * 0.3, y, l: 0 },
+      { x: right - (right - mid) * 0.4, y: y + sway, l: 0 },
+      { x: right, y: y - sway, l: 0 },
+    ],
+  ]
+  return {
+    ...resample(sampleChain(segs, 32), RESAMPLE_COUNT),
+    width: Math.round((isMobile ? 8 : 10) * viewportWidthScale(W)),
+    key: `hor:school:slot:${isMobile ? 'm' : 'd'}`,
+    role: 'horizon',
+  }
+}
+
 /** Sweeping unobstructed horizontal calligraphic gesture for Calendar, Education, Goals, and Area. */
 export function makeHorizonPose(
   W: number,
@@ -294,6 +326,10 @@ export function makeHorizonPose(
   focusX: number | null = null,
 ): PoseResult {
   const baseKey = roomKey.replace(/^hor:/, '')
+  const slot = baseKey === 'school' && typeof document !== 'undefined'
+    ? document.querySelector<HTMLElement>('[data-thread-slot="school"]')
+    : null
+  if (slot) return makeSeparatorPose(slot.getBoundingClientRect(), W, isMobile, sideW)
   let yAnchor = isMobile ? 122 : 138
   if (typeof document !== 'undefined') {
     const hub = document.querySelector<HTMLElement>('.hub-seg')
