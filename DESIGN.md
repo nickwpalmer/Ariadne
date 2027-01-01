@@ -129,7 +129,7 @@ Ariadne is a calm personal life OS and Google Workspace archive. Its signature e
 | Room | Role | Spatial Form |
 |---|---|---|
 | **Home** (`#/home`) | `home` | Stationary centered **Soft Crest A** (`100dvh`, TabBar hidden on mobile). iPhone short tap → **Menu View**; Desktop click → **Quick Hub**; 420ms press-and-hold → **Backyard Playground**. |
-| **Menu View** (`#/menu`) | `menu` | Enlarged Soft Crest A (no `"Ariadne"` label). On iPhone its **lower-left tail** extends downward beside right-balanced nav chips, with a Quick Log strip. On desktop and iPad the A floats above the room list with no tail. |
+| **Menu View** (`#/menu`) | `menu` | Enlarged Soft Crest A (no `"Ariadne"` label). It floats above the room list with no tail on every screen size. Includes a Quick Log strip. |
 | **Floating Frame** (Quick Hub, Search, Feedback, Capture) | `frame` | Sculpted frosted glass vessel (`var(--surface-glass)`, `border-radius: 26px`, `var(--shadow-modal)`) over frosted scrim (`z-index: 40`), framed outside its perimeter by an **open Organic Oval** (~338° arc, pinched ends, `z-index: 41`, dialog `z-index: 42`). Tracks `--vv-h`/`--vv-top` on iOS keyboard open. Tall editors (`FeelSheet`, `JournalEditor`, `ChangelogModal`, `TaskSheet`, `CourseSheet`, `RecordEditor`) remain clean scrollable cards/bottom sheets. |
 | **Tasks, Inbox** (`#/tasks`, `#/inbox`) | `tasks` | Dedicated **Stream** pose sweeping behind the view tabs (subtly inflecting toward the active tab) and curving organically down beside Quick Add and the priority queue. |
 | **Atlas** (`#/atlas`) | `atlas` | **Editorial Italic** single-stroke cursive `"Atlas"` write-in (`0.40×` nib) panning seamlessly into the horizontal (Desktop/iPad) or vertical (iPhone) tree while swelling to `1.0×`. Dynamically lands paused & unexpanded on the active semester folder under `Records / Education`. |
@@ -161,7 +161,7 @@ A gesture should answer something the person did. Keep the same silhouette while
 - No sharp rectangular ribbon borders around modals or live-resizing Search frames.
 - No flying narrow and pop-widening after arrival.
 - No repeating/blocky sheen textures or multicolor rainbow dots on `spine`/`horizon` markers.
-- No thread running into, behind or beside the desktop/iPad sidebar menu. A still Soft Crest A floats on the open page above the menu card, and hovering the sidebar leaves the page's thread in place.
+- No thread running into, behind or beside a menu, in the sidebar or in Menu View on any screen size. On desktop/iPad a still Soft Crest A floats on the open page above the menu card, and hovering the sidebar leaves the page's thread in place.
 - No `"Ariadne"` label beneath the Menu View A logo.
 - No `"Play with Thread"` chip copy in Quick Hub or Menu View.
 - No personal data or hardcoded institution/semester names in the repo (AGENTS.md Rule 1).

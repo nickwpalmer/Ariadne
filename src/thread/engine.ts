@@ -54,7 +54,6 @@ import {
   emitPlaygroundHud,
   getThreadFocus,
   getThreadHomePress,
-  getThreadMenuFocusY,
   getThreadSnapshot,
   getThreadTasksTabX,
   isThreadLoading,
@@ -466,7 +465,7 @@ export class CalligraphicEngine {
     }
     if (snap.base.role === 'hidden') return null
     if (snap.base.role === 'home') return makeHomeAPose(this.W, this.H, isMob, sideW)
-    if (snap.base.role === 'menu') return makeMenuPose(this.W, this.H, isMob, sideW, getThreadMenuFocusY())
+    if (snap.base.role === 'menu') return makeMenuPose(this.W, this.H, isMob, sideW)
     if (snap.base.role === 'tasks') return makeTasksPose(this.W, this.H, isMob, sideW, getThreadTasksTabX())
     if (snap.base.role === 'spine') return makeSpinePose(this.W, this.H, isMob, sideW, snap.base.key, focus.y)
     if (snap.base.role === 'horizon') return makeHorizonPose(this.W, this.H, isMob, sideW, snap.base.key, focus.x)

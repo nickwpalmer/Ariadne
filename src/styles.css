@@ -2362,7 +2362,6 @@ body.playground-open .nav {
   display: flex;
   flex-direction: column;
   gap: 12px;
-  padding-left: 34px;
 }
 .menu-search-btn {
   display: flex;
@@ -2438,9 +2437,6 @@ body.playground-open .nav {
 }
 .menu-view-item .mvi-ico { color: var(--gold-text); display: grid; place-items: center; }
 .menu-view-item .mvi-label { flex: 1; }
-@media (min-width: 700px) and (min-height: 500px) {
-  .menu-view-body { padding-left: 72px; }
-}
 @media (max-width: 699px) {
   .mq-btn, .menu-view-item {
     backdrop-filter: none;

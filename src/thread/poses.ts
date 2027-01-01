@@ -32,10 +32,8 @@ function getAppRect(W: number, H: number, isMobile: boolean, sideW: number) {
  * Refined Soft Crest Signature "A" (v9 Sign-Off):
  * - G1-smooth collinear tangents across the top crest and lower-right teardrop loop into the crossbar.
  * - Zero pinching or thickness jumps; clean layer ramp (0 -> 1) for crossing contact shading.
- * - When `forMenuTail` is true, reverses direction to start at the left crossbar tip and end
- *   flowing downward out of the lower-left leg into Menu View's vertical rail.
  */
-export function generateSoftCrestRaw(cx: number, cy: number, s: number, forMenuTail = false): ThreadPoint[] {
+export function generateSoftCrestRaw(cx: number, cy: number, s: number): ThreadPoint[] {
   const P = (x: number, y: number, l = 0): CtrlPt => ({ x: cx + x * s, y: cy + y * s, l })
 
   const segs: Seg[] = [
@@ -53,21 +51,7 @@ export function generateSoftCrestRaw(cx: number, cy: number, s: number, forMenuT
     [P(0.46, 0.13, 1), P(0.14, 0.17, 1), P(-0.28, 0.14, 1), P(-0.82, 0.18, 1)],
   ]
 
-  if (!forMenuTail) {
-    return sampleChain(segs, 26)
-  }
-
-  // Menu variant: trace crossbar -> loop -> right leg -> apex -> left leg flowing downward cleanly
-  const menuSegs: Seg[] = [
-    [P(-0.82, 0.18, 1), P(-0.28, 0.14, 1), P(0.14, 0.17, 1), P(0.46, 0.13, 1)],
-    [P(0.46, 0.13, 1), P(0.72, 0.10, 1), P(0.84, 0.34, 0.96), P(0.81, 0.52, 0.88)],
-    [P(0.81, 0.52, 0.88), P(0.76, 0.82, 0.58), P(0.49, 0.805, 0.18), P(0.44, 0.56, 0)],
-    [P(0.44, 0.56, 0), P(0.34, 0.06, 0), P(0.28, -0.86, 0), P(0.06, -0.84, 0)],
-    [P(0.06, -0.84, 0), P(-0.18, -0.82, 0), P(-0.39, 0.08, 0), P(-0.49, 0.44, 0)],
-    // Continue gracefully down-left out of the lower-left leg (collinear entry into vertical menu rail)
-    [P(-0.49, 0.44, 0), P(-0.56, 0.72, 0), P(-0.66, 0.84, 0), P(-0.82, 0.90, 0)],
-  ]
-  return sampleChain(menuSegs, 22)
+  return sampleChain(segs, 26)
 }
 
 /** Stationary centered Soft Crest "A" anchored to #ariadne-home-a-slot inside the 100dvh Home dashboard. */
@@ -92,7 +76,7 @@ export function makeHomeAPose(W: number, H: number, isMobile: boolean, sideW: nu
   const width = Math.round(base * viewportWidthScale(W) * Math.max(0.34, Math.min(1.08, s / 119)))
 
   return {
-    ...resample(generateSoftCrestRaw(cx, cy, s, false), RESAMPLE_COUNT),
+    ...resample(generateSoftCrestRaw(cx, cy, s), RESAMPLE_COUNT),
     width,
     key: `home:${isMobile ? 'm' : 'd'}`,
     role: 'home',
@@ -100,17 +84,14 @@ export function makeHomeAPose(W: number, H: number, isMobile: boolean, sideW: nu
 }
 
 /**
- * Menu View pose (replaces old Tasks sidebar band):
- * Enlarged, legible Soft Crest A at top (no "Ariadne" caption) seamlessly extending downward
- * from its lower-left tail into an organic vertical gesture beside right-balanced nav pills.
- * On desktop and iPad the A floats above the menu on its own, with no tail.
+ * Menu View pose: an enlarged, legible Soft Crest A (no "Ariadne" caption) floating above the
+ * menu on every screen size. It never runs down into or beside the menu.
  */
 export function makeMenuPose(
   W: number,
   H: number,
   isMobile: boolean,
   sideW: number,
-  focusY: number | null = null,
 ): PoseResult {
   const slot = typeof document !== 'undefined' ? document.getElementById('ariadne-menu-a-slot') : null
   const effSide = isMobile ? W : Math.max(200, sideW || 248)
@@ -129,55 +110,13 @@ export function makeMenuPose(
     }
   }
 
-  if (!isMobile) {
-    return {
-      ...resample(generateSoftCrestRaw(cx, cy, s, false), RESAMPLE_COUNT),
-      width: Math.round(Math.min(19, Math.max(12, s * 0.22)) * Math.min(1.22, viewportWidthScale(W))),
-      key: 'menu:d',
-      role: 'menu',
-    }
-  }
-
-  const aRaw = generateSoftCrestRaw(cx, cy, s, true)
-  const tailStart = aRaw[aRaw.length - 1]!
-  const tailPrev = aRaw[Math.max(0, aRaw.length - 2)]!
-  const tdx = tailStart.x - tailPrev.x
-  const tdy = tailStart.y - tailPrev.y
-  const tLen = Math.hypot(tdx, tdy) || 1
-  const ux = tdx / tLen
-  const uy = tdy / tLen
-
-  const railX = 22
-  const fy = focusY != null ? Math.max(cy + s + 52, Math.min(H - 84, focusY)) : Math.max(cy + s + 90, H * 0.44)
-  const endY = Math.max(fy + 80, H - 42)
-
-  const handle = Math.min(78, Math.max(40, (tailStart.x - railX) * 0.62))
-  const pull = focusY != null ? 11 : 5
-  const tailSpan = endY - fy
-  const tailSegs: Seg[] = [
-    [
-      { x: tailStart.x, y: tailStart.y, l: 0 },
-      { x: tailStart.x + ux * handle, y: tailStart.y + uy * handle, l: 0 },
-      { x: railX - 6, y: Math.max(tailStart.y + 44, fy - tailSpan * 0.42), l: 0 },
-      { x: railX + pull, y: fy, l: 0 },
-    ],
-    [
-      { x: railX + pull, y: fy, l: 0 },
-      { x: railX + pull + 16, y: fy + tailSpan * 0.31, l: 0 },
-      { x: railX - 11, y: fy + tailSpan * 0.70, l: 0 },
-      { x: railX + 5, y: endY, l: 0 },
-    ],
-  ]
-
-  // Allocate 96 pts to the intricate A and 73 pts (72 unique) to the vertical tail -> 168 total
-  const aRes = resample(aRaw, 96, false)
-  const tRes = resample(sampleChain(tailSegs, 28), 73, false)
-  const width = Math.round(Math.min(16, Math.max(12, s * 0.22)))
+  const width = isMobile
+    ? Math.min(16, Math.max(12, s * 0.22))
+    : Math.min(19, Math.max(12, s * 0.22)) * Math.min(1.22, viewportWidthScale(W))
   return {
-    pts: [...aRes.pts, ...tRes.pts.slice(1)],
-    len: aRes.len + tRes.len,
-    width,
-    key: 'menu:m',
+    ...resample(generateSoftCrestRaw(cx, cy, s), RESAMPLE_COUNT),
+    width: Math.round(width),
+    key: `menu:${isMobile ? 'm' : 'd'}`,
     role: 'menu',
   }
 }

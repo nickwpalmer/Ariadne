@@ -57,7 +57,6 @@ function readInitialPaused(): boolean {
 
 let modalStack: ThreadModalEntry[] = []
 let homePressLevel = 0
-let menuFocusY: number | null = null
 let tasksTabX: number | null = null
 let focusPoint: { x: number | null; y: number | null } = { x: null, y: null }
 let loadingCount = 0
@@ -197,16 +196,6 @@ export function subscribeThreadAnchors(fn: () => void): () => void {
 
 export function refreshThreadAnchors(): void {
   for (const fn of anchorListeners) fn()
-}
-
-export function setThreadMenuFocusY(y: number | null): void {
-  if (menuFocusY === y) return
-  menuFocusY = y
-  refreshThreadAnchors()
-}
-
-export function getThreadMenuFocusY(): number | null {
-  return menuFocusY
 }
 
 export function setThreadTasksTabX(x: number | null): void {
