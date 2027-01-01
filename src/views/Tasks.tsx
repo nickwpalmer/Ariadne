@@ -12,7 +12,7 @@ import {
 import { useStore, toast, areaById, getState, allTags } from '../lib/store'
 import { REPEATS, repeatLabel, nextDue } from '../lib/repeat'
 import { addTask, setTaskDone, update, remove, restore } from '../lib/db'
-import { parseQuick } from '../lib/parse'
+import { parseQuick, type CourseHint } from '../lib/parse'
 import { today, inDays, fmtDay, fmtClock, daysUntil, weekStart, dayKey, addDays } from '../lib/dates'
 import type { Task, TaskStatus } from '../lib/types'
 import { Icon } from '../ui/icons'
@@ -515,11 +515,7 @@ export function AddTask({ defaults, placeholder = 'Add a task', example, addedMe
   useEffect(() => () => {
     if (blurTimerRef.current != null) window.clearTimeout(blurTimerRef.current)
   }, [])
-  const courses = (peekRows<{ code: string; name?: string | null }>('courses') ?? []).map((c) => ({
-    code: c.code,
-    name: c.name ?? undefined,
-  }))
-  const p = parseQuick(v, areas, allTags(), courses)
+  const p = parseQuick(v, areas, allTags(), peekRows<CourseHint>('courses') ?? [])
   async function add(e: Event) {
     e.preventDefault()
     if (!v.trim()) return
@@ -532,7 +528,9 @@ export function AddTask({ defaults, placeholder = 'Add a task', example, addedMe
         : d.status === 'inbox' && (p.due_date || p.area_id || p.tags.length)
           ? 'open'
           : d.status ?? 'open'
-    const tagSet = new Set([...(d.tags ?? []), ...p.tags])
+    // A course typed in the text replaces the page's default course rather than joining it.
+    const defaultTags = (d.tags ?? []).filter((t) => !p.course_tag || t === p.course_tag || !/^[a-z]{2,6}[- ]?\d{3,4}$/i.test(t))
+    const tagSet = new Set([...defaultTags, ...p.tags])
     if (p.estimate_min && ![...tagSet].some((t) => /^\d+m$/i.test(t))) tagSet.add(`${p.estimate_min}m`)
     addTask({
       ...d,

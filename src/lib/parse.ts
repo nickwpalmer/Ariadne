@@ -4,7 +4,7 @@ import type { Area, TaskStatus } from './types'
 const WD = ['sun', 'mon', 'tue', 'wed', 'thu', 'fri', 'sat']
 const MON = ['jan', 'feb', 'mar', 'apr', 'may', 'jun', 'jul', 'aug', 'sep', 'oct', 'nov', 'dec']
 
-export type CourseHint = { code: string; name?: string }
+export type CourseHint = { code: string; name?: string | null; status?: string }
 
 const utcNoon = (y: number, m: number, d: number) => new Date(Date.UTC(y, m, d, 12, 0, 0))
 const addUtcDays = (d: Date, n: number) => utcNoon(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate() + n)
@@ -56,6 +56,30 @@ const COURSE_ALIAS: [RegExp, RegExp][] = [
  *   "wf: Dr. Smith reply about Maker Club @email"
  *   "calc hw tomorrow #edu"
  */
+const LEVELS: Record<string, string> = { '1': 'i', '2': 'ii', '3': 'iii', '4': 'iv', ii: 'ii', iii: 'iii', iv: 'iv' }
+
+/** The full course name, longest first, so "Calculus II" is never read as "Calculus I". */
+function courseByName(text: string, courses: CourseHint[]): CourseHint | undefined {
+  return [...courses]
+    .filter((c) => (c.name?.trim().length ?? 0) > 3)
+    .sort((a, b) => b.name!.length - a.name!.length)
+    .find((c) => new RegExp(`(?<![a-z0-9])${escapeRegExp(c.name!.trim())}(?![a-z0-9])`, 'i').test(text))
+}
+
+/** A nickname like "calc" files only when it points at exactly one course. */
+function courseByAlias(text: string, courses: CourseHint[]): CourseHint | undefined {
+  // Nicknames mean a course you are taking or about to; last term's stays out of the running.
+  const open = courses.filter((c) => c.status !== 'done' && c.status !== 'dropped')
+  for (const [textRe, codeRe] of COURSE_ALIAS) {
+    const word = text.match(textRe)
+    if (!word) continue
+    let hits = open.filter((c) => codeRe.test(c.code) || textRe.test(c.name ?? ''))
+    const level = LEVELS[text.slice(word.index! + word[0].length).match(/^\s*(iii|ii|iv|[1-4])(?![a-z0-9])/i)?.[1]?.toLowerCase() ?? '']
+    if (level) hits = hits.filter((c) => new RegExp(`\\b${level}$`, 'i').test(c.name?.trim() ?? ''))
+    if (hits.length === 1) return hits[0]
+  }
+}
+
 export function parseQuick(
   input: string,
   areas: Area[],
@@ -137,15 +161,8 @@ export function parseQuick(
     }
   }
   if (!course_tag) {
-    for (const [textRe, codeRe] of COURSE_ALIAS) {
-      if (textRe.test(s)) {
-        const hit = courses.find((c) => codeRe.test(c.code))
-        if (hit) {
-          course_tag = hit.code.trim().toUpperCase().replace(/[\s-]+/g, '-')
-          break
-        }
-      }
-    }
+    const hit = courseByName(s, courses) ?? courseByAlias(s, courses)
+    if (hit) course_tag = hit.code.trim().toUpperCase().replace(/[\s-]+/g, '-')
   }
   if (course_tag) {
     pushTag(course_tag)

@@ -1,9 +1,9 @@
 import { useEffect, useRef, useState } from 'preact/hooks'
 import { allTags, useStore, setState, toast, getState } from '../lib/store'
-import { peekRows } from '../lib/rows'
+import { loadRows, peekRows } from '../lib/rows'
 import { addTask, insert } from '../lib/db'
 import {ruleFor, type Rule} from '../lib/guidance'
-import { parseQuick } from '../lib/parse'
+import { parseQuick, type CourseHint } from '../lib/parse'
 import { repeatLabel } from '../lib/repeat'
 import { fmtDay, fmtClock } from '../lib/dates'
 import { Sheet, haptic } from '../ui/kit'
@@ -11,6 +11,15 @@ import { Icon } from '../ui/icons'
 import { beginThreadLoading, endThreadLoading } from '../thread/store'
 
 type Mode = 'task' | 'journal' | 'note'
+
+const courseKey = (code: string) => code.replace(/[^a-z0-9]/gi, '').toUpperCase()
+
+/** The class whose page Capture was opened from, if any. */
+function classInView(courses: CourseHint[]): string | undefined {
+  const slug = location.hash.match(/^#\/school\/c-([^/?]+)/)?.[1]
+  return slug ? courses.find((c) => courseKey(c.code) === courseKey(decodeURIComponent(slug)))?.code : undefined
+}
+
 
 /**
  * One place to get anything out of your head (GTD "capture").
@@ -23,8 +32,13 @@ export function Capture() {
   const [mode, setMode] = useState<Mode>('task')
   const [idea, setIdea] = useState(false)
   const ref = useRef<HTMLTextAreaElement>(null)
+  const [context, setContext] = useState<string>()
+  const readCourses = () => peekRows<CourseHint>('courses') ?? []
   useEffect(() => {
     if (open) {
+      setContext(classInView(readCourses()))
+      // Warm the course list so names and nicknames can file from any screen.
+      void Promise.resolve(loadRows('courses')).then(() => setContext((c) => c ?? classInView(readCourses())))
       setText(getState().seed||'')
       setState({seed:undefined})
       setIdea(false)
@@ -34,14 +48,14 @@ export function Capture() {
     }
   }, [open])
   const close = () => setState({ capture: false })
-  const courses = (peekRows<{ code: string; name?: string | null }>('courses') ?? []).map((c) => ({
-    code: c.code,
-    name: c.name ?? undefined,
-  }))
+  const courses = readCourses()
+  // A course named in the text wins; otherwise the class on screen, until removed.
+  const fromPage = (course_tag: string | null) => (!course_tag && context ? context.trim().replace(/\s+/g, '-') : null)
   const p = parseQuick(text, areas, allTags(), courses)
   const rules=useStore(s=>s.profile?.settings.captureRules as Rule[] | undefined)
   const applied=ruleFor(text,rules||[])
-  const filed = !!(applied || p.due_date || p.area_id || p.tags.length || p.status_hint || p.estimate_min)
+  const pageTag = mode === 'task' ? fromPage(p.course_tag) : null
+  const filed = !!(applied || pageTag || p.due_date || p.area_id || p.tags.length || p.status_hint || p.estimate_min)
 
   async function save(again = false) {
     const t = text.trim()
@@ -56,6 +70,9 @@ export function Capture() {
           const q = parseQuick(line, getState().areas, allTags(), courses)
           const rule = ruleFor(line, (getState().profile?.settings.captureRules as Rule[]) || [])
           const tagSet = new Set(q.tags)
+          const here = fromPage(q.course_tag)
+          if (here) tagSet.add(here)
+          const eduId = here ? getState().areas.find((a) => a.key === 'education')?.id : null
           if (q.estimate_min && ![...tagSet].some((tg) => /^\d+m$/i.test(tg))) tagSet.add(`${q.estimate_min}m`)
           const tags = [...tagSet]
           await addTask({
@@ -63,7 +80,7 @@ export function Capture() {
             due_date: q.due_date,
             due_time: q.due_time,
             priority: q.priority,
-            area_id: q.area_id || rule?.area || null,
+            area_id: q.area_id || eduId || rule?.area || null,
             goal_id: rule?.goal || null,
             estimate_min: q.estimate_min || rule?.minutes || null,
             recurrence: q.recurrence,
@@ -159,6 +176,12 @@ export function Capture() {
           }
         }}
       />
+      {pageTag && (
+        <button type="button" class="chip on" style="--c:var(--gold);margin-top:8px" onClick={() => setContext(undefined)}>
+          Filing under {context}
+          <Icon name="x" size={12} />
+        </button>
+      )}
       <p class="hint">
         {mode !== 'task' ? (
           mode === 'journal' ? (
