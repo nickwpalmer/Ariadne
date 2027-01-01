@@ -89,7 +89,7 @@ export function parseMeta(raw: Course['meta']): CourseMeta {
 const escapeRe = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
 
 /** Matches "MATH 102", "math-102" and "MATH102", but not "MATH 1020" or "AMATH 102". */
-function codeRe(code: string): RegExp | null {
+export function codeRe(code: string): RegExp | null {
   const parts = code.match(/[a-z]+|\d+/gi)
   return parts ? new RegExp(`(?<![a-z0-9])${parts.map(escapeRe).join('[ _-]?')}(?![a-z0-9])`, 'i') : null
 }
