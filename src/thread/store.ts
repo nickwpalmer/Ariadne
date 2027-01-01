@@ -22,7 +22,6 @@ export type ThreadSnapshot = {
   base: ThreadDescriptor
   modal: ThreadModal
   playground: ThreadPlaygroundTarget
-  menuEngaged: boolean
   paused: boolean
   rev: number
 }
@@ -58,7 +57,6 @@ function readInitialPaused(): boolean {
 
 let modalStack: ThreadModalEntry[] = []
 let homePressLevel = 0
-let menuFocusY: number | null = null
 let tasksTabX: number | null = null
 let focusPoint: { x: number | null; y: number | null } = { x: null, y: null }
 let loadingCount = 0
@@ -74,7 +72,6 @@ let state: ThreadSnapshot = {
   base: { role: 'home', key: 'home' },
   modal: null,
   playground: null,
-  menuEngaged: false,
   paused: readInitialPaused(),
   rev: 0,
 }
@@ -115,13 +112,6 @@ export function setThreadBase(desc: ThreadDescriptor) {
     (prev.atlasPath ?? []).every((v, i) => v === desc.atlasPath?.[i])
   if (prev.role === desc.role && prev.key === desc.key && sameAtlas) return
   state = { ...state, base: desc, rev: state.rev + 1 }
-  emit()
-}
-
-/** Engage/disengage the living ribbon inside the Desktop/iPad persistent left rail. */
-export function setThreadMenuEngaged(engaged: boolean) {
-  if (state.menuEngaged === engaged) return
-  state = { ...state, menuEngaged: engaged, rev: state.rev + 1 }
   emit()
 }
 
@@ -206,16 +196,6 @@ export function subscribeThreadAnchors(fn: () => void): () => void {
 
 export function refreshThreadAnchors(): void {
   for (const fn of anchorListeners) fn()
-}
-
-export function setThreadMenuFocusY(y: number | null): void {
-  if (menuFocusY === y) return
-  menuFocusY = y
-  refreshThreadAnchors()
-}
-
-export function getThreadMenuFocusY(): number | null {
-  return menuFocusY
 }
 
 export function setThreadTasksTabX(x: number | null): void {

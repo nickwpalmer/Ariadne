@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from typing import Optional
 
-from playwright.sync_api import Page
+from playwright.sync_api import Page, TimeoutError as PlaywrightTimeoutError
 
 from .probes import (
     ProbeError,
@@ -82,6 +82,20 @@ ALL_VIEWPORTS: list[tuple[str, int, int]] = [
 ]
 
 
+def _dialog_opened(page: Page, timeout: int = 5000) -> bool:
+    """Wait for a sheet to open. A lazy sheet can outlast a fixed pause on a busy runner."""
+    try:
+        page.locator('[role="dialog"]').last.wait_for(state="visible", timeout=timeout)
+        return True
+    except PlaywrightTimeoutError:
+        return False
+
+
+def _wait_for_dialog(page: Page, name: str) -> None:
+    if not _dialog_opened(page):
+        raise ProbeError(f"{name} failed to open")
+
+
 def _close_any_dialog(page: Page) -> None:
     """Close the topmost open dialog via its Close/Esc button or Escape key."""
     dlg = page.locator('[role="dialog"]').last
@@ -122,8 +136,7 @@ def _open_first_task_sheet(page: Page) -> bool:
         el = row_btns.nth(i)
         if el.is_visible():
             el.tap()
-            page.wait_for_timeout(200)
-            if page.locator('[role="dialog"]').count() > 0:
+            if _dialog_opened(page):
                 return True
     # Fallback: click any button inside a task row that is not a checkbox/snooze/delete.
     fallback = page.locator('main.app .task button:not(.check):not(.snooze-btn):not([aria-label*="Delete"]):not([aria-label*="Remove"])')
@@ -131,8 +144,7 @@ def _open_first_task_sheet(page: Page) -> bool:
         el = fallback.nth(i)
         if el.is_visible():
             el.tap()
-            page.wait_for_timeout(200)
-            if page.locator('[role="dialog"]').count() > 0:
+            if _dialog_opened(page):
                 return True
     return False
 
@@ -277,6 +289,63 @@ def t1_home_a_menu(ctx: TestContext) -> None:
         pg_ctx.close()
 
 
+@register_test("T1-03b_rooms_return", 1, "Back restores the room group, scroll position and keyboard focus")
+def t1_rooms_return(ctx: TestContext) -> None:
+    pg_ctx, page, guard = ctx.new_mobile_page(320, 568)
+    try:
+        goto_route(page, ctx.base_url, "home")
+        page.locator(".home-a-hit").tap()
+        for group, route in [("Organize", "plan"), ("Organize", "school"), ("Explore", "records")]:
+            switch = page.get_by_role("button", name=group, exact=True)
+            if switch.get_attribute("aria-pressed") != "true":
+                switch.tap()
+            room = page.locator(f'.room-index a[href="#/{route}"]')
+            # WebKit can scroll again while bringing the tap target into view.
+            # Measure where the user actually left the menu, before the hash changes.
+            room.evaluate("""a => {
+                a.scrollIntoView({block: 'center'})
+                a.addEventListener('click', () => { window.roomDepartureY = scrollY }, {once: true, capture: true})
+            }""")
+            room.tap()
+            y = page.evaluate("window.roomDepartureY")
+            if route == "records" and y < 1:
+                raise ProbeError("Expected a scrolled menu on the small phone")
+            page.wait_for_url(f"**#/{route}", timeout=4000)
+            page.locator(".room-index").wait_for(state="hidden")
+            wait_app_ready(page)
+            page.go_back()
+            room.wait_for(state="visible", timeout=4000)
+            actual = page.evaluate("scrollY")
+            if abs(actual - y) >= 2:
+                raise ProbeError(f"Returning from {route} restored scrollY={actual}, expected {y}")
+            if not room.evaluate("a => document.activeElement === a"):
+                raise ProbeError(f"Lost focus returning from {route}")
+        assert_no_overflow(page, "room return")
+        page.locator("#ariadne-menu-a-slot").tap()
+        page.locator(".home-a-hit").wait_for()
+        guard.assert_clean("T1-03b")
+    finally:
+        pg_ctx.close()
+
+
+@register_test("T1-03c_rooms_keyboard", 1, "All rooms opens at the selected group for keyboard users")
+def t1_rooms_keyboard(ctx: TestContext) -> None:
+    pg_ctx, page, guard = ctx.new_mobile_page(1280, 800, device_scale_factor=1, is_mobile=False, has_touch=False)
+    try:
+        goto_route(page, ctx.base_url, "home")
+        page.get_by_role("link", name="All rooms").press("Enter")
+        page.locator('.room-switch button[aria-pressed="true"]:focus').wait_for(timeout=5000)
+        page.keyboard.press("Tab")
+        page.keyboard.press("Tab")
+        page.keyboard.press("Enter")
+        page.locator('.room-switch button[aria-pressed="true"]').filter(has_text="Explore").wait_for(timeout=5000)
+        page.keyboard.press("Tab")
+        page.locator('.room-index a[href="#/atlas"]:focus').wait_for(timeout=5000)
+        guard.assert_clean("T1-03c")
+    finally:
+        pg_ctx.close()
+
+
 @register_test("T1-04_menu_search_finds_courses_cold", 1, "Menu Search trigger opens CommandPalette and finds courses on cold boot")
 def t1_menu_search_courses(ctx: TestContext) -> None:
     pg_ctx, page, guard = ctx.new_mobile_page(390, 844)
@@ -341,19 +410,16 @@ def t1_modals_open_close(ctx: TestContext) -> None:
         # 1. CommandPalette (via Home Search)
         goto_route(page, ctx.base_url, "home")
         page.locator('.home-v52-top button[aria-label="Search"]').tap()
-        page.wait_for_timeout(200)
-        if page.locator('[role="dialog"]').count() == 0:
-            raise ProbeError("CommandPalette failed to open from Home")
-        _close_any_dialog(page)
+        palette = page.get_by_role("dialog", name="Global search and command palette")
+        palette.get_by_role("button", name="Esc", exact=True).tap()
+        palette.wait_for(state="hidden")
         opened.append("CommandPalette")
 
         # 2. FeedbackSheet (via Home feedback button)
         fb_btn = page.locator('.home-v52-top button.home-fb-btn')
         if fb_btn.count() > 0 and fb_btn.first.is_visible():
             fb_btn.first.tap()
-            page.wait_for_timeout(200)
-            if page.locator('[role="dialog"]').count() == 0:
-                raise ProbeError("FeedbackSheet failed to open")
+            _wait_for_dialog(page, "FeedbackSheet")
             save_shot(page, ctx.shots_dir, ctx.shot_name("t1_modal_feedback_390x844"))
             _close_any_dialog(page)
             opened.append("FeedbackSheet")
@@ -361,18 +427,14 @@ def t1_modals_open_close(ctx: TestContext) -> None:
         # 3. FeelSheet (via Menu Quick Log Mood)
         goto_route(page, ctx.base_url, "menu")
         page.locator('.menu-quick-log button:has-text("Mood")').tap()
-        page.wait_for_timeout(200)
-        if page.locator('[role="dialog"]').count() == 0:
-            raise ProbeError("FeelSheet failed to open")
+        page.get_by_role("dialog", name="Log Mood").wait_for(state="visible")
         save_shot(page, ctx.shots_dir, ctx.shot_name("t1_modal_feel_390x844"))
         _close_any_dialog(page)
         opened.append("FeelSheet")
 
         # 4. Capture (via Menu Quick Log Task)
         page.locator('.menu-quick-log button:has-text("Task")').tap()
-        page.wait_for_timeout(200)
-        if page.locator('[role="dialog"]').count() == 0:
-            raise ProbeError("Capture sheet failed to open")
+        _wait_for_dialog(page, "Capture")
         save_shot(page, ctx.shots_dir, ctx.shot_name("t1_modal_capture_390x844"))
         _close_any_dialog(page)
         opened.append("Capture")
@@ -380,9 +442,7 @@ def t1_modals_open_close(ctx: TestContext) -> None:
         # 5. JournalEditor
         goto_route(page, ctx.base_url, "journal")
         page.locator('button[aria-label="New entry"], button:has-text("New entry")').first.tap()
-        page.wait_for_timeout(200)
-        if page.locator('[role="dialog"]').count() == 0:
-            raise ProbeError("JournalEditor failed to open")
+        _wait_for_dialog(page, "JournalEditor")
         save_shot(page, ctx.shots_dir, ctx.shot_name("t1_modal_journal_390x844"))
         _close_any_dialog(page)
         opened.append("JournalEditor")
@@ -399,9 +459,7 @@ def t1_modals_open_close(ctx: TestContext) -> None:
         # 7. EventSheet
         goto_route(page, ctx.base_url, "calendar")
         page.locator('button:has-text("Event")').first.tap()
-        page.wait_for_timeout(200)
-        if page.locator('[role="dialog"]').count() == 0:
-            raise ProbeError("EventSheet failed to open")
+        _wait_for_dialog(page, "EventSheet")
         save_shot(page, ctx.shots_dir, ctx.shot_name("t1_modal_event_390x844"))
         _close_any_dialog(page)
         opened.append("EventSheet")
@@ -411,9 +469,7 @@ def t1_modals_open_close(ctx: TestContext) -> None:
         cl_btn = page.locator('button:has-text("What’s new"), button:has-text("What\'s new")').first
         cl_btn.scroll_into_view_if_needed()
         cl_btn.tap()
-        page.wait_for_timeout(220)
-        if page.locator('[role="dialog"]').count() == 0:
-            raise ProbeError("ChangelogModal failed to open")
+        _wait_for_dialog(page, "ChangelogModal")
         save_shot(page, ctx.shots_dir, ctx.shot_name("t1_modal_changelog_390x844"))
         _close_any_dialog(page)
         opened.append("ChangelogModal")
@@ -428,11 +484,11 @@ def t1_modals_open_close(ctx: TestContext) -> None:
     try:
         goto_route(d_page, ctx.base_url, "home")
         d_page.locator(".home-a-hit").click()
-        d_page.wait_for_timeout(250)
-        if d_page.locator('[role="dialog"]').count() == 0:
-            raise ProbeError("QuickHub did not open on 1024×768 Home A click")
+        hub = d_page.get_by_role("dialog")
+        hub.wait_for(state="visible")
         save_shot(d_page, ctx.shots_dir, ctx.shot_name("t1_modal_quickhub_1024x768"))
-        _close_any_dialog(d_page)
+        hub.get_by_role("button", name="Close", exact=True).click()
+        hub.wait_for(state="hidden")
         d_guard.assert_clean("T1-06-quickhub")
     finally:
         d_ctx.close()

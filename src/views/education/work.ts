@@ -358,6 +358,11 @@ export function buildWork(input: WorkInput, now: Date = new Date()): WorkItem[] 
 /** Still to happen or still owed: what the dashboard and class page both list. */
 export const isOutstanding = (it: WorkItem) => it.status === 'open' && it.bucket !== 'past'
 
+/** Over a month late. Still owed, but listed as one bundle so it doesn't bury current work. */
+export const LONG_OVERDUE_DAYS = 30
+export const isLongOverdue = (it: Pick<WorkItem, 'bucket' | 'daysAway'>) =>
+  it.bucket === 'overdue' && it.daysAway != null && it.daysAway < -LONG_OVERDUE_DAYS
+
 /** Items for one class. With a repeated course code, other offerings' work is left out. */
 export function workForCourse(items: WorkItem[], course: { id?: string; code: string }): WorkItem[] {
   return items.filter(

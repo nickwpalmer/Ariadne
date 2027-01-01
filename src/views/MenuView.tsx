@@ -2,7 +2,7 @@ import { useEffect } from 'preact/hooks'
 import { Rooms } from './Rooms'
 import { usePrefs, phaseNow } from '../lib/prefs'
 import { setState } from '../lib/store'
-import { setThreadMenuFocusY } from '../thread/store'
+import { refreshThreadAnchors } from '../thread/store'
 import { Icon } from '../ui/icons'
 import { haptic } from '../ui/kit'
 
@@ -10,7 +10,7 @@ import { haptic } from '../ui/kit'
  * Full-screen Menu View (#/menu):
  * - Enlarged Soft Crest Signature A sits at top inside #ariadne-menu-a-slot (no "Ariadne" caption).
  * - Tapping A returns to Home (#/home).
- * - Compact Quick Log strip + right-balanced room chips spaced along the lower-left vertical ribbon tail.
+ * - The A floats above the menu on every screen size. The thread never runs beside the list.
  */
 export function MenuView() {
   const prefs = usePrefs()
@@ -20,14 +20,9 @@ export function MenuView() {
   const checkinIcon = phase === 'night' ? 'moon' : 'sun'
 
   useEffect(() => {
-    return () => setThreadMenuFocusY(null)
+    // This view loads lazily, so the thread may have been posed before its A slot existed.
+    refreshThreadAnchors()
   }, [])
-
-  const engageItem = (el: EventTarget | null) => {
-    if (!(el instanceof HTMLElement)) return
-    const r = el.getBoundingClientRect()
-    if (r.height > 8) setThreadMenuFocusY(r.top + r.height * 0.5)
-  }
 
   return (
     <div class="menu-view" aria-label="Menu">
@@ -113,7 +108,7 @@ export function MenuView() {
           </a>
         </section>
 
-        <Rooms engage={engageItem} />
+        <Rooms />
       </div>
     </div>
   )

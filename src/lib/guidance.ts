@@ -1,5 +1,5 @@
 import type { Task, Goal, CalEvent } from './types'
-import { dayKey, fmtDay, fmtTime, today, inDays } from './dates'
+import { dayKey, fmtDay, fmtTime, today, inDays, daysBetween } from './dates'
 
 export type Rule = { match: string; area: string; goal: string; minutes: number }
 export function ruleFor(text: string, rules: Rule[]) {
@@ -43,6 +43,14 @@ export function savedPlaces(tasks: Task[]) {
   return tasks
     .filter((t) => (t.status === 'open' || t.status === 'doing') && t.resume?.trim())
     .sort((a, b) => (b.updated_at || b.created_at || '').localeCompare(a.updated_at || a.created_at || ''))
+}
+
+/** Home's single line: a saved place first, otherwise the first step. Work over a month late stays off Home. */
+export function nextUp(tasks: Task[], goals: Goal[], day: string): { task: Task; saved: boolean } | null {
+  const recent = tasks.filter((t) => !t.due_date || daysBetween(t.due_date, day) <= 30)
+  const place = savedPlaces(recent)[0]
+  const task = place ?? ordered(recent, goals, day)[0]
+  return task ? { task, saved: !!place } : null
 }
 
 export function oneHref(task: Task, minutes?: number) {
