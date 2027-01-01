@@ -272,3 +272,13 @@ test('an old unchecked deadline stays overdue in a live course and only goes pas
   const done = build_({ keyDates, courses: [course('MATH 102', { status: 'done' })] })[0]
   assert.deepEqual([done.bucket, done.status], ['past', 'open'])
 })
+
+test('only work more than 30 days late is bundled, and it stays overdue', () => {
+  const [thirty, thirtyOne] = [
+    build_({ tasks: [task('MATH 102 thirty', { due_date: '2027-01-11' })] })[0],
+    build_({ tasks: [task('MATH 102 thirty-one', { due_date: '2027-01-10' })] })[0],
+  ]
+  assert.equal(w.isLongOverdue(thirty), false)
+  assert.equal(w.isLongOverdue(thirtyOne), true)
+  assert.equal(thirtyOne.bucket, 'overdue')
+})

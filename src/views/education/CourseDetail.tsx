@@ -14,7 +14,7 @@ import { CourseSheet } from "./CourseSheet"
 import { type Course, META_COLORS, META_ICONS, codeSlug, fmtSessionTime, isUpcomingStatus, norm, parseMeta, shortMeets, tint, useWork } from "./types"
 import { clock12, linkLabels, mergeCourseMeta, relDay, safeHref, termSpan } from "./courseSchedule"
 import { nextMeeting, offeringsFor, patternsFor } from "./schedule"
-import { isOutstanding, setWorkDone, useAcademicWork, type WorkItem } from "./work"
+import { isLongOverdue, isOutstanding, setWorkDone, useAcademicWork, type WorkItem } from "./work"
 import { emitThreadShimmer } from "../../thread/store"
 import "./course-room.css"
 
@@ -198,6 +198,7 @@ export function ClassPage({ slug }: { slug: string }) {
   const [editDate, setEditDate] = useState<Partial<KeyDate> | null>(null)
   const [pickId, setPickId] = useState<string | null>(null)
   const [showAll, setShowAll] = useState(false)
+  const [showOld, setShowOld] = useState(false)
   const [newPrep, setNewPrep] = useState('')
   const timer = useStudyTimer()
 
@@ -253,7 +254,9 @@ export function ClassPage({ slug }: { slug: string }) {
   const nextExam = academic.exams.find((it) => !!it.day && inTerm(it.day))
 
   // Everything still owed or still ahead, from the same list the dashboard reads.
-  const ups = academic.items.filter((it) => isOutstanding(it) && inTerm(it.day))
+  const outstanding = academic.items.filter((it) => isOutstanding(it) && inTerm(it.day))
+  const ups = outstanding.filter((it) => !isLongOverdue(it))
+  const old = outstanding.filter(isLongOverdue)
   const upShown = showAll ? ups : ups.slice(0, 6)
 
   const missing: { label: string; go: () => void }[] = []
@@ -316,6 +319,46 @@ export function ClassPage({ slug }: { slug: string }) {
   // Without the course list this page cannot tell "not added" from "not loaded".
   if (!c && courses && rowsFailure('courses')) return <CoursesUnavailable />
 
+  const upRow = (it: WorkItem) => {
+  if (it.task && it.refs.length === 1) return <TaskRow key={it.key} t={it.task} onOpen={setEdit} />
+  const opens = !!(it.task || it.keyDate)
+  return (
+    <div
+      key={it.key}
+      class={`cr-up ${opens ? 'tap' : ''}`}
+      role={opens ? 'button' : undefined}
+      tabIndex={opens ? 0 : undefined}
+      onClick={() => openItem(it)}
+      onKeyDown={(ev) => {
+        if (!opens || ev.target !== ev.currentTarget) return
+        if (ev.key === 'Enter' || ev.key === ' ') {
+          ev.preventDefault()
+          openItem(it)
+        }
+      }}
+    >
+      {it.completable ? (
+        <button
+          type="button"
+          class="check sm"
+          aria-label={`Mark ${it.title} done`}
+          onClick={(ev) => {
+            ev.stopPropagation()
+            void completeItem(it)
+          }}
+        />
+      ) : it.source === 'calendar' ? (
+        <span class="due-src" title="From Canvas">C</span>
+      ) : null}
+      <span class="grow ellipsis">
+        {it.title}
+        {it.kind === 'exam' && <span class="cr-badge exam">Exam</span>}
+        {it.similar.length > 0 && <span class="cr-badge">Check date</span>}
+      </span>
+      <span class={`cr-day ${it.bucket === 'overdue' ? 'late' : ''}`}>{it.day ? fmtDay(it.day) : 'No date'}</span>
+    </div>
+  )
+  }
   return (
     <div class={`cr ${pauseMotion ? 'still' : ''}`} style={`--c:${color}`}>
       <PageHead
@@ -499,7 +542,7 @@ export function ClassPage({ slug }: { slug: string }) {
             <Icon name="plus" size={13} /> Exam or date
           </button>
         </div>
-        {ups.length === 0 && (
+        {outstanding.length === 0 && (
           <p class="cr-empty" role="status">
             {academic.complete
               ? `Nothing due for ${code}. Add an assignment above, or put an exam on the thread.`
@@ -508,50 +551,19 @@ export function ClassPage({ slug }: { slug: string }) {
                 : "Some coursework couldn't be loaded, so this may not be everything."}
           </p>
         )}
-        {upShown.map((it) => {
-          if (it.task && it.refs.length === 1) return <TaskRow key={it.key} t={it.task} onOpen={setEdit} />
-          const opens = !!(it.task || it.keyDate)
-          return (
-            <div
-              key={it.key}
-              class={`cr-up ${opens ? 'tap' : ''}`}
-              role={opens ? 'button' : undefined}
-              tabIndex={opens ? 0 : undefined}
-              onClick={() => openItem(it)}
-              onKeyDown={(ev) => {
-                if (!opens || ev.target !== ev.currentTarget) return
-                if (ev.key === 'Enter' || ev.key === ' ') {
-                  ev.preventDefault()
-                  openItem(it)
-                }
-              }}
-            >
-              {it.completable ? (
-                <button
-                  type="button"
-                  class="check sm"
-                  aria-label={`Mark ${it.title} done`}
-                  onClick={(ev) => {
-                    ev.stopPropagation()
-                    void completeItem(it)
-                  }}
-                />
-              ) : it.source === 'calendar' ? (
-                <span class="due-src" title="From Canvas">C</span>
-              ) : null}
-              <span class="grow ellipsis">
-                {it.title}
-                {it.kind === 'exam' && <span class="cr-badge exam">Exam</span>}
-                {it.similar.length > 0 && <span class="cr-badge">Check date</span>}
-              </span>
-              <span class={`cr-day ${it.bucket === 'overdue' ? 'late' : ''}`}>{it.day ? fmtDay(it.day) : 'No date'}</span>
-            </div>
-          )
-        })}
+        {upShown.map(upRow)}
         {ups.length > 6 && (
           <button type="button" class="cr-more" onClick={() => setShowAll(!showAll)}>
             {showAll ? 'Show fewer' : `Show all ${ups.length}`}
           </button>
+        )}
+        {old.length > 0 && (
+          <>
+            <button type="button" class="cr-more" aria-expanded={showOld} onClick={() => setShowOld(!showOld)}>
+              {old.length} overdue more than a month
+            </button>
+            {showOld && old.map(upRow)}
+          </>
         )}
       </section>
         </div>
