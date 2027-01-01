@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from typing import Optional
 
-from playwright.sync_api import Page
+from playwright.sync_api import Page, TimeoutError as PlaywrightTimeoutError
 
 from .probes import (
     ProbeError,
@@ -82,6 +82,20 @@ ALL_VIEWPORTS: list[tuple[str, int, int]] = [
 ]
 
 
+def _dialog_opened(page: Page, timeout: int = 5000) -> bool:
+    """Wait for a sheet to open. A lazy sheet can outlast a fixed pause on a busy runner."""
+    try:
+        page.locator('[role="dialog"]').last.wait_for(state="visible", timeout=timeout)
+        return True
+    except PlaywrightTimeoutError:
+        return False
+
+
+def _wait_for_dialog(page: Page, name: str) -> None:
+    if not _dialog_opened(page):
+        raise ProbeError(f"{name} failed to open")
+
+
 def _close_any_dialog(page: Page) -> None:
     """Close the topmost open dialog via its Close/Esc button or Escape key."""
     dlg = page.locator('[role="dialog"]').last
@@ -122,8 +136,7 @@ def _open_first_task_sheet(page: Page) -> bool:
         el = row_btns.nth(i)
         if el.is_visible():
             el.tap()
-            page.wait_for_timeout(200)
-            if page.locator('[role="dialog"]').count() > 0:
+            if _dialog_opened(page):
                 return True
     # Fallback: click any button inside a task row that is not a checkbox/snooze/delete.
     fallback = page.locator('main.app .task button:not(.check):not(.snooze-btn):not([aria-label*="Delete"]):not([aria-label*="Remove"])')
@@ -131,8 +144,7 @@ def _open_first_task_sheet(page: Page) -> bool:
         el = fallback.nth(i)
         if el.is_visible():
             el.tap()
-            page.wait_for_timeout(200)
-            if page.locator('[role="dialog"]').count() > 0:
+            if _dialog_opened(page):
                 return True
     return False
 
@@ -407,9 +419,7 @@ def t1_modals_open_close(ctx: TestContext) -> None:
         fb_btn = page.locator('.home-v52-top button.home-fb-btn')
         if fb_btn.count() > 0 and fb_btn.first.is_visible():
             fb_btn.first.tap()
-            page.wait_for_timeout(200)
-            if page.locator('[role="dialog"]').count() == 0:
-                raise ProbeError("FeedbackSheet failed to open")
+            _wait_for_dialog(page, "FeedbackSheet")
             save_shot(page, ctx.shots_dir, ctx.shot_name("t1_modal_feedback_390x844"))
             _close_any_dialog(page)
             opened.append("FeedbackSheet")
@@ -424,9 +434,7 @@ def t1_modals_open_close(ctx: TestContext) -> None:
 
         # 4. Capture (via Menu Quick Log Task)
         page.locator('.menu-quick-log button:has-text("Task")').tap()
-        page.wait_for_timeout(200)
-        if page.locator('[role="dialog"]').count() == 0:
-            raise ProbeError("Capture sheet failed to open")
+        _wait_for_dialog(page, "Capture")
         save_shot(page, ctx.shots_dir, ctx.shot_name("t1_modal_capture_390x844"))
         _close_any_dialog(page)
         opened.append("Capture")
@@ -434,9 +442,7 @@ def t1_modals_open_close(ctx: TestContext) -> None:
         # 5. JournalEditor
         goto_route(page, ctx.base_url, "journal")
         page.locator('button[aria-label="New entry"], button:has-text("New entry")').first.tap()
-        page.wait_for_timeout(200)
-        if page.locator('[role="dialog"]').count() == 0:
-            raise ProbeError("JournalEditor failed to open")
+        _wait_for_dialog(page, "JournalEditor")
         save_shot(page, ctx.shots_dir, ctx.shot_name("t1_modal_journal_390x844"))
         _close_any_dialog(page)
         opened.append("JournalEditor")
@@ -453,9 +459,7 @@ def t1_modals_open_close(ctx: TestContext) -> None:
         # 7. EventSheet
         goto_route(page, ctx.base_url, "calendar")
         page.locator('button:has-text("Event")').first.tap()
-        page.wait_for_timeout(200)
-        if page.locator('[role="dialog"]').count() == 0:
-            raise ProbeError("EventSheet failed to open")
+        _wait_for_dialog(page, "EventSheet")
         save_shot(page, ctx.shots_dir, ctx.shot_name("t1_modal_event_390x844"))
         _close_any_dialog(page)
         opened.append("EventSheet")
@@ -465,9 +469,7 @@ def t1_modals_open_close(ctx: TestContext) -> None:
         cl_btn = page.locator('button:has-text("What’s new"), button:has-text("What\'s new")').first
         cl_btn.scroll_into_view_if_needed()
         cl_btn.tap()
-        page.wait_for_timeout(220)
-        if page.locator('[role="dialog"]').count() == 0:
-            raise ProbeError("ChangelogModal failed to open")
+        _wait_for_dialog(page, "ChangelogModal")
         save_shot(page, ctx.shots_dir, ctx.shot_name("t1_modal_changelog_390x844"))
         _close_any_dialog(page)
         opened.append("ChangelogModal")
