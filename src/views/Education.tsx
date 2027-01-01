@@ -1,12 +1,13 @@
-import { useState } from 'preact/hooks'
-import { useStore, toast } from '../lib/store'
-import { useRows, patchRow } from '../lib/rows'
+import { useEffect, useRef, useState } from 'preact/hooks'
+import { useStore } from '../lib/store'
+import { rowsFailure, useRows } from '../lib/rows'
+import { CoursesUnavailable } from './education/CoursesUnavailable'
 import { educationHub } from '../lib/hubs'
 import { dailySeries, fmtValue } from '../lib/metrics'
-import { today, daysUntil, fmtShort, fromKey, lastNDays } from '../lib/dates'
+import { today, fmtDay, dayKey, fromKey, lastNDays } from '../lib/dates'
 import { Icon } from '../ui/icons'
-import { PageHead, ProgressRing, Ring, Sheet, haptic } from '../ui/kit'
-import { SchoolPanel, useKeyDates, type KeyDate } from './School'
+import { PageHead } from '../ui/kit'
+import { SchoolPanel } from './School'
 import { CourseSheet } from './education/CourseSheet'
 import { ClassPage } from './education/CourseDetail'
 import { Degree } from './education/DegreePlan'
@@ -21,97 +22,56 @@ import {
   codeSlug,
   gpa,
   isUpcomingStatus,
-  norm,
   parseMeta,
-  selectDefaultTerm,
-  shortMeets,
   sortTermNames,
   termPct,
   tint,
-  useWork,
+  fmtSessionTime,
 } from './education/types'
 
-/** One refined course card inside the container-queried Education dashboard grid. */
-function ClassCard({ c, i, nextDate }: { c: Course; i: number; nextDate?: KeyDate }) {
-  const w = useWork(c.code)
-  const meta = parseMeta(c.meta)
-  const t0 = today()
-  const late = w.open.filter((t) => t.due_date && t.due_date < t0).length
-  const prepList = meta.prepChecklist ?? []
-  const prepDone = prepList.filter((p) => p.done).length
-  const isUp = isUpcomingStatus(c.status)
-  const pct = isUp && prepList.length ? prepDone / prepList.length : w.total ? w.done / w.total : termPct(c) ?? 0
-  const color = meta.color || tint(i)
-  const nextTask = w.open.filter((x) => x.due_date).sort((a, b) => a.due_date!.localeCompare(b.due_date!))[0]
-  const roomLine = meta.room ? `${shortMeets(c.meets) ? `${shortMeets(c.meets)} · ` : ''}${meta.room}` : shortMeets(c.meets)
+import { OverviewWork } from './education/OverviewWork'
+import { activeTermName, nextMeeting } from './education/schedule'
+import './education/overview.css'
 
+function Observatory() {
   return (
-    <a class="edu-card" href={`#/school/c-${codeSlug(c.code)}`} style={`--c:${color}`}>
-      <div class="edu-card-bar" aria-hidden="true" />
-      <div class="edu-card-top">
-        <div class="row" style="gap:8px;min-width:0">
-          {meta.icon && (
-            <span class="edu-card-ico" style={`color:${color}`}>
-              <Icon name={meta.icon} size={15} />
-            </span>
-          )}
-          <div style="min-width:0">
-            <div class="row" style="gap:6px;align-items:baseline">
-              <b class="edu-card-code">{c.code}</b>
-              {c.credits != null && <span class="faint tiny">{c.credits} cr</span>}
-            </div>
-            <div class="edu-card-title ellipsis">{c.name || c.term}</div>
-          </div>
-        </div>
-        {c.grade ? (
-          <span class="ctile-grade">{c.grade}</span>
-        ) : (
-          <Ring value={pct} size={34} stroke={3.5} color={color} />
-        )}
-      </div>
-
-      {roomLine && <div class="edu-card-loc ellipsis">{roomLine}</div>}
-
-      <div class="edu-card-foot">
-        {nextDate ? (
-          <span class="edu-card-cue" style={nextDate.kind === 'exam' ? 'color:var(--pink)' : undefined}>
-            {nextDate.kind === 'exam' ? 'Exam ' : ''}
-            {fmtShort(nextDate.day)} · {nextDate.title}
-          </span>
-        ) : late > 0 ? (
-          <span class="edu-card-cue" style="color:var(--coral)">
-            {late} late{w.open.length > late ? ` · ${w.open.length} open` : ''}
-          </span>
-        ) : nextTask ? (
-          <span class="edu-card-cue">
-            Next {fmtShort(nextTask.due_date!)} · {w.open.length} open
-          </span>
-        ) : isUp && prepList.length > 0 ? (
-          <span class="edu-card-cue">
-            Prep {prepDone}/{prepList.length}
-          </span>
-        ) : w.total > 0 ? (
-          <span class="edu-card-cue">
-            {w.done} of {w.total} done
-          </span>
-        ) : (
-          <span class="edu-card-cue">
-            {isUp ? 'Upcoming' : `${Math.round(pct * 100)}% of term`}
-          </span>
-        )}
-        <Icon name="chev" size={14} />
-      </div>
-    </a>
+    <svg class="folio-dome" viewBox="0 0 240 154" fill="none" stroke="currentColor" aria-hidden="true">
+      <circle cx="130" cy="108" r="94" strokeDasharray="2 5" />
+      <path d="M48 108a82 82 0 0 1 164 0M130 16v16m-5 0h10v6h-10zM80 87a50 50 0 0 1 100 0z" />
+      {[12, 26, 40].map(r => <path key={r} d={`M${130-r} 87a${r} 50 0 0 1 ${2*r} 0`} />)}
+      <path d="M79 78h102M73 87h114v5H73zM78 96h104M71 137h118v5H71zM60 146h140M27 151h206" />
+      {[80, 98, 116, 136, 154, 172].map(x => (
+        <path key={x} transform={`translate(${x} 96)`} d="M0 0h8l-2 5v31l2 4H0l2-4V5zM0 5h8M0 36h8" />
+      ))}
+      <path d="M20 137h47V99H39v38m7-31v25m7-25v25m7-25v25M189 99h32v38h-32zm7 7v25m8-25v25m8-25v25M52 41h14m-7-7v14m128-23h12m-6-6v12m22 34h10m-5-5v10" />
+    </svg>
   )
 }
 
 function Overview() {
-  const courses = useRows<Course>('courses') ?? []
+  const rows = useRows<Course>('courses')
+  const courses = rows ?? []
+  const events = useStore(s => s.events)
+  const dashboard = useRef<HTMLDivElement>(null)
+  const [now, setNow] = useState(() => new Date())
+  useEffect(() => {
+    // The horizon stays fixed while the course list scrolls underneath it.
+    const protectText = () => dashboard.current?.classList.toggle('folio-scrolled', window.scrollY > 12)
+    protectText()
+    window.addEventListener('scroll', protectText, { passive: true })
+    const refresh = () => setNow(new Date())
+    const timer = window.setInterval(refresh, 30000)
+    document.addEventListener('visibilitychange', refresh)
+    return () => {
+      window.removeEventListener('scroll', protectText)
+      clearInterval(timer)
+      document.removeEventListener('visibilitychange', refresh)
+    }
+  }, [])
   const reqs = useRows<Req>('degree_reqs') ?? []
   const scholarships = useRows<Scholarship>('scholarships') ?? []
   const schools = useRows<School>('edu_schools') ?? []
   const hist = useRows<HistCourse>('edu_courses') ?? []
-  const [kd] = useKeyDates()
   const metrics = useStore((s) => s.metrics)
   const logs = useStore((s) => s.logs)
   const configuredTerm = useStore((s) => {
@@ -121,22 +81,18 @@ function Overview() {
 
   const liveCourses = courses.filter((c) => c.status !== 'dropped')
   const termNames = sortTermNames(liveCourses, configuredTerm)
-  const defaultTerm = selectDefaultTerm(liveCourses, configuredTerm)
-
   const [pickedTerm, setPickedTerm] = useState<string | null>(null)
   const [editCourse, setEditCourse] = useState<Partial<Course> | null>(null)
-  const [confirmTerm, setConfirmTerm] = useState<string | null>(null)
 
-  const activeTerm = pickedTerm && termNames.includes(pickedTerm) ? pickedTerm : defaultTerm
+  const activeTerm = activeTermName(liveCourses, configuredTerm, pickedTerm, today())
   const display = liveCourses.filter((c) => c.term === activeTerm)
-  const isUpcomingTerm = display.length > 0 && display.every((c) => isUpcomingStatus(c.status))
+  const start = display.flatMap(c => c.starts_on ? [c.starts_on] : []).sort()[0]
+  const end = display.flatMap(c => c.ends_on ? [c.ends_on] : []).sort().at(-1)
+  const preparing = display.length > 0 && (start ? start > dayKey(now) : display.every(c => isUpcomingStatus(c.status)))
+  const finished = display.every(c => c.status === 'done' || (c.ends_on && c.ends_on < today()))
+  const meeting = nextMeeting(display, events, now)
+  const pct = start && end ? termPct({ ...display[0], starts_on: start, ends_on: end }) : null
   const totalCredits = display.reduce((a, c) => a + Number(c.credits ?? 0), 0)
-  const t0 = today()
-  const refCourse = display.find((c) => c.starts_on || c.ends_on) ?? display[0]
-  const pct = refCourse ? termPct(refCourse) : null
-  const left = refCourse?.ends_on ? daysUntil(refCourse.ends_on) : null
-  const startsIn = refCourse?.starts_on && refCourse.starts_on > t0 ? daysUntil(refCourse.starts_on) : null
-
   const studyMetric = metrics.find((m) => m.key === 'study')
   const studyWeek = studyMetric ? dailySeries(studyMetric, logs, lastNDays(7)).reduce<number>((a, v) => a + (v ?? 0), 0) : 0
 
@@ -156,169 +112,77 @@ function Overview() {
   const awardedAmt = scholarships.filter((s) => s.status === 'awarded').reduce((a, s) => a + Number(s.amount ?? 0), 0)
   const openSchCount = scholarships.filter((s) => s.status === 'to_apply' || s.status === 'applied').length
 
-  // Next 3 items across active term (key dates + uncompleted prep items)
-  const activeCodes = new Set(display.map((c) => norm(c.code)))
-  const upcomingDates = (kd ?? [])
-    .filter((k) => !k.done && k.day >= t0 && (!k.course || k.course.split(/[,/]/).some(c=>activeCodes.has(norm(c))) || activeCodes.size === 0))
-    .sort((a, b) => a.day.localeCompare(b.day))
-    .slice(0, 3)
-    .map((k) => ({
-      id: `kd-${k.id}`,
-      label: k.title,
-      course: k.course || '',
-      meta: fmtShort(k.day),
-      href: k.course && !/[,/]/.test(k.course) ? `#/school/c-${codeSlug(k.course)}` : '#/calendar',
-      accent: k.kind === 'exam' ? 'var(--pink)' : 'var(--gold-text)',
-    }))
-
-  const prepItems = display
-    .flatMap((c) => {
-      const m = parseMeta(c.meta)
-      return (m.prepChecklist ?? [])
-        .filter((p) => !p.done)
-        .map((p) => ({
-          id: `prep-${c.id}-${p.id}`,
-          label: p.text,
-          course: c.code,
-          meta: 'Prep',
-          href: `#/school/c-${codeSlug(c.code)}`,
-          accent: m.color || 'var(--sky)',
-        }))
-    })
-    .slice(0, Math.max(1, 3 - upcomingDates.length))
-
-  const upNext = [...upcomingDates.slice(0,2), ...prepItems, ...upcomingDates.slice(2)].slice(0, 3)
-
-  const nextForCourse = (code: string) =>
-    (kd ?? [])
-      .filter((k) => !k.done && k.day >= t0 && norm(k.course) === norm(code))
-      .sort((a, b) => a.day.localeCompare(b.day))[0]
-
-  async function runActivateTerm(term: string) {
-    setConfirmTerm(null)
-    try {
-      const toDone = liveCourses.filter((c) => c.status === 'current' && c.term !== term)
-      const toStart = liveCourses.filter((c) => c.term === term && c.status !== 'current')
-      await Promise.all([
-        ...toDone.map((c) => patchRow('courses', c.id, { status: 'done' })),
-        ...toStart.map((c) => patchRow('courses', c.id, { status: 'current' })),
-      ])
-      toast(`${term} is now active`)
-    } catch {
-      /* toast shown */
-    }
-  }
-
+  if (!rows) return <p role="status">Loading courses…</p>
+  if (!rows.length && rowsFailure('courses')) return <CoursesUnavailable />
   return (
-    <div class="edu-dash">
-      {/* Compact Dashboard Hero */}
-      <section class="card edu-dash-hero" style="--accent:var(--gold)">
-        <div class="edu-hero-main">
-          <div style="min-width:0;flex:1">
-            <div class="edu-hero-kicker">
-              <span>{activeTerm || 'Current term'}</span>
-              {isUpcomingTerm && <span class="pill" style="--c:var(--sky)">Upcoming</span>}
-            </div>
-            <h2 class="edu-hero-title">
-              {startsIn != null
-                ? `Starts in ${startsIn} day${startsIn === 1 ? '' : 's'}`
-                : pct != null
-                  ? `${Math.round(pct * 100)}% through term`
-                  : display.length
-                    ? activeTerm
-                    : 'No classes added yet'}
-            </h2>
-            <div class="edu-hero-meta">
-              {totalCredits > 0 && <span>{totalCredits} cr · {display.length} {display.length === 1 ? 'class' : 'classes'}</span>}
-              {left != null && left >= 0 && startsIn == null && <span>· {left} days left</span>}
-              {latestGpa != null && <span>· {latestGpa.toFixed(2)} GPA</span>}
-              {studyMetric && studyWeek > 0 && <span>· {fmtValue(studyMetric, studyWeek)} (7d)</span>}
-            </div>
-          </div>
-
-          {mainTotalCr > 0 && (
-            <a class="edu-hero-ring" href="#/school/degree" aria-label={`Degree progress: ${degreePct}%`}>
-              <ProgressRing value={degreePct} size={68} stroke={6} color="var(--gold)" label="Degree progress" valueText={`${degreePct}%`}>
-                <b class="edu-ring-val">{degreePct}%</b>
-              </ProgressRing>
-              <span class="faint tiny">{mainDoneCr}/{mainTotalCr} cr</span>
-            </a>
-          )}
-        </div>
-
-        {pct != null && startsIn == null && (
-          <div class="progress" style="margin-top:12px">
-            <i style={`width:${pct * 100}%`} />
+    <div ref={dashboard} class="folio">
+      <div class="folio-heading" data-education-anchor="term">
+        {termNames.length > 1 ? (
+          <select aria-label="Semester" value={activeTerm} onChange={e => setPickedTerm(e.currentTarget.value)}>
+            {termNames.map(name => <option key={name}>{name}</option>)}
+          </select>
+        ) : <b>{activeTerm || 'Semester'}</b>}
+        <button class="folio-link" onClick={() => setEditCourse({ term: activeTerm, status: preparing ? 'upcoming' : 'current' })}>
+          <Icon name="plus" size={16} /> Course
+        </button>
+      </div>
+      <section class="folio-lead" data-education-anchor="meeting">
+        <Observatory />
+        {meeting ? (
+          <a href={`#/school/c-${codeSlug(meeting.course.code)}`}>
+            <small>{meeting.ongoing ? 'In session' : preparing ? 'First class' : 'Next class'} · {fmtDay(meeting.day)}{!meeting.confirmed && ' · Scheduled'}</small>
+            <h2>{fmtSessionTime(meeting.start)} <span>·</span> {meeting.room || 'Room unconfirmed'}</h2>
+            <b>{meeting.course.name || meeting.course.code} <Icon name="chev" size={16} /></b>
+            <p>{[meeting.course.code, meeting.type].filter(Boolean).join(' · ')}</p>
+          </a>
+        ) : (
+          <div>
+            <small>{preparing && start ? `Starts ${fmtDay(start)}` : activeTerm}</small>
+            <h2>{!display.length ? 'No courses listed' : finished ? 'Term complete' : 'No upcoming meeting listed'}</h2>
+            {!!display.length && !finished && <a class="folio-link" href="#/calendar">Check calendar <Icon name="chev" size={15} /></a>}
           </div>
         )}
-
-        <div class="edu-hero-bar">
-          {termNames.length > 1 ? (
-            <div class="chips scroll" style="flex:1;min-width:0">
-              {termNames.map((tm) => (
-                <button
-                  key={tm}
-                  type="button"
-                  class={`chip small ${activeTerm === tm ? 'on' : ''}`}
-                  onClick={() => {
-                    haptic()
-                    setPickedTerm(tm)
-                  }}
-                >
-                  {tm}
-                </button>
-              ))}
-            </div>
-          ) : <div />}
-
-          <div class="row" style="gap:6px;flex:none">
-            {isUpcomingTerm && (
-              <button type="button" class="btn sm" onClick={() => setConfirmTerm(activeTerm)}>
-                Start term
-              </button>
-            )}
-            <button
-              type="button"
-              class="btn ghost sm"
-              onClick={() => setEditCourse({ term: activeTerm || 'Winter 2027', status: isUpcomingTerm ? 'upcoming' : 'current' })}
-            >
-              <Icon name="plus" size={14} /> Course
-            </button>
-          </div>
-        </div>
       </section>
-
-      {/* Up Next Strip */}
-      {upNext.length > 0 && (
-        <section class="card edu-upnext">
-          <div class="edu-sub-h">Up next</div>
-          <div class="edu-upnext-list">
-            {upNext.map((item) => (
-              <a key={item.id} class="edu-upnext-row" href={item.href}>
-                <i class="ribbon-dot" />
-                <span class="edu-upnext-course">{item.course}</span>
-                <span class="small ellipsis grow">{item.label}</span>
-                <span class="faint tiny">{item.meta}</span>
-              </a>
-            ))}
-          </div>
-        </section>
-      )}
-
-      {/* Class Cards Grid (container-queried) */}
-      {display.length > 0 ? (
-        <div class="edu-course-grid">
+      {display.length > 1 && !finished && (
+        <nav class="folio-index" aria-label="Jump to class">
           {display.map((c, i) => (
-            <ClassCard key={c.id} c={c} i={i} nextDate={nextForCourse(c.code)} />
+            <a key={c.id} href={`#/school/c-${codeSlug(c.code)}`} aria-label={[c.code, c.name].filter(Boolean).join(' · ')}
+              style={{ '--ink': parseMeta(c.meta).color || tint(i) }}>
+              {c.code.replace(/([a-z])[- ]?(\d)/i, '$1\n$2')}
+            </a>
           ))}
-        </div>
-      ) : (
-        <div class="card">
-          <p class="empty sm">No courses in {activeTerm || 'this term'} yet.</p>
+        </nav>
+      )}
+      {!!display.length && (
+        <div class="folio-columns">
+          {!finished && <OverviewWork key={activeTerm} courses={display} preparing={preparing} />}
+          <section data-education-anchor="classes">
+            <div class="folio-heading">
+              <h3>Classes</h3>
+              <small>{totalCredits > 0 && `${totalCredits} credits`}</small>
+            </div>
+            {display.map((c, i) => {
+              const meta = parseMeta(c.meta)
+              return (
+                <a key={c.id} class="folio-course" href={`#/school/c-${codeSlug(c.code)}`}
+                  style={{ '--ink': meta.color || tint(i) }} data-education-anchor="course">
+                  <span>
+                    <small>{c.code}{c.grade && ` · ${c.grade}`}</small>
+                    <b>{c.name}</b>
+                    {!finished && <small>{c.meets || meta.room || 'Schedule unconfirmed'}</small>}
+                  </span>
+                  <Icon name="chev" size={16} />
+                </a>
+              )
+            })}
+          </section>
         </div>
       )}
-
-      {/* Deep menu navigation cards */}
+      <div class="folio-progress">
+        {pct != null && !preparing && <small>{Math.round(pct * 100)}% of term elapsed</small>}
+        {studyMetric && studyWeek > 0 && <small>{fmtValue(studyMetric, studyWeek)} studied in 7 days</small>}
+        {mainTotalCr > 0 && <a href="#/school/degree">Degree · {degreePct}%</a>}
+      </div>
       <nav class="edu-nav-grid" aria-label="Academic records">
         <a class="edu-nav-card" href="#/school/degree">
           <span class="edu-nav-ico"><Icon name="degree" size={18} /></span>
@@ -348,18 +212,11 @@ function Overview() {
         </a>
       </nav>
 
-      <SchoolPanel />
-
+      <details class="folio-tools">
+        <summary>Calendar, key dates &amp; all schoolwork</summary>
+        <SchoolPanel />
+      </details>
       <CourseSheet value={editCourse} onClose={() => setEditCourse(null)} />
-      <Sheet open={!!confirmTerm} onClose={() => setConfirmTerm(null)} title={`Start ${confirmTerm ?? ''}?`}>
-        <p class="muted small" style="margin:0 0 16px">
-          This marks prior active courses as completed and sets {confirmTerm} courses as current.
-        </p>
-        <div class="row" style="gap:8px;justify-content:flex-end">
-          <button type="button" class="btn ghost" onClick={() => setConfirmTerm(null)}>Cancel</button>
-          <button type="button" class="btn primary" onClick={() => confirmTerm && runActivateTerm(confirmTerm)}>Start term</button>
-        </div>
-      </Sheet>
     </div>
   )
 }
@@ -372,7 +229,7 @@ export function Education({ tab }: { tab?: string }) {
   const sub = cur ? [cur.name, cur.credential].filter(Boolean).join(' · ') : 'Classes, degree, history'
   return (
     <>
-      <PageHead hub={educationHub(t)} title="Education" sub={sub} />
+      <PageHead hub={educationHub(t)} title="Education" sub={t === 'overview' ? undefined : sub} />
       {t === 'degree' ? <Degree /> : t === 'money' ? <Scholarships /> : t === 'history' ? <History /> : <Overview />}
     </>
   )

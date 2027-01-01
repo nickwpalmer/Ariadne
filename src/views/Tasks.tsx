@@ -500,7 +500,14 @@ function Subtasks({ task }: { task: Task }) {
 }
 
 /** Quick add bar: understands dates, times, !priority, repeats, courses, @context, ~duration, wf:, #area and #tags as you type. */
-export function AddTask({ defaults, placeholder = 'Add a task' }: { defaults?: Partial<Task>; placeholder?: string }) {
+export function AddTask({ defaults, placeholder = 'Add a task', example, addedMessage }: {
+  defaults?: Partial<Task>
+  placeholder?: string
+  /** Replaces the generic hint shown before anything is typed. */
+  example?: string
+  /** Confirmation toast, for screens where the new task may land out of view. */
+  addedMessage?: string
+}) {
   const areas = useStore((s) => s.areas)
   const [v, setV] = useState('')
   const [focus, setFocus] = useState(false)
@@ -538,7 +545,7 @@ export function AddTask({ defaults, placeholder = 'Add a task' }: { defaults?: P
       area_id: p.area_id ?? d.area_id ?? null,
       recurrence: p.recurrence ?? d.recurrence ?? null,
       tags: [...tagSet],
-    }).catch(() => {})
+    }).then(() => { if (addedMessage) toast(addedMessage) }).catch(() => {})
   }
   const a = areas.find((x) => x.id === p.area_id)
   const hasParsed = !!(
@@ -603,7 +610,7 @@ export function AddTask({ defaults, placeholder = 'Add a task' }: { defaults?: P
               {p.priority ? <b>{p.priority === 3 ? 'high' : p.priority === 2 ? 'medium' : 'low'} priority</b> : null}
             </>
           ) : (
-            'Try “MATH 101 ch 4 fri 5pm ~30m @campus !!” or “wf: email advisor”.'
+            example ?? 'Try “MATH 101 ch 4 fri 5pm ~30m @campus !!” or “wf: email advisor”.'
           )}
         </p>
       )}

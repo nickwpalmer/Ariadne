@@ -4,7 +4,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 import vm from 'node:vm'
 import crypto from 'node:crypto'
-import { REPO_ROOT } from './helpers/load-ts.mjs'
+import { REPO_ROOT, loadTs } from './helpers/load-ts.mjs'
 
 const GAS_SOURCE = fs.readFileSync(path.join(REPO_ROOT, 'gas', 'Code.js'), 'utf8')
 
@@ -946,4 +946,33 @@ test('Echo link expires, works once, scopes access and revokes',()=>{
  for(const action of ['bootstrap','rows','insert','update','delete','bedside_checkin','echo_pair','echo_revoke','workspace_context'])assert.equal(post(action,device).ok,false)
  assert.equal(post('echo_revoke',owner).ok,true)
  assert.equal(post('bedside_view',device).ok,false)
+})
+
+test('GAS: class link edits and clears persist without dropping other course meta (#17)', async () => {
+  const { mergeCourseMeta } = await loadTs('src/views/education/courseSchedule.ts')
+  const stored = {
+    sessions: [{ day: 'Mon', start: '12:30', end: '14:10' }],
+    prepChecklist: [{ id: 'p1', text: 'Read syllabus', done: true }],
+    modules: [{ id: 'm1', title: 'Unit 1' }],
+    deliverables: [{ id: 'd1', name: 'Midterm', status: 'done' }],
+    driveUrl: 'https://drive.google.com/drive/folders/synthetic',
+    section: '002', crn: '00000', building: 'Main Hall', campusNote: 'Arrive early',
+    someFutureKey: { kept: true },
+  }
+  const headers = ['id', 'code', 'name', 'term', 'credits', 'instructor', 'meets', 'status', 'grade', 'starts_on', 'ends_on', 'sort', 'meta']
+  const row = headers.map((h) => (h === 'id' ? 'c1' : h === 'meta' ? JSON.stringify(stored) : ''))
+  const { ctx, sheets } = createGasContext({ sheets: { Courses: [headers, row] } })
+  const persisted = () => JSON.parse(sheets.get('Courses')._data[1][headers.indexOf('meta')])
+  const save = (edit) => {
+    const meta = persisted()
+    // The same draft the sheet builds: everything stored, plus what was typed.
+    ctx.updateRow_('courses', 'c1', { meta: mergeCourseMeta(meta, { ...meta, ...edit }) })
+  }
+
+  for (const syllabus of ['https://example.edu/a.pdf', 'https://example.edu/b.pdf', '']) {
+    save({ syllabus_url: syllabus })
+    const { syllabus_url, ...rest } = persisted()
+    assert.equal(syllabus_url, syllabus || undefined)
+    assert.deepEqual(rest, stored)
+  }
 })

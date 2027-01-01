@@ -32,6 +32,10 @@ const cache = new Map<RowTable, Row[]>()
 const loading = new Map<RowTable, Promise<void>>()
 const subs = new Map<RowTable, Set<() => void>>()
 const demoRows = new Map<RowTable, () => Row[]>()
+const failed = new Map<RowTable, 'stale' | 'unavailable'>()
+
+/** Why the last load of a table failed, so screens can tell "no rows" from "no answer". */
+export const rowsFailure = (t: RowTable) => failed.get(t) ?? null
 
 const ORDER: Record<RowTable, [string, boolean]> = {
   records: ['name', true],
@@ -105,6 +109,7 @@ export function peekRows<T>(t: RowTable): T[] | undefined {
 export function clearRows() {
   cache.clear()
   loading.clear()
+  failed.clear()
 }
 
 export function loadRows(t: RowTable, force = false) {
@@ -124,11 +129,17 @@ export function loadRows(t: RowTable, force = false) {
     try {
       const res = await gasCall<{ rows?: Row[] }>('rows', { table: t })
       const normalized = (res.rows ?? []).map(normalizeRow)
+      failed.delete(t)
       set(t, sortRows(t, normalized), true)
     } catch (e) {
+      // A second failure after an empty fallback is still "unavailable", not stale data.
       if (!cache.has(t)) {
+        failed.set(t, 'unavailable')
         toast(`Couldn’t load: ${(e as Error).message}`, 'error')
         set(t, [], false)
+      } else {
+        if (failed.get(t) !== 'unavailable') failed.set(t, 'stale')
+        notify(t)
       }
     }
   })().finally(() => loading.delete(t))

@@ -32,6 +32,14 @@ export async function loadTs(relPath, options = {}) {
     logLevel: 'silent',
     define,
     sourcemap: false,
+    // Modules that reach the app store also reach the PWA virtual module, which only Vite provides.
+    plugins: [{
+      name: 'stub-virtual-pwa',
+      setup(b) {
+        b.onResolve({ filter: /^virtual:pwa-register$/ }, (a) => ({ path: a.path, namespace: 'stub' }))
+        b.onLoad({ filter: /.*/, namespace: 'stub' }, () => ({ contents: 'export const registerSW = () => () => {}' }))
+      },
+    }],
   })
 
   const code = result.outputFiles[0].text
