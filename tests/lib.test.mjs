@@ -9,6 +9,7 @@ const citeMod = await loadTs('src/lib/cite.ts')
 const readinessMod = await loadTs('src/lib/readiness.ts')
 const insightsMod = await loadTs('src/lib/insights.ts')
 const commuteMod = await loadTs('src/lib/commute.ts')
+const calMod = await loadTs('src/lib/cal.ts')
 const demoMod = await loadTs('src/lib/demo.ts')
 
 // ==================== dates.ts ====================
@@ -987,4 +988,15 @@ test('parseQuick: finished courses still match by code or name, but not by nickn
   assert.equal(tag('MATH 101 grade appeal'), 'MATH-101')
   assert.equal(tag('Calculus I grade appeal'), 'MATH-101')
   assert.equal(tag('calc practice'), 'MATH-102')
+})
+
+// ==================== cal.ts ====================
+
+test('cal: Google Calendar opens the app on iPhone and iPad, and the website elsewhere', () => {
+  const mac = 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15'
+  assert.equal(calMod.googleCalendarLink('Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X)', 5).href, 'googlecalendar://')
+  assert.equal(calMod.googleCalendarLink(mac, 5).href, 'googlecalendar://') // iPadOS
+  const web = calMod.googleCalendarLink(mac, 0)
+  assert.equal(web.href, 'https://calendar.google.com/calendar/')
+  assert.equal(web.target, '_blank')
 })

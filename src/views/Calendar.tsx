@@ -1,7 +1,7 @@
 import { useState } from 'preact/hooks'
 import { useStore, toast } from '../lib/store'
 import { today, dayKey, addDays, fromKey, fmtTime, fmtDay, weekStart, lastNDays } from '../lib/dates'
-import { eventsOn, eventDay, calColor } from '../lib/cal'
+import { eventsOn, eventDay, calColor, googleCalendarLink } from '../lib/cal'
 import { usePrefs, savePrefs, calRole, type CalRole, type Prefs } from '../lib/prefs'
 import type { CalEvent, Task } from '../lib/types'
 import { Icon } from '../ui/icons'
@@ -642,9 +642,14 @@ export function Calendar({ mode: m }: { mode?: string }) {
         icon="cal"
         color="var(--sky)"
         action={
-          <button type="button" class="btn primary sm" onClick={() => setEditEv({})}>
-            <Icon name="plus" size={15} stroke={2.4} /> Event
-          </button>
+          <span class="row" style="gap:6px">
+            <a class="btn sm" {...googleCalendarLink()} aria-label="Open Google Calendar" title="Open Google Calendar">
+              <span class="hide-sm">Google</span> <Icon name="external" size={15} />
+            </a>
+            <button type="button" class="btn primary sm" onClick={() => setEditEv({})}>
+              <Icon name="plus" size={15} stroke={2.4} /> Event
+            </button>
+          </span>
         }
       />
       <div class="seg" style="margin-bottom:12px">

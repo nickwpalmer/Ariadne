@@ -32,3 +32,13 @@ export function nextBirthday(p: Person) {
 }
 export const turning = (p: Person, on: string) => p.birthday && p.birthday.length > 5 ? fromKey(on).getFullYear() - Number(p.birthday.slice(0, 4)) : null
 export const daysSince = (k: string | null) => k ? daysBetween(k, today()) : null
+
+/**
+ * Where "Google Calendar" opens. iPhone and iPad go straight to the app through its own scheme, because a web link
+ * from an installed web app can stay in the in-app browser. Everywhere else opens the website.
+ * iPadOS reports itself as a Mac, so touch points tell them apart.
+ */
+export function googleCalendarLink(ua = navigator.userAgent, touchPoints = navigator.maxTouchPoints): { href: string; target?: string; rel?: string } {
+  const ios = /iPhone|iPad|iPod/.test(ua) || (/Macintosh/.test(ua) && touchPoints > 1)
+  return ios ? { href: 'googlecalendar://' } : { href: 'https://calendar.google.com/calendar/', target: '_blank', rel: 'noopener noreferrer' }
+}
