@@ -1,7 +1,8 @@
-import { useState } from 'preact/hooks'
+import { useEffect, useState } from 'preact/hooks'
 import { useStore, toast } from '../lib/store'
 import { ordered } from '../lib/guidance'
 import { today } from '../lib/dates'
+import { assistantStatus, type AiStatus } from '../lib/assistant'
 
 export function AssistantGuide() {
   const tasks = useStore((s) => s.tasks),
@@ -61,5 +62,39 @@ export function AssistantGuide() {
         </>
       )}
     </details>
+  )
+}
+
+const usd = (n: number) => `$${n.toFixed(2)}`
+
+/** Whether Ask and Sort with AI are ready in the live app, what they have cost, and what they send. */
+export function AssistantCard() {
+  const demo = useStore((s) => s.demo)
+  const [status, setStatus] = useState<AiStatus | null>(null)
+  const [failed, setFailed] = useState(false)
+  useEffect(() => {
+    if (!demo) assistantStatus().then(setStatus, () => setFailed(true))
+  }, [demo])
+  return (
+    <section class="card">
+      <div class="card-h">
+        <h2>Assistant</h2>
+      </div>
+      <p role="status">
+        {demo
+          ? 'Off in the demo.'
+          : status
+            ? status.configured
+              ? `Ready. ${usd(status.month_usd)} of ${usd(status.monthly_cap_usd)} used this month, over ${status.calls} ${status.calls === 1 ? 'request' : 'requests'}.`
+              : 'Not set up yet. Add AI_API_KEY to the Apps Script project’s Script Properties.'
+            : failed
+              ? 'Couldn’t check the assistant just now.'
+              : 'Checking…'}
+      </p>
+      <p class="faint small">
+        Ask and Sort with AI send what they need to Google, with names, contact details and ID numbers swapped out. Your
+        records, documents and files are never sent, and nothing is saved until you approve it.
+      </p>
+    </section>
   )
 }

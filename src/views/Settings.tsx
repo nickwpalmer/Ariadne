@@ -1,4 +1,4 @@
-import {AssistantGuide} from './AssistantGuide'
+import {AssistantGuide, AssistantCard} from './AssistantGuide'
 import { useEffect, useState } from 'preact/hooks'
 import type { ComponentChildren } from 'preact'
 import { PRIVATE,STAGE,clearGasConfig, DEFAULT_GAS_URL, gasCall, gasCallWith, getGasToken, getGasUrl, saveGasConfig, validateGasUrl } from '../lib/gas'
@@ -508,6 +508,7 @@ function Conn({ name, icon, sub, state, children }: { name: string; icon: string
 function clearLocalDrafts() {
   try {
     localStorage.removeItem('journal-draft')
+    localStorage.removeItem('ariadne-sorted-note')
     const rm: string[] = []
     for (let i = 0; i < localStorage.length; i++) {
       const k = localStorage.key(i)
@@ -862,7 +863,7 @@ export function Settings() {
        <p>{STAGE?'Sample records only. Calendar and Drive are simulated.':'Google Calendar and Drive are connected through the server.'}</p>
        <AssistantGuide/>
        <a class="btn ghost" href="#/plan">Capture rules</a>
-       </section> : <Connections />}
+       </section> : <><Connections /><AssistantCard /></>}
       {PRIVATE && !STAGE && <EchoShowPairing demo={false}/>}
 
       <button type="button" class="card prompt" style="--accent:var(--gold);width:100%;text-align:left" onClick={() => setState({ changelogOpen: true })}>

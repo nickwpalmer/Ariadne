@@ -76,7 +76,7 @@ python3 tests/e2e/mobile_e2e.py --dist dist --browser webkit   # real WebKit mob
 - `src/thread/` — Framework-free Calligraphic Gold Thread Canvas 2D engine (`engine.ts`) and poses.
 - `src/views/` — App rooms (`Home`, `MenuView`, `Tasks`, `Habits`, `Calendar`, `Education`, `Health`, `Journal`, `Notes`, `Records`, `Atlas`, `Settings`, etc.).
 - `public/bedside.html` — Standalone Echo Show 5 (960×480) touch display with one-time pairing, unnamed commitments, optional local weather and night dimming. Deploy the matching Apps Script before pairing. See [private rollout and credential rotation](server/ROLLOUT.md).
-- `gas/` — Google Apps Script backend (`Code.js`, `appsscript.json`) managed via `@google/clasp -P gas`.
+- `gas/` — Google Apps Script backend (`Code.js`, `AI.js` for Ask and Capture sorting, `appsscript.json`) managed via `@google/clasp -P gas`.
 - `tests/` — Zero-dependency Node 22 `node:test` suite (`lib.test.mjs`, `gas.test.mjs`, `guardrails.test.mjs`, etc.) using existing `esbuild`.
 - `tests/e2e/` — Python Playwright WebKit/Chromium mobile E2E suite (`mobile_e2e.py`) testing real touch viewports (`320–430px`, landscape, keyboard-open) and `bedside.html`.
 - `.agents/` — Tracked Antigravity workspace customizations (`skills/mobile-qa`, `skills/ariadne-release`, `hooks.json`, `hooks/ariadne_hooks.py`).

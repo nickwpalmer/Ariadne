@@ -13,7 +13,7 @@ const KEY_URL = 'life.gas_url'
 
 const TIMEOUT_DEFAULT_MS = 25_000
 const TIMEOUT_HEAVY_MS = 60_000
-const HEAVY_ACTIONS = new Set(['drive_upload', 'drive_rebuild_index', 'sync_ring', 'backup_snapshot'])
+const HEAVY_ACTIONS = new Set(['drive_upload', 'drive_rebuild_index', 'sync_ring', 'backup_snapshot', 'ask', 'ai_capture'])
 const LOADING_ACTIONS = new Set([
   'insert',
   'update',

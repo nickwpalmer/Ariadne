@@ -9,6 +9,8 @@ import { fmtDay, fmtClock } from '../lib/dates'
 import { Sheet, haptic } from '../ui/kit'
 import { Icon } from '../ui/icons'
 import { beginThreadLoading, endThreadLoading } from '../thread/store'
+import { canSort, readSortDraft, sortNote, writeSortDraft, type SortDraft } from '../lib/assistant'
+import { SortNote } from './SortNote'
 
 type Mode = 'task' | 'journal' | 'note'
 
@@ -33,21 +35,34 @@ export function Capture() {
   const [idea, setIdea] = useState(false)
   const ref = useRef<HTMLTextAreaElement>(null)
   const [context, setContext] = useState<string>()
+  const [draft, setDraft] = useState<SortDraft | null>(null)
+  const [sorting, setSorting] = useState(false)
+  const [problem, setProblem] = useState('')
+  const request = useRef(0)
   const readCourses = () => peekRows<CourseHint>('courses') ?? []
   useEffect(() => {
     if (open) {
       setContext(classInView(readCourses()))
       // Warm the course list so names and nicknames can file from any screen.
       void Promise.resolve(loadRows('courses')).then(() => setContext((c) => c ?? classInView(readCourses())))
-      setText(getState().seed||'')
+      // Suggestions left from last time come back, unless Capture was opened with new text.
+      const seed = getState().seed || ''
+      const left = seed ? null : readSortDraft()
+      setDraft(left)
+      setText(left?.text ?? seed)
       setState({seed:undefined})
+      setProblem('')
       setIdea(false)
       const m = typeof open === 'string' && open !== 'mood' ? open : 'task'
       setMode(m)
       if (matchMedia('(pointer: fine)').matches) setTimeout(() => ref.current?.focus(), 60)
     }
   }, [open])
-  const close = () => setState({ capture: false })
+  const close = () => {
+    request.current++ // a reply that arrives after closing is ignored
+    setSorting(false)
+    setState({ capture: false })
+  }
   const courses = readCourses()
   // A course named in the text wins; otherwise the class on screen, until removed.
   const fromPage = (course_tag: string | null) => (!course_tag && context ? context.trim().replace(/\s+/g, '-') : null)
@@ -59,7 +74,7 @@ export function Capture() {
 
   async function save(again = false) {
     const t = text.trim()
-    if (!t) return
+    if (!t || sorting) return
     haptic()
     beginThreadLoading()
     let ok = false
@@ -130,7 +145,53 @@ export function Capture() {
     }
   }
 
+  async function sort() {
+    const t = text.trim()
+    if (!t || sorting) return
+    const id = ++request.current
+    haptic()
+    setProblem('')
+    setSorting(true)
+    beginThreadLoading()
+    let ok = false
+    try {
+      const res = await sortNote(t)
+      if (id !== request.current) return
+      if (res.items?.length) {
+        const next = { text: t, items: res.items, notice: res.notice ?? null }
+        writeSortDraft(next)
+        setDraft(next)
+        ok = true
+      } else setProblem(res.message ?? 'The assistant didn’t answer. Your note is still here.')
+    } catch {
+      if (id === request.current) setProblem('The assistant didn’t answer. Your note is still here.')
+    } finally {
+      endThreadLoading(ok, 'gather')
+      if (id === request.current) setSorting(false)
+    }
+  }
+
   const area = areas.find((a) => a.id === p.area_id)
+  if (draft) {
+    return (
+      <Sheet open={!!open} onClose={close} title="Capture" threadFlourish>
+        <SortNote
+          draft={draft}
+          onChange={setDraft}
+          onBack={() => {
+            writeSortDraft(null)
+            setDraft(null)
+          }}
+          onDone={(n) => {
+            setDraft(null)
+            setText('')
+            close()
+            toast(n ? `${n} added` : 'Nothing added')
+          }}
+        />
+      </Sheet>
+    )
+  }
   return (
     <Sheet open={!!open} onClose={close} title="Capture" threadFlourish>
       <div class="chips" style="margin:4px 0 12px">
@@ -168,6 +229,7 @@ export function Capture() {
         style="min-height:0"
         placeholder={mode === 'task' ? 'What’s on your mind?' : mode === 'journal' ? 'Write freely…' : 'Title on the first line, details below'}
         value={text}
+        readOnly={sorting}
         onInput={(e) => setText((e.target as HTMLTextAreaElement).value)}
         onKeyDown={(e) => {
           if (e.key === 'Enter' && (mode === 'task' ? !e.shiftKey : e.metaKey || e.ctrlKey)) {
@@ -241,13 +303,22 @@ export function Capture() {
         )}
       </p>
       <div class="row" style="margin-top:12px">
-        <button type="button" class="btn primary grow" disabled={!text.trim()} onClick={() => save()}>
+        <button type="button" class="btn primary grow" disabled={!text.trim() || sorting} onClick={() => save()}>
           Save
         </button>
-        <button type="button" class="btn" disabled={!text.trim()} onClick={() => save(true)} title="Save and add another">
+        <button type="button" class="btn" disabled={!text.trim() || sorting} onClick={() => save(true)} title="Save and add another">
           + Another
         </button>
       </div>
+      {canSort() && (
+        <>
+          <button type="button" class="btn ghost block" style="margin-top:8px" disabled={!text.trim() || sorting} onClick={sort}>
+            <Icon name="sparkle" size={16} />
+            {sorting ? 'Sorting…' : 'Sort with AI'}
+          </button>
+          <p class="hint" role="status">{problem || 'For a messy note. You approve each item before it’s saved.'}</p>
+        </>
+      )}
     </Sheet>
   )
 }
