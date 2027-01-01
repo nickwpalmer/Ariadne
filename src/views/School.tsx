@@ -7,6 +7,7 @@ import type { Task } from '../lib/types'
 import { haptic, Card, Sheet, Switch } from '../ui/kit'
 import { Icon } from '../ui/icons'
 import { TaskSheet, openTask } from './Tasks'
+import { LONG_OVERDUE_DAYS } from './education/work'
 
 /** School: key dates (key_dates), Canvas items and class meetings from the calendar, plus overdue & upcoming school tasks. */
 export type KeyDate = {
@@ -220,6 +221,7 @@ export function SchoolPanel() {
   const courses = useRows<CourseRef>('courses') ?? []
   const [kd] = useKeyDates()
   const [showAll, setShowAll] = useState(false)
+  const [showOld, setShowOld] = useState(false)
   const [editTask, setEditTask] = useState<Task | null>(null)
   const [editDate, setEditDate] = useState<Partial<KeyDate> | null>(null)
   const t = today()
@@ -287,7 +289,9 @@ export function SchoolPanel() {
     if (!!a.overdue !== !!b.overdue) return a.overdue ? -1 : 1
     return a.day.localeCompare(b.day) || (a.kind === 'exam' ? -1 : 1)
   })
-  const open = due.filter((d) => !d.done)
+  const isOld = (d: Due) => !!d.overdue && daysUntil(d.day) < -LONG_OVERDUE_DAYS
+  const old = due.filter(isOld)
+  const open = due.filter((d) => !d.done && !isOld(d))
   const soon = open.filter((d) => daysUntil(d.day) <= 14)
   const lateCount = open.filter((d) => d.overdue).length
   const exam = open.find((d) => d.kind === 'exam' && d.day >= t)
@@ -328,7 +332,10 @@ export function SchoolPanel() {
     if (v) toast(`Done: ${d.title}`)
   }
 
-  const shown = showAll ? due : due.filter((d) => d.overdue || daysUntil(d.day) <= 14 || d.kind === 'exam' || !!d.canvasDay).slice(0, 14)
+  const recent = due.filter((d) => !isOld(d))
+  const listed = showAll ? recent : recent.filter((d) => d.overdue || daysUntil(d.day) <= 14 || d.kind === 'exam' || !!d.canvasDay).slice(0, 14)
+  // Old items sit behind one row, at the end of the list.
+  const shown = showOld ? [...listed, ...old] : listed
 
   return (
     <>
@@ -365,7 +372,7 @@ export function SchoolPanel() {
             <button type="button" class="btn ghost sm" onClick={() => setEditDate({ kind: 'exam', day: t })}>
               <Icon name="plus" size={14} /> Date
             </button>
-            {(due.length > shown.length || showAll) && (
+            {(recent.length > listed.length || showAll) && (
               <button type="button" class="link" onClick={() => setShowAll(!showAll)}>
                 {showAll ? 'Less' : 'All'}
               </button>
@@ -444,6 +451,11 @@ export function SchoolPanel() {
           <p class="empty" style="padding:8px">
             Nothing due in the next two weeks.
           </p>
+        )}
+        {old.length > 0 && (
+          <button type="button" class="link" aria-expanded={showOld} style="min-height:44px" onClick={() => setShowOld(!showOld)}>
+            {old.length} overdue more than a month
+          </button>
         )}
         {shown.some((d) => d.from === 'canvas') && (
           <p class="faint tiny" style="margin-top:8px">
