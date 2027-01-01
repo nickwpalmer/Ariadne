@@ -6,7 +6,8 @@ import vm from 'node:vm'
 import crypto from 'node:crypto'
 import { REPO_ROOT, loadTs } from './helpers/load-ts.mjs'
 
-const GAS_SOURCE = fs.readFileSync(path.join(REPO_ROOT, 'gas', 'Code.js'), 'utf8')
+// Apps Script runs every file in gas/ in one scope.
+const GAS_SOURCE = ['Code.js', 'AI.js'].map((f) => fs.readFileSync(path.join(REPO_ROOT, 'gas', f), 'utf8')).join('\n')
 
 /**
  * Formats a Date in the requested IANA timezone for the subset of SimpleDateFormat
@@ -975,4 +976,148 @@ test('GAS: class link edits and clears persist without dropping other course met
     assert.equal(syllabus_url, syllabus || undefined)
     assert.deepEqual(rest, stored)
   }
+})
+
+// ---------- AI.js: Ask and Capture. Every record is synthetic and every provider reply is mocked. ----------
+
+const AI_SHEETS = () => ({
+  Config: [['id', 'display_name', 'timezone', 'settings'], ['default', 'Robin Example', 'America/Detroit', '{}']],
+  Areas: [['id', 'key', 'name', 'archived'], ['a-edu', 'education', 'Education', ''], ['a-home', 'home', 'Home', '']],
+  People: [['id', 'name', 'relation'], ['p1', 'Dana Sample', 'friend'], ['p2', 'May Tester', 'friend']],
+  Assets: [['id', 'name', 'kind', 'tag'], ['as1', '2018 Sample Hybrid', 'vehicle', 'car'], ['as2', 'Sample Lake Flats', 'home', 'apartment']],
+  Courses: [['id', 'code', 'name', 'status'], ['c1', 'PHYS 101', 'Physics', 'current']],
+  Tasks: [
+    ['id', 'title', 'status', 'due_date', 'notes', 'updated_at'],
+    ['t1', 'PHYS 101 ch 3 homework', 'open', '2099-01-04', 'private task note', '2027-01-01T00:00:00Z'],
+    ['t2', 'Old thing', 'done', '2020-01-01', '', ''],
+  ],
+  Records: [['id', 'name', 'category', 'issuer', 'details', 'expires_on'], ['r1', 'Car insurance', 'insurance', 'Sample Mutual', 'Policy QX-99887766', '2099-06-01']],
+  Journal: [['id', 'title', 'body', 'occurred_at'], ['j1', '', 'Dinner with Dana about the robotics club', '2027-01-01T12:00:00Z']],
+})
+
+function aiContext(reply, opts = {}) {
+  const sent = []
+  const gas = createGasContext({ sheets: AI_SHEETS(), props: { AI_API_KEY: 'synthetic-ai-key', ...(opts.props ?? {}) } })
+  gas.ctx.UrlFetchApp = {
+    fetch: (url, o) => {
+      sent.push({ url, headers: o.headers, body: JSON.parse(o.payload), raw: o.payload })
+      if (opts.throws) throw new Error('timeout')
+      const text = typeof reply === 'function' ? reply(JSON.parse(o.payload)) : reply
+      return {
+        getResponseCode: () => opts.code ?? 200,
+        getContentText: () => JSON.stringify({
+          candidates: [{ content: { parts: [{ text: 'hidden thinking', thought: true }, { text: typeof text === 'string' ? text : JSON.stringify(text) }] } }],
+          usageMetadata: { promptTokenCount: 2000, candidatesTokenCount: 100, thoughtsTokenCount: 100 },
+        }),
+      }
+    },
+  }
+  const post = (body) => JSON.parse(gas.ctx.doPost({ postData: { contents: JSON.stringify({ token: 'secret-test-token-123456', ...body }) } }).getContent())
+  return { ...gas, sent, post }
+}
+const item = (over) => ({ type: 'task', quote: 'x', title: 'x', details: null, ref: null, area: 'none', course: null, date: null, time: null, end_time: null, minutes: null, priority: 0, done: false, miles: null, cost: null, place: null, ...over })
+
+test('AI: Ask sends masked records, links its citations and drops invented ones', () => {
+  const { post, sent } = aiContext((req) => {
+    const text = req.contents[0].parts[0].text
+    const n = text.match(/\[(\d+)\] \{"kind":"journal"/)[1]
+    return `You saw Person1 [${n}] about the club [99].`
+  })
+  const res = post({ action: 'ask', question: 'What did I write about the robotics club with Dana Sample?' })
+  assert.equal(res.text, 'You saw Dana Sample [1] about the club.')
+  assert.deepEqual(res.sources.map((s) => [s.n, s.href]), [[1, '#/journal']])
+  assert.equal(sent.length, 1)
+  assert.equal(sent[0].body.store, false)
+  assert.ok(!sent[0].url.includes('synthetic-ai-key') && !sent[0].raw.includes('synthetic-ai-key'))
+  assert.doesNotMatch(sent[0].raw, /Dana|private task note|QX-99887766|Sample Mutual|Car insurance|Old thing/)
+})
+
+test('AI: questions about documents are answered from Records without a call', () => {
+  const { post, sent } = aiContext('unused')
+  const res = post({ action: 'ask', question: 'When does my car insurance expire?' })
+  assert.match(res.text, /Car insurance expires 2099-06-01/)
+  assert.match(res.notice, /aren’t sent/)
+  assert.equal(sent.length, 0)
+})
+
+test('AI: secrets, a missing key and a missing token never reach the provider', () => {
+  const { post, sent } = aiContext('unused')
+  for (const action of ['ask', 'ai_capture']) {
+    const res = post({ action, question: 'my ssn is 123-45-6789', text: 'card 4111 1111 1111 1111' })
+    assert.equal(res.reason, 'secret')
+    assert.equal(post({ action, question: 'hi', text: 'hi', token: 'wrong' }).ok, false)
+  }
+  assert.equal(sent.length, 0)
+  const off = aiContext('unused', { props: { AI_API_KEY: '' } })
+  assert.equal(off.post({ action: 'ask', question: 'What next?' }).reason, 'setup')
+  assert.equal(off.post({ action: 'ai_status' }).configured, false)
+  assert.equal(off.sent.length, 0)
+})
+
+test('AI: the mask hides identifying details, keeps dates and course codes, and round-trips', () => {
+  const { ctx } = createGasContext()
+  const m = ctx.aiMasker_(['Dana Sample', 'May Tester'], 'Robin Example', ['Sample Lake Flats'])
+  const text = 'Dana and dana sample: robin@example.test, (555) 010-4477, 12 North Elm Street, policy AB-12345, plate ABC123, Sample Lake Flats, https://example.test/x'
+  const out = m.mask(text)
+  assert.doesNotMatch(out, /Dana|dana|robin|010|Elm|12345|ABC123|Lake|https/)
+  assert.equal(m.idNumbers(), 2)
+  assert.equal(m.unmask(out).toLowerCase(), text.toLowerCase().replace('dana and', 'dana sample and'))
+  const plain = 'PHYS 101 and MATH2010 due May 5, 2027-01-05 10:30, $62 at 114,000 miles, renew license by 2027-03-01, problems 3-12'
+  assert.equal(m.mask(plain), plain)
+})
+
+test('AI: Capture returns rows in the real columns and never writes', () => {
+  const note = 'move phys 101 ch 3 hw to thursday, spent $62 oil change on the car at 114k miles, check renewal in march, slept terrible, dentist jan 12 at 3pm'
+  const { post, sent, sheets, run } = aiContext({ items: [
+    item({ type: 'change', title: 'hw', ref: 1, date: '2027-01-07' }),
+    item({ type: 'log', title: 'Oil change', ref: 1, miles: 114000, cost: 62 }),
+    item({ title: 'Check renewal', date: '2027-03-01', course: 'phys101', minutes: 45, priority: 9 }),
+    item({ type: 'journal', quote: 'slept terrible', title: 'Slept badly' }),
+    item({ type: 'event', title: 'Dentist', date: '2027-01-12', time: '15:00' }),
+    item({ type: 'log', title: 'Rotate tires', ref: 9, cost: 80 }),
+    item({ type: 'change', title: 'Unknown task', ref: 42, date: '2027-02-31' }),
+  ] })
+  const before = JSON.stringify([...sheets].map(([k, s]) => [k, s._data]))
+  const { items } = post({ action: 'ai_capture', text: note })
+  assert.deepEqual(items.map((i) => i.type), ['change', 'log', 'task', 'journal', 'event', 'note', 'task'])
+  assert.deepEqual(items[0].data, { id: 't1', title: 'PHYS 101 ch 3 homework', was: '2099-01-04', done: false, patch: { due_date: '2027-01-07' } })
+  assert.equal(items[1].data.miles, 114000)
+  assert.equal(items[1].data.cost, 62)
+  const logCols = JSON.parse(run('JSON.stringify(DEFAULT_SHEET_HEADERS.Asset_Logs)'))
+  for (const k of Object.keys(items[1].data).filter((k) => k !== 'asset')) assert.ok(logCols.includes(k), k)
+  // The 45 minutes were never in the note, the priority was out of range and the course is a known one.
+  assert.deepEqual([items[2].data.estimate_min, items[2].data.priority, items[2].data.tags, items[2].data.area_id], [null, 0, ['PHYS-101'], 'a-edu'])
+  assert.equal(items[3].data.body, 'slept terrible')
+  assert.ok(items[5].warning && items[6].warning)
+  assert.equal(items[6].data.due_date, null, 'an impossible date is dropped')
+  assert.equal(JSON.stringify([...sheets].map(([k, s]) => [k, s._data])), before)
+  assert.doesNotMatch(sent[0].raw, /Sample Lake Flats|private task note/)
+})
+
+test('AI: Capture hides an ID number, puts it back and says so', () => {
+  const { post, sent } = aiContext({ items: [item({ title: 'Call about policy Number1', quote: 'call about policy QX-998877' })] })
+  const res = post({ action: 'ai_capture', text: 'call about policy QX-998877' })
+  assert.doesNotMatch(sent[0].raw, /QX-998877/)
+  assert.equal(res.items[0].data.title, 'Call about policy QX-998877')
+  assert.match(res.notice, /hidden from the assistant/)
+})
+
+test('AI: spending is counted at the real cost and both limits stop calls before they are made', () => {
+  const a = aiContext('Fine.')
+  a.post({ action: 'ask', question: 'What next?' })
+  const s = a.post({ action: 'ai_status' })
+  assert.ok(Math.abs(s.month_usd - (2000 * 0.3 + 200 * 2.5) / 1e6) < 1e-9, String(s.month_usd))
+  assert.equal(s.calls, 1)
+  for (const [props, reason] of [[{ AI_DAILY_CAP_USD: '0.0001' }, 'day'], [{ AI_MONTHLY_CAP_USD: '0' }, 'month']]) {
+    const b = aiContext('unused', { props })
+    assert.equal(b.post({ action: 'ask', question: 'What next?' }).reason, reason)
+    assert.equal(b.sent.length, 0)
+  }
+  // A refused call costs nothing; one that timed out may have been billed, so it stays counted.
+  const refused = aiContext('x', { code: 429 })
+  assert.equal(refused.post({ action: 'ask', question: 'What next?' }).reason, 'busy')
+  assert.ok(refused.post({ action: 'ai_status' }).month_usd < 1e-9)
+  const lost = aiContext('x', { throws: true })
+  assert.equal(lost.post({ action: 'ask', question: 'What next?' }).reason, 'unavailable')
+  assert.ok(lost.post({ action: 'ai_status' }).month_usd > 0)
 })

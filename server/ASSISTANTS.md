@@ -1,5 +1,29 @@
 # Using Ariadne with assistants
 
+## The live app (Apps Script)
+
+Ask and **Sort with AI** in Capture run through `gas/AI.js`. Everything else below describes the private server build.
+
+1. Create a Gemini API key in Google AI Studio on a paid project.
+2. In the Apps Script project open **Project Settings → Script Properties** and add `AI_API_KEY`. Never put the key in the Sheet, the app or this repository.
+3. Settings → Assistant in Ariadne shows whether it is set up and what it has cost this month.
+
+| Script Property | Default | Meaning |
+| --- | --- | --- |
+| `AI_API_KEY` | none | Remove it to turn the assistant off |
+| `AI_MODEL` | `gemini-3.5-flash-lite` | Any Gemini model that supports `generateContent` |
+| `AI_DAILY_CAP_USD` | `0.50` | The day's limit, checked before each call |
+| `AI_MONTHLY_CAP_USD` | `8.00` | The month's limit, checked before each call |
+| `AI_PRICE_IN`, `AI_PRICE_OUT` | high guess | USD per million tokens, needed only for a model missing from `AI_PRICES` |
+
+The limits are Ariadne's own count, so keep auto-reload off in AI Studio as the hard stop.
+
+**What is sent.** Ask sends the question with matching tasks, events, key dates, goals, courses, books, people, notes, journal entries, check-ins and Ring readings. Capture sends the note with open task titles, course names and the names of cars. Names from People, emails, links, street addresses, phone numbers and ID numbers are swapped for stand-ins and put back in the reply. This is pattern matching, so an unusual private detail in free text can still be sent.
+
+**What is not sent.** Nothing from Records, no files, task notes or event locations. Questions about documents are answered from Records inside Ariadne, and the answer says so. Text holding a card number, Social Security number or key is refused. Requests ask Google not to store them (`store: false`).
+
+Neither feature writes anything. Capture shows suggestions, and only the ones you add are saved.
+
 ## Inside Ariadne
 
 Select **Ask** on Home. Try “What’s due tomorrow?”, “What can I do in 15 minutes?” or “What are my goals?” These run in your browser. Try “Help me prepare for the maker club” for a question that can use a model. If no model or relevant records are available, use the local suggestions or Search. Ask has no write tools.
@@ -12,7 +36,7 @@ On a managed Node host, use the **server's secret manager**. Never put keys in C
 
 | Provider | ASK_PROVIDER | Secret | ASK_MODEL |
 | --- | --- | --- | --- |
-| Gemini | gemini | GEMINI_API_KEY from Google AI Studio | Defaults to gemini-2.5-flash. Override with an available generateContent model |
+| Gemini | gemini | GEMINI_API_KEY from Google AI Studio | Defaults to gemini-3.5-flash-lite. Override with an available generateContent model |
 | Claude | anthropic | ANTHROPIC_API_KEY from Anthropic Console | Set a current Messages model ID |
 | OpenAI | openai | OPENAI_API_KEY from the OpenAI platform | Set a current Responses model ID |
 

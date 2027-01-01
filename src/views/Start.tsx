@@ -1,4 +1,4 @@
-import { PRIVATE, gasCall } from '../lib/gas'
+import { askAssistant, canAsk, type AskReply } from '../lib/assistant'
 import { useState, useRef } from 'preact/hooks'
 import { useStore, setState } from '../lib/store'
 import { answer } from '../lib/guidance'
@@ -33,31 +33,55 @@ function StudyAnswer({ question }: { question: string }) {
   )
 }
 
+/** The assistant's answer, with a link to each record it cited. */
+function AssistantReply({ reply }: { reply: AskReply }) {
+  const sources = reply.sources ?? []
+  return (
+    <>
+      {(reply.text ?? '').split(/\n+/).filter(Boolean).map((line) => <p>{line}</p>)}
+      {reply.notice && <p class="small muted">{reply.notice}</p>}
+      {sources.length > 0 && (
+        <nav class="ask-sources" aria-label="From your records">
+          {sources.map((s, i) =>
+            typeof s === 'string' ? (
+              <span class="small">[{i + 1}] {s}</span>
+            ) : (
+              <a class="small" href={s.href}>{s.n ? `[${s.n}] ` : ''}{s.label}</a>
+            ),
+          )}
+        </nav>
+      )}
+      {reply.provider && <small>{reply.provider === 'Ariadne' ? 'Answered inside Ariadne' : `Answered by ${reply.provider}`}</small>}
+    </>
+  )
+}
+
 export function Start() {
   const [text, setText] = useState('')
   const [mode, setMode] = useState('Capture')
   const [asked, setAsked] = useState('')
-  const [reply, setReply] = useState<{ text: string; provider: string; sources: string[] } | null>(null)
+  const [reply, setReply] = useState<AskReply | null>(null)
   const [pending, wait] = useState(false)
-  const [failed, fail] = useState(false)
+  const [failed, fail] = useState('')
   const generation = useRef(0)
-  async function ask(q: string) {
+  async function ask(q: string, beyondLocal = false) {
     const id = ++generation.current
     setAsked(q.trim() || ' ')
     setReply(null)
-    fail(false)
+    fail('')
     wait(false)
     // A study question gets the local answer at once and the assistant's as well, when it arrives.
-    if (!PRIVATE || !q.trim() || (!isStudyQuestion(q) && answer(q, tasks, goals, events))) return
+    // Other questions Ariadne can answer itself stay free unless the assistant is asked for.
+    if (!canAsk() || !q.trim() || (!beyondLocal && !isStudyQuestion(q) && answer(q, tasks, goals, events))) return
     wait(true)
     try {
-      const res = await gasCall<{ text: string; provider: string; sources: string[] }>('ask', { question: q })
+      const res = await askAssistant(q.trim())
       if (id === generation.current) {
         if (res.text) setReply(res)
-        else fail(true)
+        else fail(res.message || 'The assistant didn’t answer.')
       }
     } catch {
-      if (id === generation.current) fail(true)
+      if (id === generation.current) fail('The assistant didn’t answer.')
     } finally {
       if (id === generation.current) wait(false)
     }
@@ -122,25 +146,13 @@ export function Start() {
             <>
               <StudyAnswer question={asked} />
               {pending && <p class="small">Asking the assistant…</p>}
-              {reply && (
-                <>
-                  <p>{reply.text}</p>
-                  <small>
-                    {reply.provider} · {reply.sources.map((s, i) => '[' + (i + 1) + '] ' + s).join(' · ')}
-                  </small>
-                </>
-              )}
-              {failed && <p class="small">The assistant didn’t answer. This is from your own records.</p>}
+              {reply && <AssistantReply reply={reply} />}
+              {failed && <p class="small">{failed} This is from your own records.</p>}
             </>
           ) : pending ? (
             <p>Looking through your records…</p>
           ) : reply ? (
-            <>
-              <p>{reply.text}</p>
-              <small>
-                {reply.provider} · {reply.sources.map((s, i) => '[' + (i + 1) + '] ' + s).join(' · ')}
-              </small>
-            </>
+            <AssistantReply reply={reply} />
           ) : result ? (
             <>
               <span class="eyebrow">{result.label}</span>
@@ -157,13 +169,15 @@ export function Start() {
                     : 'Open ' + result.href.slice(2)}{' '}
                 →
               </a>
+              {failed && <p class="small">{failed}</p>}
+              {canAsk() && !result.href.endsWith('?quiet=1') && (
+                <button class="btn ghost" onClick={() => ask(asked, true)}>Ask the assistant</button>
+              )}
             </>
           ) : (
             <>
               <p>
-                {failed
-                  ? 'No assistant answer available. Try a local question or search.'
-                  : 'Try a question about your plans.'}
+                {failed ? `${failed} You can still try one of these, or search.` : 'Try a question about your plans.'}
               </p>
               {[
                 'Where did I leave off?',

@@ -4708,3 +4708,21 @@ body.kb-open .start-dock{margin-bottom:0}
 @media(prefers-reduced-motion:reduce){
  .side,.app{transition:none}
 }
+
+/* ---------- Ask sources and Capture suggestions ---------- */
+.ask-sources { display: flex; flex-wrap: wrap; gap: 4px 16px; }
+.ask-sources a { display: inline-flex; align-items: center; min-height: 44px; overflow-wrap: anywhere; }
+.sort-note { display: grid; gap: 10px; }
+.sort-note > p { margin: 0; }
+.sort-notice { color: var(--gold-text); }
+.sort-card { display: grid; gap: 4px; padding: 12px 14px; border: 1px solid var(--line); border-radius: 16px; background: var(--surface); min-width: 0; }
+.sort-card > * { min-width: 0; overflow-wrap: anywhere; }
+.sort-kind { display: flex; align-items: center; gap: 6px; font-size: 12.5px; color: var(--muted); }
+.sort-kind svg { color: var(--c); }
+.sort-title { font-size: 16px; }
+.sort-card .field { margin-bottom: 8px; }
+.sort-card .input { font-size: 16px; }
+.sort-fields { display: grid; grid-template-columns: repeat(auto-fit, minmax(118px, 1fr)); gap: 0 10px; }
+.sort-fields .field:first-child { grid-column: 1 / -1; } /* a date needs the full width on a phone */
+.sort-actions { gap: 6px; margin-top: 6px; }
+.sort-actions .btn { min-height: 44px; }

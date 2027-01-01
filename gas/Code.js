@@ -213,6 +213,10 @@ function doPost(e) {
     if (action === 'drive_search') return jsonOut_(searchAriadneDrive_(body.query));
     if (action === 'drive_read_index') return jsonOut_(readSystemIndex_());
     if (action === 'journal_doc_info') return jsonOut_(getJournalDocInfo_());
+    // AI actions never write rows, and take the lock only to count spending (gas/AI.js)
+    if (action === 'ai_status') return jsonOut_(aiStatus_());
+    if (action === 'ask') return jsonOut_(aiAsk_(body));
+    if (action === 'ai_capture') return jsonOut_(aiCapture_(body));
 
     // Mutating actions (serialized with ScriptLock to prevent races & duplicate rows)
     if (action === 'insert') {

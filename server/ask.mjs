@@ -86,10 +86,10 @@ export async function ask(question, db, env = process.env, send = fetch) {
   if (provider === 'gemini') {
     url =
       'https://generativelanguage.googleapis.com/v1beta/models/' +
-      encodeURIComponent(model || 'gemini-2.5-flash') +
+      encodeURIComponent(model || 'gemini-3.5-flash-lite') +
       ':generateContent'
     headers['x-goog-api-key'] = key
-    body = { systemInstruction: { parts: [{ text: system }] }, contents: [{ parts: [{ text: prompt }] }] }
+    body = { store: false, systemInstruction: { parts: [{ text: system }] }, contents: [{ parts: [{ text: prompt }] }] }
     read = (r) => r.candidates?.[0]?.content?.parts?.map((p) => p.text).join('')
   } else if (provider === 'anthropic') {
     url = 'https://api.anthropic.com/v1/messages'
