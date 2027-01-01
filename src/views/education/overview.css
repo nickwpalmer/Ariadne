@@ -1,0 +1,146 @@
+.folio {
+  container: folio / inline-size;
+  padding-top: 20px;
+  overflow-wrap: anywhere;
+}
+.folio-heading, .folio-entry, .folio-course, .folio-progress {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+.folio-heading { min-height: 44px; }
+.folio-heading select {
+  color: var(--gold-text);
+  background: transparent;
+  font: 600 16px var(--font-display);
+  border: none;
+  padding: 0 4px;
+  max-width: 64%;
+  min-height: 44px;
+  cursor: pointer;
+}
+.folio-heading option { background: var(--surface); }
+.folio-link, .folio-tools > summary, .folio-progress a {
+  min-height: 44px;
+  color: var(--gold-text);
+  font-size: 14px;
+  font-weight: 600;
+  cursor: pointer;
+}
+.folio-link, .folio-progress a {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+.folio-tools > summary { padding: 14px 0; }
+.folio-lead {
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+  border-block: 1px solid var(--line-2);
+  padding: clamp(20px, 4cqi, 36px) 0;
+  background: radial-gradient(ellipse at 83% 110%, var(--gold-soft), transparent 62%);
+}
+.folio-dome {
+  position: absolute;
+  z-index: -1;
+  bottom: -2px;
+  right: 0;
+  width: min(46%, 305px);
+  color: var(--gold-text);
+  opacity: .55;
+  mask-image: linear-gradient(90deg, transparent, black 35%);
+}
+.folio-lead > :is(a,div) { display: block; padding-right: 32%; color: var(--text); }
+.folio-lead small {
+  color: var(--gold-text);
+  font-weight: 700;
+  font-size: 12px;
+  letter-spacing: .12em;
+  text-transform: uppercase;
+}
+.folio-lead h2 {
+  font: 500 clamp(30px, 6cqi, 52px)/1.06 var(--font-display);
+  letter-spacing: -.035em;
+  margin: 10px 0 14px;
+  text-wrap: balance;
+}
+.folio-lead h2 span { color: var(--gold); }
+.folio-lead b { font: 500 clamp(17px, 3cqi, 22px)/1.25 var(--font-display); }
+.folio-lead b svg { vertical-align: middle; color: var(--gold-text); }
+.folio-lead p { margin: 5px 0 0; font-size: 13px; color: var(--muted); }
+.folio-columns, .folio-work { display: grid; align-items: start; gap: 20px; grid-template-columns: minmax(0,1fr); }
+.folio-columns { margin: 18px 0 26px; }
+.folio-columns h3 { margin: 0; font: 500 23px/1.3 var(--font-display); letter-spacing: -.025em; }
+.folio-columns small, .folio-progress small { display: block; color: var(--muted); font-size: 13px; line-height: 1.5; }
+.folio-work strong, .folio-work .folio-late, .folio-late small { color: var(--coral); }
+.folio-entry, .folio-course {
+  width: 100%;
+  min-height: 52px;
+  padding: 13px 0;
+  border-bottom: 1px solid var(--line);
+  text-align: left;
+  font-size: 15px;
+  line-height: 1.4;
+  color: var(--text);
+  font-weight: 600;
+}
+.folio-entry small, .folio-course small { font-weight: 500; }
+.folio-entry > small { text-align: right; max-width: 38%; flex-shrink: 0; }
+.folio-course { padding: 10px 0; }
+.folio-course > span { border-left: 3px solid var(--ink); padding-left: 13px; }
+.folio-course small:first-child { color: var(--muted); font-weight: 700; letter-spacing: .06em; font-size: 12px; }
+.folio-course b { display: block; font: 500 18px/1.25 var(--font-display); margin: 2px 0; }
+.folio-course svg { flex: none; color: var(--gold-text); }
+.folio-progress { border-top: 1px solid var(--line-2); flex-wrap: wrap; justify-content: start; gap: 4px 20px; padding-block: 6px; }
+.folio .edu-nav-card { box-shadow: none; background: transparent; border: none; padding: 5px 0; }
+.folio .edu-nav-grid { gap: 0 20px; }
+@container folio (min-width: 640px) {
+  .folio-columns:has(.folio-work) { grid-template-columns: 1.12fr 1fr; gap: 6cqi; }
+}
+@container folio (max-width: 490px) {
+  .folio-lead > :is(a,div) { padding-right: 20%; }
+  .folio-dome { right: -7%; opacity: .42; mask-image: linear-gradient(90deg, transparent 12%, black 64%); }
+  .folio-lead h2 { font-size: 29px; }
+}
+@media (hover:hover) {
+  .folio-entry:hover, .folio-course:hover { background: var(--gold-soft); }
+  .folio-lead a:hover b, .folio-link:hover { text-decoration: underline; }
+}
+.folio-lead a, .folio-course, .folio-entry, .folio-index a { text-decoration: none; }
+.folio-heading select {
+  appearance: none;
+  -webkit-appearance: none;
+  border-radius: 0;
+  padding: 0 21px 0 0;
+  background:
+    linear-gradient(45deg, transparent 44%, currentColor 45% 63%, transparent 64%) right 7px center / 6px 6px no-repeat,
+    linear-gradient(-45deg, transparent 44%, currentColor 45% 63%, transparent 64%) right 2px center / 6px 6px no-repeat;
+}
+.folio-index { display: none; }
+@container folio (max-width: 639px) {
+  .folio-index {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(48px, 1fr));
+    gap: 8px;
+    padding-top: 12px;
+  }
+  .folio-index a {
+    display: grid;
+    place-items: center;
+    min-height: 48px;
+    white-space: pre-line;
+    border-top: 2px solid var(--ink);
+    color: var(--text);
+    font: 500 14px/1.22 var(--font-display);
+    text-align: center;
+  }
+  .folio-columns { margin-top: 10px; }
+}
+.folio-work .folio-link { display: flex; margin-inline: auto; }
+/* WebKit can retain layout boxes for descendants of a collapsed disclosure. */
+.folio-tools:not([open]) > :not(summary) { display: none; }
+.folio-scrolled {
+  background: color-mix(in srgb, var(--bg) 88%, transparent) content-box;
+}
